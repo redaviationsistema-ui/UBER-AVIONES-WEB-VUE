@@ -1,5 +1,16 @@
 import { computed } from 'vue'
 
+function formatCompactDate(value = '') {
+  const normalized = String(value || '').trim()
+  if (!normalized) return ''
+
+  const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!match) return normalized
+
+  const [, year, month, day] = match
+  return `${day}/${month}/${year}`
+}
+
 export function useClientPortalPayments({
   auth,
   buildCommercialAccessUiState,
@@ -138,7 +149,7 @@ export function useClientPortalPayments({
       },
       {
         label: 'Vigencia actual',
-        value: expiryMeta.label || 'Por confirmar',
+        value: formatCompactDate(expiryMeta.label) || 'Por confirmar',
         tone: 'premium',
       },
       {
@@ -148,20 +159,19 @@ export function useClientPortalPayments({
       },
       {
         label: 'Monto mensual',
-        value:
-          paymentPreview?.total_amount
-            ? new Intl.NumberFormat('es-MX', {
-                style: 'currency',
-                currency: String(paymentBreakdownCurrency.value || 'USD').toUpperCase(),
-                maximumFractionDigits: 2,
-                minimumFractionDigits: 2,
-              }).format(Number(paymentPreview.total_amount || 0))
-            : 'Monto por confirmar',
+        value: paymentPreview?.total_amount
+          ? new Intl.NumberFormat('es-MX', {
+              style: 'currency',
+              currency: String(paymentBreakdownCurrency.value || 'USD').toUpperCase(),
+              maximumFractionDigits: 2,
+              minimumFractionDigits: 2,
+            }).format(Number(paymentPreview.total_amount || 0))
+          : 'Monto por confirmar',
         tone: 'premium',
       },
       {
         label: 'Ultimo pago',
-        value: latestPayment?.paid_at || 'Sin cargo confirmado',
+        value: formatCompactDate(latestPayment?.paid_at) || 'Sin cargo confirmado',
         tone: 'neutral',
       },
     ]
@@ -180,8 +190,7 @@ export function useClientPortalPayments({
 
     if (isAssistedReservationPayment.value) {
       return (
-        paymentMethodCards.find((method) => method.id === 'assisted')?.label ||
-        'Pago en efectivo'
+        paymentMethodCards.find((method) => method.id === 'assisted')?.label || 'Pago en efectivo'
       )
     }
 

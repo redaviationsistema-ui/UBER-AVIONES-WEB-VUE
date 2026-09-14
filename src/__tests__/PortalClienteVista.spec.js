@@ -1025,7 +1025,9 @@ describe('PortalClienteVista reservation availability safeguards', () => {
       expect.objectContaining({ timeoutMs: 10000 }),
     )
     expect(readPersistedAircraftHold()?.hold_id).toBe('hold-recovered-1')
-    expect(wrapper.vm.reservations[0]?.frontend_state?.aircraft_hold?.hold_id).toBe('hold-recovered-1')
+    expect(wrapper.vm.reservations[0]?.frontend_state?.aircraft_hold?.hold_id).toBe(
+      'hold-recovered-1',
+    )
     expect(pushToastMock).toHaveBeenCalledWith(
       expect.objectContaining({
         tone: 'success',
@@ -1185,14 +1187,28 @@ describe('PortalClienteVista commercial access checkout', () => {
 
     expect(
       wrapper.vm.aircraftSpeedLine(
-        { display_route_hours: 1.83, pricing_breakdown: { display_route_hours: 1.83, route_billable_hours: 0.92, total_amount: 1 } },
+        {
+          display_route_hours: 1.83,
+          pricing_breakdown: {
+            display_route_hours: 1.83,
+            route_billable_hours: 0.92,
+            total_amount: 1,
+          },
+        },
         { legs: [{ date: '2026-08-20', time: '09:00' }] },
       ),
     ).toBe('1 h 50 min • Salida 9:00 AM')
 
     expect(
       wrapper.vm.aircraftSpeedLine(
-        { display_route_hours: 2.0667, pricing_breakdown: { display_route_hours: 2.0667, route_billable_hours: 1.03335, total_amount: 1 } },
+        {
+          display_route_hours: 2.0667,
+          pricing_breakdown: {
+            display_route_hours: 2.0667,
+            route_billable_hours: 1.03335,
+            total_amount: 1,
+          },
+        },
         { legs: [{ date: '2026-08-20', time: '17:00' }] },
       ),
     ).toBe('2 h 04 min • Salida 5:00 PM')
@@ -1316,6 +1332,65 @@ describe('PortalClienteVista commercial access checkout', () => {
     })
   })
 
+  it('keeps accessPayment route in commercial access mode when reservations are already loaded', async () => {
+    routeMock.params.id = ''
+    routeMock.query = { accessPayment: '1' }
+    authStoreMock.access = {
+      commercial_access: {
+        has_access: false,
+        has_paid_access: true,
+        access_is_active: false,
+        access_is_expired: true,
+        access_expires_date: '2026-07-29',
+        payment_preview: {
+          base_amount: 499,
+          stripe_fee: 18,
+          administrative_fee: 15,
+          total_amount: 532,
+          currency: 'USD',
+        },
+        latest_payment: {
+          paid_at: '2026-09-02T21:56:21.000000Z',
+        },
+        available_actions: {
+          can_quote: false,
+          can_reserve: false,
+          can_renew: true,
+        },
+        status: 'expired',
+      },
+    }
+    getClientTripsMock.mockResolvedValue([buildReservation({ id: 'res-existing' })])
+
+    const wrapper = await mountView({ section: 'pago' })
+    await flushPromises()
+
+    expect(wrapper.vm.commercialAccessCheckoutScreenMode).toBe(true)
+    expect(wrapper.vm.canRenderReservationWorkflow).toBe(true)
+    expect(wrapper.vm.commercialAccessCheckoutFacts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: 'Vigencia actual', value: '29/07/2026' }),
+        expect.objectContaining({ label: 'Ultimo pago', value: '02/09/2026' }),
+      ]),
+    )
+    expect(wrapper.vm.paymentBreakdownRows.map((row) => row.label)).not.toContain('Subtotal vuelo')
+    expect(routerMock.replace).not.toHaveBeenCalledWith({
+      name: 'cliente-detalle',
+      params: { section: 'pago', id: 'res-existing' },
+    })
+  })
+
+  it('keeps the reservation payment route on the flight checkout flow', async () => {
+    routeMock.params.id = 'res-1'
+    routeMock.query = {}
+
+    const wrapper = await mountView({ section: 'pago' })
+    await flushPromises()
+
+    expect(wrapper.vm.commercialAccessCheckoutScreenMode).toBe(false)
+    expect(wrapper.vm.paymentBreakdownRows.map((row) => row.label)).toContain('Subtotal vuelo')
+  })
+
   it('opens the concierge drawer without navigating away from the quote flow', async () => {
     const wrapper = await mountView({ section: 'reservar' })
 
@@ -1362,7 +1437,8 @@ describe('PortalClienteVista commercial access checkout', () => {
         access_is_expired: true,
         access_expires_at: '2026-07-30T06:00:00.000000Z',
         access_expires_date: '2026-07-30',
-        access_message: 'Tu acceso ya expiró el 2026-07-30. Reactiva el pago para volver a cotizar, reservar, firmar contrato y pagar vuelos.',
+        access_message:
+          'Tu acceso ya expiró el 2026-07-30. Reactiva el pago para volver a cotizar, reservar, firmar contrato y pagar vuelos.',
         available_actions: {
           can_quote: false,
           can_reserve: false,
@@ -1533,7 +1609,7 @@ describe('PortalClienteVista commercial access checkout', () => {
         remaining_free_quotes: 0,
         free_quotes_used: 1,
         status: 'active',
-        access_expires_at: '2026-08-29',
+        access_expires_at: '2099-08-29',
       },
     }
 

@@ -1,6 +1,7 @@
 import { computed } from 'vue'
 
 export function useClientPortalTrips({
+  commercialAccessPaymentMode,
   commercialAccessCheckoutReturnMode,
   hasBootstrappedReservations,
   loadingServerData,
@@ -30,14 +31,20 @@ export function useClientPortalTrips({
 
   const canRenderReservationWorkflow = computed(() => {
     if (!needsReservationContext.value) return true
-    const hasAvailabilityConflict = selectedReservation.value?.frontend_state?.availability_conflict === true
+    const hasAvailabilityConflict =
+      selectedReservation.value?.frontend_state?.availability_conflict === true
 
     if (props.section === 'contrato') {
       return Boolean(selectedReservation.value?.is_reservation) && !hasAvailabilityConflict
     }
     if (props.section === 'pago') {
+      if (commercialAccessPaymentMode.value) return true
       if (commercialAccessCheckoutReturnMode.value) return true
-      return Boolean(selectedReservation.value) && paymentReadyForCheckout.value && !hasAvailabilityConflict
+      return (
+        Boolean(selectedReservation.value) &&
+        paymentReadyForCheckout.value &&
+        !hasAvailabilityConflict
+      )
     }
     if (props.section === 'reserva-confirmada') {
       return Boolean(selectedReservation.value) && !hasAvailabilityConflict

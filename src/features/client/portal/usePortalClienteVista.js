@@ -920,7 +920,7 @@ export function usePortalClienteVista(props) {
       : 'Monto por confirmar'
   })
   const paymentBreakdownCurrency = computed(() => {
-    if (commercialAccessCheckoutReturnMode.value) {
+    if (commercialAccessCheckoutScreenMode.value) {
       return (
         commercialAccessSnapshot.value?.latestPayment?.currency ||
         commercialAccessSnapshot.value?.paymentPreview?.currency ||
@@ -938,7 +938,7 @@ export function usePortalClienteVista(props) {
     )
   })
   const paymentBreakdownRows = computed(() => {
-    if (commercialAccessCheckoutReturnMode.value) {
+    if (commercialAccessCheckoutScreenMode.value) {
       const latestPayment = commercialAccessSnapshot.value?.latestPayment || {}
       const paymentPreview = commercialAccessSnapshot.value?.paymentPreview || {}
       const baseAmount = Number(
@@ -2886,6 +2886,7 @@ export function usePortalClienteVista(props) {
     needsReservationContext,
     tripsInitialTab,
   } = useClientPortalTrips({
+    commercialAccessPaymentMode,
     commercialAccessCheckoutReturnMode,
     hasBootstrappedReservations,
     loadingServerData,
@@ -3621,7 +3622,9 @@ export function usePortalClienteVista(props) {
   }
 
   function resolveAircraftAvailabilityConflictId(error = null, aircraftId = null) {
-    return resolveEntityIdentifier(aircraftId || error?.payload?.aircraft_id || error?.aircraft_id || '')
+    return resolveEntityIdentifier(
+      aircraftId || error?.payload?.aircraft_id || error?.aircraft_id || '',
+    )
   }
 
   function isAircraftAvailabilityConflict(error = null) {
@@ -3795,7 +3798,9 @@ export function usePortalClienteVista(props) {
     return {
       ...payload,
       flight_base_source:
-        String(payload.flight_base_source || '').trim().toLowerCase() === 'billable_hours'
+        String(payload.flight_base_source || '')
+          .trim()
+          .toLowerCase() === 'billable_hours'
           ? 'pricing_trip_hours'
           : String(payload.flight_base_source || 'pricing_trip_hours').trim(),
     }
@@ -4618,9 +4623,7 @@ export function usePortalClienteVista(props) {
       const basePrice = Number(aircraft.base_price || 0)
       const operationalFees = resolveAircraftOperationalFees(aircraft)
       const officialTotal = resolveAircraftOfficialTotal(aircraft)
-      const finalPrice =
-        officialTotal ||
-        basePrice + operationalFees
+      const finalPrice = officialTotal || basePrice + operationalFees
       const displayFlightHours = Number(
         aircraft.display_flight_hours ||
           aircraft.real_flight_hours ||
@@ -4936,10 +4939,7 @@ export function usePortalClienteVista(props) {
   async function loadFlightBrief({ reset = true, surfaceError = true } = {}) {
     const flightRequestId = flightBriefFlightRequestId.value
 
-    if (
-      flightBriefRequestPromise &&
-      flightBriefRequestPromiseFlightRequestId === flightRequestId
-    ) {
+    if (flightBriefRequestPromise && flightBriefRequestPromiseFlightRequestId === flightRequestId) {
       return flightBriefRequestPromise
     }
 
@@ -5194,6 +5194,7 @@ export function usePortalClienteVista(props) {
   }
 
   function alignReservationWorkflowRoute() {
+    if (commercialAccessPaymentMode.value) return
     if (commercialAccessCheckoutReturnMode.value) return
     if (!needsReservationContext.value) return
     if (!hasReservationsLoaded.value) return
@@ -8533,7 +8534,7 @@ export function usePortalClienteVista(props) {
             ? 'Esta aeronave acaba de dejar de estar disponible para el horario seleccionado. Te mostramos otras opciones.'
             : createdFlightRequestId && isRetryableReservationHoldError(error)
               ? 'Registramos tu solicitud, pero el apartado de la aeronave tardó demasiado en confirmarse. Intenta nuevamente para revalidar la disponibilidad.'
-            : error?.message || 'Intenta de nuevo o contacta a tu asesor privado.'
+              : error?.message || 'Intenta de nuevo o contacta a tu asesor privado.'
       serverSearchError.value = message
       console.log('[error-reserva-cliente]', {
         source: 'requestReservation',
