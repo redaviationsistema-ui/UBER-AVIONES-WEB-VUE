@@ -15,6 +15,8 @@ export function useClientPortalPayments({
   auth,
   buildCommercialAccessUiState,
   commercialAccessCheckoutReturnMode,
+  commercialAccessSelectedPlan,
+  commercialAccessSelectedPlanPreview,
   commercialAccessSnapshot,
   isAssistedReservationPayment,
   isCommercialAccessExpired,
@@ -115,7 +117,14 @@ export function useClientPortalPayments({
     const state = buildCommercialAccessUiState(auth.access?.commercial_access || auth.access)
     const accessSource = auth.access?.commercial_access || auth.access
     const latestPayment = commercialAccessSnapshot.value.latestPayment
-    const paymentPreview = commercialAccessSnapshot.value.paymentPreview
+    const paymentPreview =
+      !commercialAccessCheckoutReturnMode.value && commercialAccessSelectedPlanPreview?.value
+        ? commercialAccessSelectedPlanPreview.value
+        : commercialAccessSnapshot.value.paymentPreview
+    const selectedPlan =
+      !commercialAccessCheckoutReturnMode.value && commercialAccessSelectedPlan?.value
+        ? commercialAccessSelectedPlan.value
+        : paymentPreview?.billing_plan || latestPayment?.billing_plan || null
     const expiryMeta = resolveCommercialAccessExpiryMeta(accessSource)
     const paymentBrand = normalizeCardBrand(latestPayment?.card_brand || '')
     const paymentLast4 = String(latestPayment?.card_last4 || '').trim()
@@ -158,7 +167,7 @@ export function useClientPortalPayments({
         tone: 'neutral',
       },
       {
-        label: 'Monto mensual',
+        label: 'Precio del plan',
         value: paymentPreview?.total_amount
           ? new Intl.NumberFormat('es-MX', {
               style: 'currency',
@@ -168,6 +177,16 @@ export function useClientPortalPayments({
             }).format(Number(paymentPreview.total_amount || 0))
           : 'Monto por confirmar',
         tone: 'premium',
+      },
+      {
+        label: 'Periodicidad',
+        value:
+          selectedPlan?.billing_cycle === 'yearly'
+            ? 'Anual'
+            : selectedPlan?.billing_cycle === 'monthly'
+              ? 'Mensual'
+              : 'Por confirmar',
+        tone: 'neutral',
       },
       {
         label: 'Ultimo pago',

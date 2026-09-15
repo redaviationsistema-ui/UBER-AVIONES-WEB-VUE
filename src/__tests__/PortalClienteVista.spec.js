@@ -20,6 +20,8 @@ const {
   getClientReservationPaymentAvailabilityMock,
   getClientDestinationsMock,
   getClientFlightPackagesMock,
+  getClientAccessBillingPlansMock,
+  getClientAccessSubscriptionMock,
   getClientAccessStatusMock,
   getClientAccessPaymentSuccessMock,
   getClientReservationCheckoutSuccessMock,
@@ -27,6 +29,9 @@ const {
   saveClientAssistedPaymentMock,
   searchClientFlightsMock,
   createClientAccessCheckoutMock,
+  cancelClientAccessSubscriptionMock,
+  previewClientAccessBillingPlanMock,
+  resumeClientAccessSubscriptionMock,
   createClientFlightRequestMock,
   createClientAircraftHoldMock,
   validateClientAircraftHoldMock,
@@ -85,6 +90,8 @@ const {
   getClientReservationPaymentAvailabilityMock: vi.fn(),
   getClientDestinationsMock: vi.fn(),
   getClientFlightPackagesMock: vi.fn(),
+  getClientAccessBillingPlansMock: vi.fn(),
+  getClientAccessSubscriptionMock: vi.fn(),
   getClientAccessStatusMock: vi.fn(),
   getClientAccessPaymentSuccessMock: vi.fn(),
   getClientReservationCheckoutSuccessMock: vi.fn(),
@@ -92,6 +99,9 @@ const {
   saveClientAssistedPaymentMock: vi.fn(),
   searchClientFlightsMock: vi.fn(),
   createClientAccessCheckoutMock: vi.fn(),
+  cancelClientAccessSubscriptionMock: vi.fn(),
+  previewClientAccessBillingPlanMock: vi.fn(),
+  resumeClientAccessSubscriptionMock: vi.fn(),
   createClientFlightRequestMock: vi.fn(),
   createClientAircraftHoldMock: vi.fn(),
   validateClientAircraftHoldMock: vi.fn(),
@@ -143,12 +153,15 @@ vi.mock('../features/client/clientBookingApi', () => ({
     return_datetime: null,
   })),
   cancelClientAccessPayment: vi.fn(),
+  cancelClientAccessSubscription: cancelClientAccessSubscriptionMock,
   createClientAircraftHold: createClientAircraftHoldMock,
   createClientAccessCheckout: createClientAccessCheckoutMock,
   createClientCheckout: createClientCheckoutMock,
   createClientFlightRequest: createClientFlightRequestMock,
   createClientPaymentIntent: vi.fn(),
   ensureClientReservation: ensureClientReservationMock,
+  getClientAccessBillingPlans: getClientAccessBillingPlansMock,
+  getClientAccessSubscription: getClientAccessSubscriptionMock,
   getClientAccessPaymentSuccess: getClientAccessPaymentSuccessMock,
   getClientAccessStatus: getClientAccessStatusMock,
   getClientDestinations: getClientDestinationsMock,
@@ -165,6 +178,8 @@ vi.mock('../features/client/clientBookingApi', () => ({
   releaseClientAircraftHold: releaseClientAircraftHoldMock,
   saveClientAssistedPayment: saveClientAssistedPaymentMock,
   searchClientFlights: searchClientFlightsMock,
+  previewClientAccessBillingPlan: previewClientAccessBillingPlanMock,
+  resumeClientAccessSubscription: resumeClientAccessSubscriptionMock,
   uploadClientPaymentProof: vi.fn(),
   validateClientAircraftHold: validateClientAircraftHoldMock,
 }))
@@ -277,6 +292,94 @@ beforeEach(() => {
   })
   getClientDestinationsMock.mockResolvedValue([])
   getClientFlightPackagesMock.mockResolvedValue([{ code: 'essential', name: 'Essential' }])
+  getClientAccessBillingPlansMock.mockResolvedValue({
+    plans: [
+      {
+        id: 1,
+        code: 'client_access_one_time',
+        name: 'Acceso comercial',
+        amount: 115,
+        currency: 'USD',
+        billing_cycle: 'monthly',
+        is_active: true,
+        preview: {
+          base_amount: 115,
+          stripe_fee: 4.14,
+          administrative_fee: 3.45,
+          total_amount: 122.59,
+          currency: 'USD',
+        },
+      },
+    ],
+  })
+  previewClientAccessBillingPlanMock.mockResolvedValue({
+    plan: {
+      id: 1,
+      code: 'client_access_one_time',
+      name: 'Acceso comercial',
+      amount: 115,
+      currency: 'USD',
+      billing_cycle: 'monthly',
+    },
+    pricing: {
+      base_amount: 115,
+      stripe_fee: 4.14,
+      administrative_fee: 3.45,
+      total_amount: 122.59,
+      currency: 'USD',
+    },
+  })
+  getClientAccessSubscriptionMock.mockResolvedValue({
+    subscription: {
+      provider_subscription_id: 'sub_test_access',
+      provider_customer_id: 'cus_test_access',
+      status: 'active',
+      cancel_at_period_end: false,
+      current_period_start: '2026-09-14',
+      current_period_end: '2026-10-14',
+      next_billing_at: '2026-10-14',
+      auto_renew: true,
+      actions: {
+        can_cancel_renewal: true,
+        can_resume_renewal: false,
+      },
+      plan: {
+        id: 1,
+        code: 'client_access_one_time',
+        name: 'Acceso comercial',
+        billing_cycle: 'monthly',
+      },
+    },
+  })
+  cancelClientAccessSubscriptionMock.mockResolvedValue({
+    subscription: {
+      provider_subscription_id: 'sub_test_access',
+      status: 'active',
+      cancel_at_period_end: true,
+      auto_renew: false,
+      current_period_end: '2026-10-14',
+      actions: {
+        can_cancel_renewal: false,
+        can_resume_renewal: true,
+      },
+    },
+    access: {
+      status: 'active',
+    },
+  })
+  resumeClientAccessSubscriptionMock.mockResolvedValue({
+    subscription: {
+      provider_subscription_id: 'sub_test_access',
+      status: 'active',
+      cancel_at_period_end: false,
+      auto_renew: true,
+      current_period_end: '2026-10-14',
+      actions: {
+        can_cancel_renewal: true,
+        can_resume_renewal: false,
+      },
+    },
+  })
   getClientAccessStatusMock.mockResolvedValue({
     commercial_access: {
       has_paid_access: true,

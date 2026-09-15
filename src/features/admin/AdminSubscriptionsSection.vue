@@ -8,6 +8,7 @@ const props = defineProps({
   clients: { type: Array, default: () => [] },
   aircraft: { type: Array, default: () => [] },
   accessPayments: { type: Array, default: () => [] },
+  billingPlans: { type: Array, default: () => [] },
   subscriptionPayments: { type: Array, default: () => [] },
   aircraftSubscriptions: { type: Array, default: () => [] },
   initialTab: { type: String, default: 'commercial' },
@@ -30,10 +31,16 @@ const selectedEvidence = ref(null)
 const evidenceSearchTerm = ref('')
 const selectedProviderPaymentId = ref('')
 const brokenAircraftImages = ref({})
+const planModalOpen = ref(false)
+const planSaving = ref(false)
+const planMode = ref('create')
+const selectedPlanId = ref(0)
+const planForm = ref(buildEmptyPlanForm())
 
 const contentTabs = [
   { id: 'commercial', label: 'Acceso comercial' },
   { id: 'payments', label: 'Pagos recientes' },
+  { id: 'plans', label: 'Planes' },
   { id: 'provider-payments', label: 'Pagos proveedor' },
   { id: 'aircraft', label: 'Aeronaves' },
 ]
@@ -98,6 +105,7 @@ const commercialRows = computed(() =>
       cardBrand: latestPayment?.card_brand || '',
       cardLast4: latestPayment?.card_last4 || '',
       planName: latestPayment?.plan?.name || 'Acceso comercial mensual',
+      billingHealth: resolveBillingHealth(client, latestPayment, expiresAt),
     }
   }),
 )
@@ -308,6 +316,7 @@ const summaryCards = computed(() => {
   ).length
   const activeAircraft = (props.aircraftSubscriptions || []).filter((item) => String(item?.status || '').toLowerCase() === 'active').length
   const providerPayments = providerPaymentRows.value.length
+  const activePlans = (props.billingPlans || []).filter((plan) => plan.is_active === true).length
 
   return [
     { label: 'Clientes monitoreados', value: totalCommercial, detail: 'Base comercial visible en esta vista.' },
@@ -316,11 +325,13 @@ const summaryCards = computed(() => {
     { label: 'Pagos pendientes', value: pendingPayment, detail: 'Intentos creados o en validacion.' },
     { label: 'Suscripciones aeronave', value: activeAircraft, detail: 'Registros activos de flota.' },
     { label: 'Pagos proveedor', value: providerPayments, detail: 'Cobros del proveedor vinculados a aeronaves.' },
+    { label: 'Planes activos', value: activePlans, detail: 'Catalogo comercial configurable desde administracion.' },
   ]
 })
 
 const activeCollectionLength = computed(() => {
   if (activeTab.value === 'payments') return Math.max(props.accessPayments.length, props.subscriptionPayments.length)
+  if (activeTab.value === 'plans') return filteredBillingPlans.value.length
   if (activeTab.value === 'provider-payments') return providerPaymentRows.value.length
   if (activeTab.value === 'aircraft') return filteredAircraftSubscriptions.value.length
   return filteredCommercialRows.value.length
@@ -335,6 +346,26 @@ const paginatedRecentPayments = computed(() => paginateRows(props.accessPayments
 const paginatedSubscriptionPayments = computed(() => paginateRows(props.subscriptionPayments || []))
 const paginatedProviderPaymentRows = computed(() => paginateRows(providerPaymentRows.value))
 const paginatedAircraftSubscriptions = computed(() => paginateRows(filteredAircraftSubscriptions.value))
+const paginatedBillingPlans = computed(() => paginateRows(filteredBillingPlans.value))
+const filteredBillingPlans = computed(() =>
+  (props.billingPlans || []).filter((plan) => {
+    const haystack = [
+      plan.name,
+      plan.code,
+      plan.description,
+      plan.currency,
+      plan.billing_cycle,
+      plan.billing_type,
+    ]
+      .join(' ')
+      .toLowerCase()
+    const matchesSearch = !searchTerm.value || haystack.includes(searchTerm.value.toLowerCase())
+    const normalizedStatus = plan.is_active === true ? 'active' : 'inactive'
+    const matchesStatus = statusFilter.value === 'todos' || statusFilter.value === normalizedStatus
+
+    return matchesSearch && matchesStatus
+  }),
+)
 
 watch([activeTab, rowsPerPage, searchTerm, statusFilter, sortBy], () => {
   currentPage.value = 1
@@ -343,7 +374,7 @@ watch([activeTab, rowsPerPage, searchTerm, statusFilter, sortBy], () => {
 watch(
   () => [props.initialTab, route.query.tab],
   ([nextTab, queryTab]) => {
-    const allowedTabs = new Set(['commercial', 'payments', 'provider-payments', 'aircraft'])
+    const allowedTabs = new Set(['commercial', 'payments', 'plans', 'provider-payments', 'aircraft'])
     const resolvedTab = allowedTabs.has(String(queryTab || '')) ? String(queryTab) : nextTab
     activeTab.value = allowedTabs.has(resolvedTab) ? resolvedTab : 'commercial'
   },
@@ -394,6 +425,29 @@ function resolveCommercialStage(client = {}, payment = null) {
     return 'trial_in_progress'
   }
   return 'new'
+}
+
+function resolveBillingHealth(client = {}, payment = null, expiresAt = '') {
+  const accessStatus = String(client.access_status || client.raw?.access_status || '').toLowerCase()
+  const paymentStatus = String(payment?.status || '').toLowerCase()
+  const hasPaidAccess = client.has_paid_access === true || client.raw?.has_paid_access === true
+  const expiresTime = expiresAt ? new Date(expiresAt).getTime() : 0
+  const isExpired = expiresTime > 0 && expiresTime < Date.now()
+  const gatewaySubscription = payment?.gateway_response?.subscription || {}
+  const pendingChange = gatewaySubscription?.pending_plan_change || null
+
+  if (hasPaidAccess && isExpired) return { ok: false, label: 'Requiere reconciliación' }
+  if (gatewaySubscription?.status === 'active' && accessStatus === 'expired') {
+    return { ok: false, label: 'Requiere reconciliación' }
+  }
+  if (pendingChange?.status === 'scheduled' && gatewaySubscription?.cancel_at_period_end !== true) {
+    return { ok: false, label: 'Requiere reconciliación' }
+  }
+  if (['pending', 'processing', 'payment_pending'].includes(paymentStatus)) {
+    return { ok: false, label: 'Pendiente Stripe' }
+  }
+
+  return { ok: true, label: 'Billing OK' }
 }
 
 function resolveAircraftImage(aircraftRecord = {}, subscriptionRecord = {}, catalogAircraftRecord = null) {
@@ -671,10 +725,21 @@ const toolbarSearchPlaceholder = computed(() => {
   if (activeTab.value === 'aircraft') {
     return 'Matricula, modelo, operador o referencia...'
   }
+  if (activeTab.value === 'plans') {
+    return 'Nombre, codigo, moneda o periodicidad...'
+  }
   return 'Cliente, correo, empresa, matricula o referencia...'
 })
 
 const statusFilterOptions = computed(() => {
+  if (activeTab.value === 'plans') {
+    return [
+      { value: 'todos', label: 'Todos' },
+      { value: 'active', label: 'Activos' },
+      { value: 'inactive', label: 'Inactivos' },
+    ]
+  }
+
   if (activeTab.value === 'provider-payments') {
     return [
       { value: 'todos', label: 'Todos' },
@@ -702,6 +767,173 @@ const statusFilterOptions = computed(() => {
 function paginateRows(rows = []) {
   const start = (currentPage.value - 1) * rowsPerPage.value
   return rows.slice(start, start + rowsPerPage.value)
+}
+
+function buildEmptyPlanForm() {
+  return {
+    name: '',
+    code: '',
+    description: '',
+    amount: '',
+    currency: 'USD',
+    billing_cycle: 'monthly',
+    billing_type: 'recurring_access',
+    is_active: false,
+  }
+}
+
+function normalizePlanForm(plan = {}) {
+  return {
+    name: plan.name || '',
+    code: plan.code || '',
+    description: plan.description || '',
+    amount: plan.amount ?? '',
+    currency: String(plan.currency || 'USD').toUpperCase(),
+    billing_cycle: plan.billing_cycle || 'monthly',
+    billing_type: plan.billing_type || 'recurring_access',
+    is_active: plan.is_active === true,
+  }
+}
+
+function planCycleLabel(value = '') {
+  const normalized = String(value || '').toLowerCase()
+  if (normalized === 'yearly') return 'Anual'
+  return 'Mensual'
+}
+
+function planStatusLabel(plan = {}) {
+  return plan.is_active === true ? 'Activo' : 'Inactivo'
+}
+
+function planStatusTone(plan = {}) {
+  return plan.is_active === true ? 'success' : 'muted'
+}
+
+function planAmountLabel(plan = {}) {
+  return formatMoney(plan.amount || 0, plan.currency || 'USD')
+}
+
+function openPlanModal(plan = null) {
+  planMode.value = plan ? 'edit' : 'create'
+  selectedPlanId.value = Number(plan?.id || 0)
+  planForm.value = plan ? normalizePlanForm(plan) : buildEmptyPlanForm()
+  planModalOpen.value = true
+}
+
+function closePlanModal() {
+  if (planSaving.value) return
+  planModalOpen.value = false
+  selectedPlanId.value = 0
+  planForm.value = buildEmptyPlanForm()
+}
+
+function buildPlanPayload() {
+  return {
+    name: String(planForm.value.name || '').trim(),
+    code: String(planForm.value.code || '').trim().toLowerCase(),
+    description: String(planForm.value.description || '').trim(),
+    amount: Number(planForm.value.amount || 0),
+    currency: String(planForm.value.currency || 'USD').toUpperCase(),
+    billing_cycle: String(planForm.value.billing_cycle || 'monthly'),
+    billing_type: 'recurring_access',
+    is_active: planForm.value.is_active === true,
+  }
+}
+
+function validatePlanPayload(payload = {}) {
+  if (!payload.name) return 'El nombre es obligatorio.'
+  if (!/^[a-z][a-z0-9_]*$/.test(payload.code || '')) return 'El codigo debe estar en snake_case, minusculas y sin espacios.'
+  if (!Number.isFinite(payload.amount) || payload.amount <= 0) return 'El precio debe ser mayor a cero.'
+  if (!['monthly', 'yearly'].includes(payload.billing_cycle)) return 'La periodicidad no es valida.'
+  if (payload.currency !== 'USD') return 'Por ahora solo se permite USD.'
+  return ''
+}
+
+async function savePlan() {
+  if (planSaving.value) return
+
+  const payload = buildPlanPayload()
+  const validationMessage = validatePlanPayload(payload)
+  if (validationMessage) {
+    ui.pushToast({ tone: 'warning', title: 'Revisa el plan', message: validationMessage })
+    return
+  }
+
+  const originalPlan = (props.billingPlans || []).find((plan) => Number(plan.id) === selectedPlanId.value)
+  if (
+    planMode.value === 'edit' &&
+    originalPlan &&
+    Number(originalPlan.amount || 0) !== Number(payload.amount) &&
+    typeof window !== 'undefined' &&
+    !window.confirm('Este cambio aplicara a nuevas contrataciones. Los pagos historicos no seran modificados.')
+  ) {
+    return
+  }
+
+  if (
+    planMode.value === 'edit' &&
+    originalPlan?.is_active === true &&
+    payload.is_active === false &&
+    typeof window !== 'undefined' &&
+    !window.confirm('Desactivar este plan impedira nuevas contrataciones. Las suscripciones y pagos historicos permaneceran registrados.')
+  ) {
+    return
+  }
+
+  planSaving.value = true
+  try {
+    const response =
+      planMode.value === 'edit' && selectedPlanId.value
+        ? await api.patch(`/admin/billing-plans/${selectedPlanId.value}`, payload)
+        : await api.post('/admin/billing-plans', payload)
+
+    ui.pushToast({
+      tone: 'success',
+      title: planMode.value === 'edit' ? 'Plan actualizado' : 'Plan creado',
+      message: `${response?.plan?.name || payload.name} quedo guardado en el catalogo.`,
+    })
+    closePlanModal()
+    emit('refresh')
+  } catch (error) {
+    ui.pushToast({
+      tone: 'danger',
+      title: 'No se pudo guardar el plan',
+      message: error?.message || 'El backend rechazo la actualizacion.',
+    })
+  } finally {
+    planSaving.value = false
+  }
+}
+
+async function togglePlanStatus(plan = {}) {
+  if (!plan?.id || planSaving.value) return
+  const nextActive = plan.is_active !== true
+  if (
+    !nextActive &&
+    typeof window !== 'undefined' &&
+    !window.confirm('Desactivar este plan impedira nuevas contrataciones. Las suscripciones y pagos historicos permaneceran registrados.')
+  ) {
+    return
+  }
+
+  planSaving.value = true
+  try {
+    await api.patch(`/admin/billing-plans/${plan.id}/status`, { is_active: nextActive })
+    ui.pushToast({
+      tone: 'success',
+      title: nextActive ? 'Plan activado' : 'Plan desactivado',
+      message: 'El catalogo se actualizo correctamente.',
+    })
+    emit('refresh')
+  } catch (error) {
+    ui.pushToast({
+      tone: 'danger',
+      title: 'No se pudo cambiar el estado',
+      message: error?.message || 'El backend no pudo actualizar el plan.',
+    })
+  } finally {
+    planSaving.value = false
+  }
 }
 
 function goToPage(page) {
@@ -838,6 +1070,33 @@ async function revokeAccess(row) {
       tone: 'danger',
       title: 'No se pudo revocar el acceso',
       message: error?.message || 'El backend no pudo procesar la solicitud.',
+    })
+  } finally {
+    actionUserId.value = 0
+  }
+}
+
+async function reconcileCommercialBilling(row) {
+  if (!row?.id || isBusy(row.id)) return
+  closeCommercialActionMenu()
+  actionUserId.value = Number(row.id)
+
+  try {
+    const response = await api.post(`/admin/access-subscriptions/${row.id}/reconcile`)
+    const fixedCount = Array.isArray(response?.safe_fixes) ? response.safe_fixes.length : 0
+    ui.pushToast({
+      tone: 'success',
+      title: fixedCount ? 'Billing reconciliado' : 'Billing sin diferencias',
+      message: fixedCount
+        ? `${fixedCount} ajuste(s) seguro(s) aplicado(s) para ${row.name}.`
+        : `${row.name} no requeria ajustes seguros.`,
+    })
+    emit('refresh')
+  } catch (error) {
+    ui.pushToast({
+      tone: 'danger',
+      title: 'No se pudo reconciliar',
+      message: error?.message || 'El backend no pudo comparar Stripe contra la base local.',
     })
   } finally {
     actionUserId.value = 0
@@ -1237,7 +1496,9 @@ function exportCsv(fileName, headers, rows) {
       </label>
 
       <div class="toolbar-actions">
-        <button type="button" class="export-button" @click="exportCurrentView">Exportar CSV</button>
+        <button type="button" class="export-button export-button--csv" @click="exportCurrentView">
+          Exportar CSV
+        </button>
       </div>
     </div>
 
@@ -1285,7 +1546,7 @@ function exportCsv(fileName, headers, rows) {
               <td>
                 <div class="stack-cell">
                   <span :class="['status-pill', paymentTone(row.paymentStatus)]">{{ paymentLabel(row.paymentStatus) }}</span>
-                  <small>{{ row.accessStatus }}</small>
+                  <small>{{ row.accessStatus }} · {{ row.billingHealth.label }}</small>
                 </div>
               </td>
               <td>{{ row.planName }}</td>
@@ -1336,6 +1597,9 @@ function exportCsv(fileName, headers, rows) {
                       </button>
                       <button type="button" class="menu-item" :disabled="isBusy(row.id)" @click="revokeAccess(row)">
                         Revocar acceso
+                      </button>
+                      <button type="button" class="menu-item" :disabled="isBusy(row.id)" @click="reconcileCommercialBilling(row)">
+                        Reconciliar billing
                       </button>
                       <button type="button" class="menu-item" :disabled="isBusy(row.id)" @click="anonymizeClient(row)">
                         Anonimizar cliente
@@ -1757,6 +2021,111 @@ function exportCsv(fileName, headers, rows) {
       </div>
     </div>
 
+    <div v-else-if="activeTab === 'plans'" class="surface table-panel">
+      <div class="panel-head">
+        <div>
+          <span class="eyebrow">Planes de acceso</span>
+          <h3>Catalogo dinamico para nuevas contrataciones</h3>
+        </div>
+        <div class="hero-actions">
+          <button
+            type="button"
+            class="ghost-button plan-action-button plan-action-button--refresh"
+            @click="emit('refresh')"
+          >
+            Actualizar
+          </button>
+          <button
+            type="button"
+            class="plan-action-button plan-action-button--create"
+            @click="openPlanModal()"
+          >
+            Nuevo plan
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Codigo</th>
+              <th>Precio</th>
+              <th>Moneda</th>
+              <th>Periodicidad</th>
+              <th>Tipo</th>
+              <th>Estado</th>
+              <th>Actualizado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="plan in paginatedBillingPlans" :key="plan.id">
+              <td>
+                <div class="primary-cell">
+                  <strong>{{ plan.name || 'Plan sin nombre' }}</strong>
+                  <span>{{ plan.description || 'Sin descripcion' }}</span>
+                </div>
+              </td>
+              <td>{{ plan.code }}</td>
+              <td>
+                <div class="stack-cell">
+                  <strong>{{ planAmountLabel(plan) }}</strong>
+                  <small>Total estimado: {{ formatMoney(plan.preview?.total_amount || plan.amount || 0, plan.currency || 'USD') }}</small>
+                </div>
+              </td>
+              <td>{{ String(plan.currency || 'USD').toUpperCase() }}</td>
+              <td>{{ planCycleLabel(plan.billing_cycle) }}</td>
+              <td>{{ plan.billing_type || 'recurring_access' }}</td>
+              <td>
+                <span :class="['status-pill', planStatusTone(plan)]">
+                  {{ planStatusLabel(plan) }}
+                </span>
+              </td>
+              <td>{{ formatDate(plan.updated_at, { compact: true, withTime: true }) }}</td>
+              <td>
+                <div class="action-cell">
+                  <button type="button" class="plan-row-button plan-row-button--edit" @click="openPlanModal(plan)">
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    :class="[
+                      'plan-row-button',
+                      plan.is_active === true ? 'plan-row-button--deactivate' : 'plan-row-button--activate',
+                    ]"
+                    :disabled="planSaving"
+                    @click="togglePlanStatus(plan)"
+                  >
+                    {{ plan.is_active === true ? 'Desactivar' : 'Activar' }}
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!filteredBillingPlans.length">
+              <td colspan="9" class="empty-cell">No hay planes que coincidan con el filtro.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel-footer">
+        <div class="pagination-bar">
+          <button type="button" class="pager-button" :disabled="currentPage <= 1" @click="goToPage(currentPage - 1)">
+            Anterior
+          </button>
+          <span>Pagina {{ currentPage }}</span>
+          <button type="button" class="pager-button" :disabled="currentPage >= totalPages" @click="goToPage(currentPage + 1)">
+            Siguiente
+          </button>
+        </div>
+        <p class="results-copy">
+          Mostrando {{ paginationStart }} a {{ paginationEnd }} de {{ activeCollectionLength }} resultados
+        </p>
+      </div>
+    </div>
+
     <div v-else class="surface table-panel">
       <div class="panel-head">
         <div>
@@ -1816,6 +2185,77 @@ function exportCsv(fileName, headers, rows) {
         <p class="results-copy">
           Mostrando {{ paginationStart }} a {{ paginationEnd }} de {{ activeCollectionLength }} resultados
         </p>
+      </div>
+    </div>
+
+    <div v-if="planModalOpen" class="evidence-modal-backdrop" @click.self="closePlanModal">
+      <div class="surface evidence-modal plan-modal">
+        <div class="evidence-modal__head">
+          <div>
+            <span class="eyebrow">{{ planMode === 'edit' ? 'Editar plan' : 'Nuevo plan' }}</span>
+            <h3>{{ planMode === 'edit' ? planForm.name || 'Plan' : 'Crear plan de acceso' }}</h3>
+          </div>
+          <div class="evidence-modal__actions">
+            <button type="button" class="ghost-button" @click="closePlanModal">Cancelar</button>
+            <button type="button" :disabled="planSaving" @click="savePlan">
+              {{ planSaving ? 'Guardando...' : 'Guardar cambios' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="plan-form-grid">
+          <label class="toolbar-field">
+            <span>Nombre</span>
+            <input v-model="planForm.name" type="text" />
+          </label>
+          <label class="toolbar-field">
+            <span>Codigo</span>
+            <input v-model="planForm.code" type="text" :readonly="planMode === 'edit'" />
+          </label>
+          <label class="toolbar-field">
+            <span>Precio base</span>
+            <input v-model="planForm.amount" type="number" min="0.01" step="0.01" />
+          </label>
+          <label class="toolbar-field">
+            <span>Moneda</span>
+            <select v-model="planForm.currency">
+              <option value="USD">USD</option>
+            </select>
+          </label>
+          <label class="toolbar-field">
+            <span>Periodicidad</span>
+            <select v-model="planForm.billing_cycle">
+              <option value="monthly">Mensual</option>
+              <option value="yearly">Anual</option>
+            </select>
+          </label>
+          <label class="toolbar-field">
+            <span>Estado</span>
+            <select v-model="planForm.is_active">
+              <option :value="true">Activo</option>
+              <option :value="false">Inactivo</option>
+            </select>
+          </label>
+          <label class="toolbar-field plan-form-grid__full">
+            <span>Descripcion</span>
+            <textarea v-model="planForm.description" rows="4"></textarea>
+          </label>
+        </div>
+
+        <div class="evidence-summary">
+          <article class="evidence-summary__item">
+            <span>Precio base</span>
+            <strong>{{ formatMoney(Number(planForm.amount || 0), planForm.currency || 'USD') }}</strong>
+          </article>
+          <article class="evidence-summary__item">
+            <span>Periodicidad</span>
+            <strong>{{ planCycleLabel(planForm.billing_cycle) }}</strong>
+          </article>
+          <article class="evidence-summary__item">
+            <span>Estado</span>
+            <strong>{{ planForm.is_active ? 'Activo' : 'Inactivo' }}</strong>
+          </article>
+        </div>
       </div>
     </div>
 
@@ -1936,6 +2376,65 @@ function exportCsv(fileName, headers, rows) {
   gap: 0.55rem;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.plan-action-button,
+.plan-row-button,
+.export-button--csv {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.65rem;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  padding: 0.68rem 0.95rem;
+  font: inherit;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.plan-action-button::before,
+.plan-row-button::before,
+.export-button--csv::before {
+  display: inline-grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.plan-action-button--create {
+  background: #a97a16;
+  border-color: #a97a16;
+  color: #fffaf0;
+  box-shadow: 0 12px 24px rgba(169, 122, 22, 0.18);
+}
+
+.plan-action-button--create::before {
+  content: "+";
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.plan-action-button--refresh {
+  background: #f6f8fb;
+  border-color: rgba(75, 89, 105, 0.2);
+  color: #334155;
+}
+
+.plan-action-button--refresh::before {
+  content: "↻";
+  background: #e8edf4;
+  color: #475569;
 }
 
 .tab-button {
@@ -2465,6 +2964,82 @@ function exportCsv(fileName, headers, rows) {
   color: #111111;
 }
 
+.action-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 12rem;
+}
+
+.plan-row-button {
+  min-height: 2.45rem;
+  padding: 0.62rem 0.82rem;
+  border-width: 1px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05);
+}
+
+.plan-row-button--edit {
+  background: #eef4ff;
+  border-color: rgba(29, 78, 216, 0.2);
+  color: #1d4ed8;
+}
+
+.plan-row-button--edit::before {
+  content: "✎";
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.plan-row-button--activate {
+  background: #e8f8ef;
+  border-color: rgba(15, 138, 87, 0.24);
+  color: #0f7a4c;
+}
+
+.plan-row-button--activate::before {
+  content: "✓";
+  background: #c9f0da;
+  color: #0f7a4c;
+}
+
+.plan-row-button--deactivate {
+  background: #fff0ed;
+  border-color: rgba(185, 56, 40, 0.24);
+  color: #b93828;
+}
+
+.plan-row-button--deactivate::before {
+  content: "!";
+  background: #ffd8d0;
+  color: #b93828;
+}
+
+.export-button--csv {
+  background: #fffdf9;
+  border-color: rgba(33, 30, 26, 0.14);
+  color: #1f1b17;
+}
+
+.export-button--csv::before {
+  content: "↓";
+  background: #f2ead9;
+  color: #8b6410;
+}
+
+.plan-action-button:hover:not(:disabled),
+.plan-row-button:hover:not(:disabled),
+.export-button--csv:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.08);
+}
+
+.plan-action-button:disabled,
+.plan-row-button:disabled,
+.export-button--csv:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -2661,6 +3236,37 @@ function exportCsv(fileName, headers, rows) {
   line-height: 1.45;
 }
 
+.action-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.plan-modal {
+  max-width: 860px;
+}
+
+.plan-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.plan-form-grid__full {
+  grid-column: 1 / -1;
+}
+
+.plan-form-grid textarea {
+  width: 100%;
+  resize: vertical;
+  border-radius: 14px;
+  border: 1px solid rgba(33, 30, 26, 0.12);
+  background: #fffdf9;
+  padding: 0.8rem 0.9rem;
+  font: inherit;
+  color: #111111;
+}
+
 @media (max-width: 960px) {
   .subscriptions-hero,
   .panel-head {
@@ -2712,6 +3318,10 @@ function exportCsv(fileName, headers, rows) {
 
   .evidence-search {
     min-width: 100%;
+  }
+
+  .plan-form-grid {
+    grid-template-columns: 1fr;
   }
 }
 

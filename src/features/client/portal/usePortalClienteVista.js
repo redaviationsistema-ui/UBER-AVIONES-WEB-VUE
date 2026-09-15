@@ -24,13 +24,18 @@ import { resolveWorkflowState } from '../../../utils/flightWorkflow'
 import {
   buildFlightRequestPayload,
   cancelClientAccessPayment,
+  cancelClientAccessSubscription,
+  cancelClientAccessSubscriptionPlanChange,
+  changeClientAccessSubscriptionPlan,
   createClientAircraftHold,
   createClientAccessCheckout,
   createClientCheckout,
   createClientFlightRequest,
+  getClientAccessBillingPlans,
   getClientAccessPaymentSuccess,
   getClientReservationCheckoutSuccess,
   getClientAccessStatus,
+  getClientAccessSubscription,
   getClientReservationPaymentAvailability,
   ensureClientReservation,
   getClientDestinations,
@@ -43,6 +48,8 @@ import {
   saveClientAssistedPayment,
   getClientTrips,
   normalizeTrip,
+  previewClientAccessBillingPlan,
+  resumeClientAccessSubscription,
   searchClientFlights,
   uploadClientPaymentProof,
   validateClientAircraftHold,
@@ -79,6 +86,16 @@ export function usePortalClienteVista(props) {
   const RESULTS_SURCHARGE_USD = 0
   const searching = ref(false)
   const isCreatingAccessCheckout = ref(false)
+  const commercialAccessPlans = ref([])
+  const commercialAccessPlansLoading = ref(false)
+  const commercialAccessPlanPreviewLoading = ref(false)
+  const commercialAccessPlansError = ref('')
+  const selectedCommercialAccessPlanId = ref('')
+  const selectedCommercialAccessPlanPreview = ref(null)
+  const commercialAccessSubscription = ref(null)
+  const commercialAccessSubscriptionLoading = ref(false)
+  const commercialAccessSubscriptionError = ref('')
+  const commercialAccessSubscriptionActionLoading = ref(false)
   const lastExternalRedirectUrl = ref('')
   const loadingServerData = ref(false)
   const serverSearchError = ref('')
@@ -791,6 +808,24 @@ export function usePortalClienteVista(props) {
       props.section === 'pago' &&
       (commercialAccessPaymentMode.value || commercialAccessCheckoutReturnMode.value),
   )
+  const selectedCommercialAccessPlan = computed(() => {
+    if (!commercialAccessPlans.value.length) return null
+
+    return (
+      commercialAccessPlans.value.find(
+        (plan) => String(plan.id || '') === String(selectedCommercialAccessPlanId.value || ''),
+      ) ||
+      commercialAccessPlans.value.find((plan) => plan.code === 'client_access_one_time') ||
+      commercialAccessPlans.value[0]
+    )
+  })
+  const commercialAccessPlanChangeTarget = computed(() => {
+    const currentCycle = String(commercialAccessSubscription.value?.plan?.billing_cycle || '').toLowerCase()
+    if (!currentCycle || !commercialAccessPlans.value.length) return null
+
+    const targetCycle = currentCycle === 'yearly' ? 'monthly' : 'yearly'
+    return commercialAccessPlans.value.find((plan) => plan.billing_cycle === targetCycle) || null
+  })
   const commercialAccessCheckoutReturnPending = computed(
     () =>
       commercialAccessCheckoutReturnMode.value &&
@@ -921,6 +956,15 @@ export function usePortalClienteVista(props) {
   })
   const paymentBreakdownCurrency = computed(() => {
     if (commercialAccessCheckoutScreenMode.value) {
+      if (!commercialAccessCheckoutReturnMode.value && selectedCommercialAccessPlanPreview.value) {
+        return (
+          selectedCommercialAccessPlanPreview.value.currency ||
+          selectedCommercialAccessPlanPreview.value.billing_plan?.currency ||
+          selectedCommercialAccessPlan.value?.currency ||
+          'USD'
+        )
+      }
+
       return (
         commercialAccessSnapshot.value?.latestPayment?.currency ||
         commercialAccessSnapshot.value?.paymentPreview?.currency ||
@@ -939,8 +983,12 @@ export function usePortalClienteVista(props) {
   })
   const paymentBreakdownRows = computed(() => {
     if (commercialAccessCheckoutScreenMode.value) {
-      const latestPayment = commercialAccessSnapshot.value?.latestPayment || {}
-      const paymentPreview = commercialAccessSnapshot.value?.paymentPreview || {}
+      const previewSource =
+        !commercialAccessCheckoutReturnMode.value && selectedCommercialAccessPlanPreview.value
+          ? selectedCommercialAccessPlanPreview.value
+          : null
+      const latestPayment = previewSource ? {} : commercialAccessSnapshot.value?.latestPayment || {}
+      const paymentPreview = previewSource || commercialAccessSnapshot.value?.paymentPreview || {}
       const baseAmount = Number(
         latestPayment.base_amount ||
           paymentPreview.base_amount ||
@@ -1341,7 +1389,12 @@ export function usePortalClienteVista(props) {
         : itineraryDateLine(activeItinerarySummary.value),
   )
   const paymentCanSubmit = computed(() => {
-    if (commercialAccessCheckoutScreenMode.value) return true
+    if (commercialAccessCheckoutScreenMode.value) {
+      if (commercialAccessCheckoutReturnMode.value) return true
+      if (commercialAccessPlansLoading.value || commercialAccessPlanPreviewLoading.value) return false
+      if (!commercialAccessPlans.value.length || !selectedCommercialAccessPlan.value) return false
+      return Boolean(selectedCommercialAccessPlanPreview.value?.total_amount)
+    }
     if (props.section !== 'pago') return true
     if (paymentAvailabilityLoading.value) return false
     if (!selectedReservation.value?.is_reservation) return true
@@ -1699,6 +1752,76 @@ export function usePortalClienteVista(props) {
     }
   }
 
+  function normalizeCommercialAccessPlan(plan = {}) {
+    if (!isPlainObject(plan)) return null
+
+    const id = plan.id ?? plan.billing_plan_id ?? plan.billingPlanId ?? null
+    const code = String(plan.code || plan.plan_code || plan.planCode || '').trim()
+    const billingCycle = String(plan.billing_cycle || plan.billingCycle || plan.interval_type || '').trim().toLowerCase()
+    const preview = isPlainObject(plan.preview) ? plan.preview : null
+
+    return {
+      id,
+      code,
+      name: String(plan.name || plan.label || code || 'Acceso comercial').trim(),
+      description: String(plan.description || '').trim(),
+      amount: plan.amount ?? plan.base_amount ?? null,
+      currency: String(plan.currency || preview?.currency || 'USD').trim().toUpperCase(),
+      billing_cycle: billingCycle || 'monthly',
+      is_active: plan.is_active !== false && plan.status !== 'inactive',
+      preview,
+    }
+  }
+
+  function extractCommercialAccessPlans(payload = {}) {
+    const source = payload?.plans || payload?.data?.plans || payload?.billing_plans || []
+    return Array.isArray(source)
+      ? source.map(normalizeCommercialAccessPlan).filter((plan) => plan?.is_active)
+      : []
+  }
+
+  function normalizeCommercialAccessPlanPreview(payload = {}) {
+    const pricing =
+      payload?.pricing || payload?.preview || payload?.data?.pricing || payload?.data?.preview || null
+    const plan =
+      payload?.plan || payload?.data?.plan || payload?.billing_plan || payload?.data?.billing_plan || null
+    if (!isPlainObject(pricing)) return null
+
+    return {
+      base_amount: pricing.base_amount ?? null,
+      stripe_fee: pricing.stripe_fee ?? null,
+      administrative_fee: pricing.administrative_fee ?? null,
+      total_amount: pricing.total_amount ?? null,
+      currency: pricing.currency || plan?.currency || '',
+      billing_plan: normalizeCommercialAccessPlan(plan || {}),
+    }
+  }
+
+  function normalizeCommercialAccessSubscription(payload = {}) {
+    const subscription =
+      payload?.subscription || payload?.data?.subscription || payload?.access?.subscription || null
+    if (!isPlainObject(subscription)) return null
+
+    return {
+      provider_subscription_id: String(subscription.provider_subscription_id || '').trim(),
+      provider_customer_id: String(subscription.provider_customer_id || '').trim(),
+      plan: isPlainObject(subscription.plan) ? subscription.plan : null,
+      status: String(subscription.status || '').trim().toLowerCase(),
+      cancel_at_period_end: subscription.cancel_at_period_end === true,
+      current_period_start: subscription.current_period_start || '',
+      current_period_end: subscription.current_period_end || '',
+      next_billing_at: subscription.next_billing_at || '',
+      auto_renew: subscription.auto_renew === true,
+      termination_reason: subscription.termination_reason || subscription.terminationReason || '',
+      pending_plan_change: isPlainObject(subscription.pending_plan_change)
+        ? subscription.pending_plan_change
+        : isPlainObject(subscription.pendingPlanChange)
+          ? subscription.pendingPlanChange
+          : null,
+      actions: isPlainObject(subscription.actions) ? subscription.actions : {},
+    }
+  }
+
   const activePlan = computed(() => accountAccessCopy.value)
 
   function resolveCommercialAccessBillingIdentifiers(source = null) {
@@ -1903,7 +2026,16 @@ export function usePortalClienteVista(props) {
     const latestPayment = commercialAccessSnapshot.value.latestPayment
     const identifiers = resolveCommercialAccessBillingIdentifiers(accessSource)
     const renewalCycle = detectRecentCommercialAccessRenewal(accessSource, latestPayment)
-    const hasSubscription = Boolean(identifiers.subscriptionId)
+    const subscription = commercialAccessSubscription.value
+    const hasSubscription = Boolean(subscription?.provider_subscription_id || identifiers.subscriptionId)
+    const cancelAtPeriodEnd = subscription?.cancel_at_period_end === true
+    const planName = subscription?.plan?.name || latestPayment?.billingPlan?.name || latestPayment?.billing_plan?.name || 'Sin plan confirmado'
+    const subscriptionStatus = subscription?.status || (hasSubscription ? state.status : '')
+    const pendingPlanChange = subscription?.pending_plan_change || null
+    const pendingPlanChangeStatus = String(pendingPlanChange?.status || '').toLowerCase()
+    const pendingPlanChangeTarget =
+      pendingPlanChange?.plan || commercialAccessPlanChangeTarget.value || null
+    const pendingPlanChangeTargetName = pendingPlanChangeTarget?.name || 'Nuevo plan'
     const tone = renewalCycle.isRecentRenewal
       ? 'success'
       : state.isSuspended
@@ -1919,7 +2051,26 @@ export function usePortalClienteVista(props) {
       'Todavía no vemos una suscripción vinculada para asegurar el siguiente cobro automático.'
     let outcome = 'Revisa el siguiente cobro manualmente.'
 
-    if (renewalCycle.isRecentRenewal && hasSubscription && state.hasPaidAccess) {
+    if (pendingPlanChangeStatus === 'ready_for_checkout') {
+      title = 'Tu cambio de plan está listo'
+      message =
+        'El periodo anterior terminó. Continúa a Stripe para activar el nuevo plan con el precio vigente.'
+      outcome = `Plan destino: ${pendingPlanChangeTargetName}.`
+    } else if (pendingPlanChangeStatus === 'scheduled') {
+      title = 'Cambio de plan programado'
+      message =
+        'El plan actual seguirá activo hasta el final del periodo pagado. No habrá cobro inmediato ni prorrateo.'
+      outcome = pendingPlanChange?.effective_at
+        ? `El cambio a ${pendingPlanChangeTargetName} quedará listo el ${formatAccessLongDate(pendingPlanChange.effective_at)}.`
+        : `El cambio a ${pendingPlanChangeTargetName} quedará listo al terminar el periodo.`
+    } else if (cancelAtPeriodEnd && state.hasPaidAccess) {
+      title = 'Renovacion cancelada'
+      message =
+        'La suscripcion no se renovara automaticamente. El acceso permanece disponible hasta finalizar el periodo pagado.'
+      outcome = subscription?.current_period_end
+        ? `Acceso disponible hasta ${formatAccessLongDate(subscription.current_period_end)}.`
+        : 'Acceso disponible hasta el fin del periodo pagado.'
+    } else if (renewalCycle.isRecentRenewal && hasSubscription && state.hasPaidAccess) {
       title = 'Se renovó correctamente'
       message =
         'El último cobro ya se registró y la vigencia del acceso avanzó al nuevo ciclo sin intervención manual.'
@@ -1960,8 +2111,42 @@ export function usePortalClienteVista(props) {
       rows: [
         {
           label: 'Próximo corte',
-          value: accessRenewalDateLabel.value,
+          value: subscription?.next_billing_at
+            ? formatAccessLongDate(subscription.next_billing_at)
+            : accessRenewalDateLabel.value,
         },
+        {
+          label: 'Plan',
+          value: planName,
+        },
+        {
+          label: 'Renovacion',
+          value: hasSubscription
+            ? cancelAtPeriodEnd
+              ? 'Cancelada'
+              : subscription?.auto_renew === false
+                ? 'No automatica'
+                : 'Automatica'
+            : 'Sin suscripcion Stripe',
+        },
+        {
+          label: 'Estado Stripe',
+          value: subscriptionStatus || 'Sin dato',
+        },
+        ...(pendingPlanChange
+          ? [
+              {
+                label: pendingPlanChangeStatus === 'ready_for_checkout' ? 'Cambio listo' : 'Cambio programado',
+                value: pendingPlanChangeTargetName,
+              },
+              {
+                label: 'Fecha efectiva',
+                value: pendingPlanChange?.effective_at
+                  ? formatAccessLongDate(pendingPlanChange.effective_at)
+                  : 'Fin del periodo actual',
+              },
+            ]
+          : []),
         {
           label: 'Último pago confirmado',
           value: renewalCycle.paidAt
@@ -1969,6 +2154,19 @@ export function usePortalClienteVista(props) {
             : 'Sin cargo confirmado',
         },
       ],
+      actions: {
+        canCancelRenewal:
+          subscription?.actions?.can_cancel_renewal === true && !pendingPlanChange,
+        canResumeRenewal:
+          subscription?.actions?.can_resume_renewal === true && !pendingPlanChange,
+        canChangePlan:
+          subscription?.actions?.can_change_plan === true &&
+          Boolean(commercialAccessPlanChangeTarget.value),
+        canCancelPlanChange: subscription?.actions?.can_cancel_plan_change === true,
+        canContinuePlanChangeCheckout: pendingPlanChangeStatus === 'ready_for_checkout',
+        changeTarget: commercialAccessPlanChangeTarget.value,
+        pendingPlanChange,
+      },
     }
   })
   const commercialAccessSnapshot = computed(() => {
@@ -2008,6 +2206,8 @@ export function usePortalClienteVista(props) {
     auth,
     buildCommercialAccessUiState,
     commercialAccessCheckoutReturnMode,
+    commercialAccessSelectedPlan: selectedCommercialAccessPlan,
+    commercialAccessSelectedPlanPreview: selectedCommercialAccessPlanPreview,
     commercialAccessSnapshot,
     isAssistedReservationPayment,
     isCommercialAccessExpired,
@@ -5043,11 +5243,310 @@ export function usePortalClienteVista(props) {
     void loadFlightBrief({ reset: false, surfaceError: false })
   }
 
+  async function loadCommercialAccessPlans({ forcePreview = true } = {}) {
+    if (commercialAccessPlansLoading.value) return commercialAccessPlans.value
+
+    commercialAccessPlansLoading.value = true
+    commercialAccessPlansError.value = ''
+
+    try {
+      const payload = await getClientAccessBillingPlans({ timeoutMs: 30000 })
+      const plans = extractCommercialAccessPlans(payload)
+      commercialAccessPlans.value = plans
+
+      const currentSelection = plans.find(
+        (plan) => String(plan.id || '') === String(selectedCommercialAccessPlanId.value || ''),
+      )
+      const monthlyLegacy = plans.find((plan) => plan.code === 'client_access_one_time')
+      const nextSelection = currentSelection || monthlyLegacy || plans[0] || null
+      selectedCommercialAccessPlanId.value = nextSelection?.id ? String(nextSelection.id) : ''
+
+      if (!plans.length) {
+        selectedCommercialAccessPlanPreview.value = null
+        commercialAccessPlansError.value = 'No hay planes disponibles en este momento.'
+      } else if (forcePreview) {
+        await refreshSelectedCommercialAccessPlanPreview()
+      }
+
+      return plans
+    } catch (error) {
+      commercialAccessPlans.value = []
+      selectedCommercialAccessPlanId.value = ''
+      selectedCommercialAccessPlanPreview.value = null
+      commercialAccessPlansError.value = resolveValidationErrorMessage(
+        error,
+        'No pudimos cargar los planes disponibles.',
+      )
+      return []
+    } finally {
+      commercialAccessPlansLoading.value = false
+    }
+  }
+
+  async function refreshSelectedCommercialAccessPlanPreview() {
+    const plan = selectedCommercialAccessPlan.value
+    if (!plan) {
+      selectedCommercialAccessPlanPreview.value = null
+      return null
+    }
+
+    commercialAccessPlanPreviewLoading.value = true
+    commercialAccessPlansError.value = ''
+
+    try {
+      const payload = await previewClientAccessBillingPlan(
+        {
+          billing_plan_id: plan.id,
+          plan_code: plan.code,
+        },
+        { timeoutMs: 30000 },
+      )
+      const preview = normalizeCommercialAccessPlanPreview(payload)
+      if (!preview) {
+        throw new Error('No se recibio el resumen oficial del plan.')
+      }
+      selectedCommercialAccessPlanPreview.value = preview
+      return preview
+    } catch (error) {
+      selectedCommercialAccessPlanPreview.value = null
+      commercialAccessPlansError.value = resolveValidationErrorMessage(
+        error,
+        'No pudimos cargar el resumen del plan. Intenta nuevamente.',
+      )
+      return null
+    } finally {
+      commercialAccessPlanPreviewLoading.value = false
+    }
+  }
+
+  function updateSelectedCommercialAccessPlan(planId = '') {
+    const normalizedId = String(planId || '').trim()
+    if (normalizedId === String(selectedCommercialAccessPlanId.value || '')) return
+    selectedCommercialAccessPlanId.value = normalizedId
+    selectedCommercialAccessPlanPreview.value = null
+    void refreshSelectedCommercialAccessPlanPreview()
+  }
+
+  async function loadCommercialAccessSubscription({ refresh = false } = {}) {
+    if (commercialAccessSubscriptionLoading.value) return commercialAccessSubscription.value
+
+    commercialAccessSubscriptionLoading.value = true
+    commercialAccessSubscriptionError.value = ''
+
+    try {
+      const payload = await getClientAccessSubscription({
+        timeoutMs: 30000,
+        query: refresh ? { refresh: 1 } : undefined,
+      })
+      const subscription = normalizeCommercialAccessSubscription(payload)
+      commercialAccessSubscription.value = subscription
+      if (payload?.access) {
+        syncCommercialAccessState(payload.access)
+      }
+      return subscription
+    } catch (error) {
+      commercialAccessSubscriptionError.value = resolveValidationErrorMessage(
+        error,
+        'No pudimos consultar la suscripcion comercial.',
+      )
+      return null
+    } finally {
+      commercialAccessSubscriptionLoading.value = false
+    }
+  }
+
+  async function cancelCommercialAccessRenewal() {
+    if (commercialAccessSubscriptionActionLoading.value) return false
+    const periodEnd = commercialAccessSubscription.value?.current_period_end || auth.access?.commercial_access?.access_expires_at || ''
+    const confirmed = window.confirm(
+      periodEnd
+        ? `Cancelar renovacion\n\nTu acceso continuará activo hasta ${formatAccessLongDate(periodEnd)}. Después de esa fecha no se realizará un nuevo cobro.`
+        : 'Cancelar renovacion\n\nTu acceso continuará activo hasta finalizar el periodo pagado.',
+    )
+    if (!confirmed) return false
+
+    commercialAccessSubscriptionActionLoading.value = true
+    commercialAccessSubscriptionError.value = ''
+
+    try {
+      const payload = await cancelClientAccessSubscription({ timeoutMs: 30000 })
+      commercialAccessSubscription.value = normalizeCommercialAccessSubscription(payload)
+      if (payload?.access) syncCommercialAccessState(payload.access)
+      ui.pushToast({
+        tone: 'success',
+        title: 'Renovacion cancelada',
+        message: payload?.message || 'Tu acceso se mantiene hasta el fin del periodo pagado.',
+      })
+      return true
+    } catch (error) {
+      commercialAccessSubscriptionError.value = resolveValidationErrorMessage(
+        error,
+        'No pudimos cancelar la renovacion automatica.',
+      )
+      ui.pushToast({
+        tone: 'error',
+        title: 'No se pudo cancelar',
+        message: commercialAccessSubscriptionError.value,
+      })
+      return false
+    } finally {
+      commercialAccessSubscriptionActionLoading.value = false
+    }
+  }
+
+  async function resumeCommercialAccessRenewal() {
+    if (commercialAccessSubscriptionActionLoading.value) return false
+    const confirmed = window.confirm(
+      'Reactivar renovacion\n\nTu suscripcion volvera a renovarse automaticamente al finalizar el periodo actual.',
+    )
+    if (!confirmed) return false
+
+    commercialAccessSubscriptionActionLoading.value = true
+    commercialAccessSubscriptionError.value = ''
+
+    try {
+      const payload = await resumeClientAccessSubscription({ timeoutMs: 30000 })
+      commercialAccessSubscription.value = normalizeCommercialAccessSubscription(payload)
+      if (payload?.access) syncCommercialAccessState(payload.access)
+      ui.pushToast({
+        tone: 'success',
+        title: 'Renovacion reactivada',
+        message: payload?.message || 'La renovacion automatica quedo activa.',
+      })
+      return true
+    } catch (error) {
+      commercialAccessSubscriptionError.value = resolveValidationErrorMessage(
+        error,
+        'No pudimos reactivar la renovacion automatica.',
+      )
+      ui.pushToast({
+        tone: 'error',
+        title: 'No se pudo reactivar',
+        message: commercialAccessSubscriptionError.value,
+      })
+      return false
+    } finally {
+      commercialAccessSubscriptionActionLoading.value = false
+    }
+  }
+
+  async function changeCommercialAccessPlan() {
+    if (commercialAccessSubscriptionActionLoading.value) return false
+
+    const targetPlan = commercialAccessPlanChangeTarget.value
+    if (!targetPlan) {
+      commercialAccessSubscriptionError.value = 'No encontramos un plan alterno disponible.'
+      return false
+    }
+
+    const periodEnd = commercialAccessSubscription.value?.current_period_end || ''
+    const confirmed = window.confirm(
+      periodEnd
+        ? `Programar cambio de plan\n\nTu plan actual seguirá activo hasta ${formatAccessLongDate(periodEnd)}. Después podrás continuar con ${targetPlan.name}. No se realizará un cobro inmediato.`
+        : `Programar cambio de plan\n\nDespués del periodo actual podrás continuar con ${targetPlan.name}. No se realizará un cobro inmediato.`,
+    )
+    if (!confirmed) return false
+
+    commercialAccessSubscriptionActionLoading.value = true
+    commercialAccessSubscriptionError.value = ''
+
+    try {
+      const payload = await changeClientAccessSubscriptionPlan(
+        {
+          billing_plan_id: targetPlan.id,
+          plan_code: targetPlan.code,
+        },
+        { timeoutMs: 30000 },
+      )
+      commercialAccessSubscription.value = normalizeCommercialAccessSubscription(payload)
+      if (payload?.access) syncCommercialAccessState(payload.access)
+      ui.pushToast({
+        tone: 'success',
+        title: 'Cambio programado',
+        message: payload?.message || 'El cambio de plan quedó programado al final del periodo.',
+      })
+      return true
+    } catch (error) {
+      commercialAccessSubscriptionError.value = resolveValidationErrorMessage(
+        error,
+        'No pudimos programar el cambio de plan.',
+      )
+      ui.pushToast({
+        tone: 'error',
+        title: 'No se pudo programar',
+        message: commercialAccessSubscriptionError.value,
+      })
+      return false
+    } finally {
+      commercialAccessSubscriptionActionLoading.value = false
+    }
+  }
+
+  async function cancelCommercialAccessPlanChange() {
+    if (commercialAccessSubscriptionActionLoading.value) return false
+    const confirmed = window.confirm(
+      'Cancelar cambio de plan\n\nTu suscripcion actual conservara la renovacion automatica del plan vigente.',
+    )
+    if (!confirmed) return false
+
+    commercialAccessSubscriptionActionLoading.value = true
+    commercialAccessSubscriptionError.value = ''
+
+    try {
+      const payload = await cancelClientAccessSubscriptionPlanChange({ timeoutMs: 30000 })
+      commercialAccessSubscription.value = normalizeCommercialAccessSubscription(payload)
+      if (payload?.access) syncCommercialAccessState(payload.access)
+      ui.pushToast({
+        tone: 'success',
+        title: 'Cambio cancelado',
+        message: payload?.message || 'El cambio de plan fue cancelado.',
+      })
+      return true
+    } catch (error) {
+      commercialAccessSubscriptionError.value = resolveValidationErrorMessage(
+        error,
+        'No pudimos cancelar el cambio de plan.',
+      )
+      ui.pushToast({
+        tone: 'error',
+        title: 'No se pudo cancelar',
+        message: commercialAccessSubscriptionError.value,
+      })
+      return false
+    } finally {
+      commercialAccessSubscriptionActionLoading.value = false
+    }
+  }
+
+  async function continueCommercialAccessPlanChangeCheckout() {
+    const pendingPlanChange = commercialAccessSubscription.value?.pending_plan_change || null
+    if (String(pendingPlanChange?.status || '').toLowerCase() !== 'ready_for_checkout') {
+      return false
+    }
+
+    const targetPlan =
+      pendingPlanChange?.plan ||
+      commercialAccessPlans.value.find(
+        (plan) => String(plan.id || '') === String(pendingPlanChange.billing_plan_id || ''),
+      ) ||
+      null
+
+    return startCommercialAccessCheckout({
+      syncStatusFirst: true,
+      selectedPlanOverride: targetPlan || {
+        id: pendingPlanChange.billing_plan_id,
+        code: pendingPlanChange.plan_code,
+      },
+      onErrorTitle: 'No se pudo continuar el cambio',
+    })
+  }
+
   async function startCommercialAccessCheckout({
     accessSource = auth.access?.commercial_access || auth.access,
     onErrorTitle = 'No se pudo activar el acceso comercial',
     syncStatusFirst = false,
     intent = 'checkout',
+    selectedPlanOverride = null,
   } = {}) {
     if (isCreatingAccessCheckout.value) return false
 
@@ -5085,6 +5584,19 @@ export function usePortalClienteVista(props) {
         return false
       }
 
+      if (commercialAccessPaymentMode.value) {
+        if (!commercialAccessPlans.value.length) {
+          paymentInlineError.value = 'No hay planes disponibles en este momento.'
+          return false
+        }
+
+        if (!selectedCommercialAccessPlanPreview.value?.total_amount) {
+          paymentInlineError.value =
+            'No pudimos cargar el resumen del plan. Intenta nuevamente.'
+          return false
+        }
+      }
+
       const requestPayload = {
         contact_email: contactEmail,
         intent,
@@ -5095,7 +5607,11 @@ export function usePortalClienteVista(props) {
         cancelUrl,
       }
 
-      console.log('Access Payment Payload', JSON.stringify(requestPayload, null, 2))
+      const checkoutPlan = selectedPlanOverride || (commercialAccessPaymentMode.value ? selectedCommercialAccessPlan.value : null)
+      if (checkoutPlan) {
+        requestPayload.billing_plan_id = checkoutPlan.id
+        requestPayload.plan_code = checkoutPlan.code
+      }
 
       const payload = await createClientAccessCheckout(requestPayload, { timeoutMs: 30000 })
 
@@ -7645,6 +8161,9 @@ export function usePortalClienteVista(props) {
     canUploadAssistedPaymentProof,
     clearAircraftSidebarFilters,
     closeTechnicalSheet,
+    cancelCommercialAccessRenewal,
+    cancelCommercialAccessPlanChange,
+    changeCommercialAccessPlan,
     commercialAccessCheckoutFacts,
     commercialAccessCheckoutScreenMode,
     commercialAccessCheckoutReturnMode,
@@ -7660,6 +8179,14 @@ export function usePortalClienteVista(props) {
     closeConciergeDrawer,
     closeConciergeScheduleModal,
     customerDisplayName,
+    commercialAccessPlanPreviewLoading,
+    commercialAccessPlans,
+    commercialAccessPlansError,
+    commercialAccessPlansLoading,
+    commercialAccessSubscription,
+    commercialAccessSubscriptionActionLoading,
+    commercialAccessSubscriptionError,
+    commercialAccessSubscriptionLoading,
     featuredAircraft,
     flightBrief,
     flightBriefError,
@@ -7729,6 +8256,8 @@ export function usePortalClienteVista(props) {
     refreshingReservations,
     removeLeg,
     requestReservation,
+    resumeCommercialAccessRenewal,
+    continueCommercialAccessPlanChangeCheckout,
     retryFlightBrief,
     reservationActionLabel,
     reservationLoadingState,
@@ -7743,6 +8272,7 @@ export function usePortalClienteVista(props) {
     searching,
     secondaryAircraftOptions,
     selectedConciergeServiceTitle,
+    selectedCommercialAccessPlanId,
     selectFormAirport,
     selectLegAirport,
     selectedPaymentMethod,
@@ -7766,6 +8296,7 @@ export function usePortalClienteVista(props) {
     tripsInitialTab,
     updateAircraftSidebarFilter,
     updateLegField,
+    updateSelectedCommercialAccessPlan,
     updateSearchField,
     userFirstName,
   }
@@ -8993,6 +9524,17 @@ export function usePortalClienteVista(props) {
       if (!commercialAccessPaymentMode.value) return
       if (commercialAccessCheckoutReturnPending.value) return
       void refreshCommercialAccessStatus({ forceSessionRefresh: false }).catch(() => null)
+      void loadCommercialAccessPlans().catch(() => null)
+      void loadCommercialAccessSubscription().catch(() => null)
+    },
+    { immediate: true },
+  )
+
+  watch(
+    () => [props.section, auth.access?.commercial_access?.provider_subscription_id, auth.access?.provider_subscription_id],
+    () => {
+      if (!['perfil', 'pago'].includes(props.section)) return
+      void loadCommercialAccessSubscription().catch(() => null)
     },
     { immediate: true },
   )

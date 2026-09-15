@@ -187,6 +187,35 @@ const CLIENT_ACCESS_STATUS_PATHS = [
     ].filter(Boolean),
   ),
 ]
+const CLIENT_ACCESS_BILLING_PLANS_PATHS = [
+  ...new Set(
+    [
+      '/client/billing-plans',
+    ].filter(Boolean),
+  ),
+]
+const CLIENT_ACCESS_BILLING_PLAN_PREVIEW_PATHS = [
+  ...new Set(
+    [
+      '/client/billing-plans/preview',
+    ].filter(Boolean),
+  ),
+]
+const CLIENT_ACCESS_SUBSCRIPTION_PATHS = [
+  ...new Set(['/client/access-subscription'].filter(Boolean)),
+]
+const CLIENT_ACCESS_SUBSCRIPTION_CANCEL_PATHS = [
+  ...new Set(['/client/access-subscription/cancel'].filter(Boolean)),
+]
+const CLIENT_ACCESS_SUBSCRIPTION_RESUME_PATHS = [
+  ...new Set(['/client/access-subscription/resume'].filter(Boolean)),
+]
+const CLIENT_ACCESS_SUBSCRIPTION_CHANGE_PLAN_PATHS = [
+  ...new Set(['/client/access-subscription/change-plan'].filter(Boolean)),
+]
+const CLIENT_ACCESS_SUBSCRIPTION_CANCEL_PLAN_CHANGE_PATHS = [
+  ...new Set(['/client/access-subscription/cancel-plan-change'].filter(Boolean)),
+]
 const CLIENT_ACCESS_STATUS_CACHE_KEY = 'red_aviation_client_access_status_v1'
 const CLIENT_ACCESS_STATUS_CACHE_TTL_MS = Number(
   import.meta.env.VITE_CLIENT_ACCESS_STATUS_CACHE_TTL_MS || 120000,
@@ -3711,6 +3740,97 @@ export async function cancelClientAccessPayment(payload = {}, options = {}) {
   }
 
   throw lastError || new Error('No se pudo cancelar el pago del acceso comercial.')
+}
+
+export async function getClientAccessBillingPlans(options = {}) {
+  let lastError = null
+
+  for (const path of CLIENT_ACCESS_BILLING_PLANS_PATHS) {
+    try {
+      return await api.get(path, options)
+    } catch (error) {
+      lastError = error
+    }
+  }
+
+  throw lastError || new Error('No se pudieron consultar los planes de acceso comercial.')
+}
+
+export async function previewClientAccessBillingPlan(payload = {}, options = {}) {
+  try {
+    return await requestWithCandidates(
+      CLIENT_ACCESS_BILLING_PLAN_PREVIEW_PATHS.map((path) => ({
+        method: 'post',
+        path,
+        body: payload,
+        timeoutMs: options.timeoutMs,
+      })),
+    )
+  } catch (error) {
+    logClientPaymentRegistration('preview-access-plan:error', {
+      body: payload,
+      error,
+    })
+    throw error
+  }
+}
+
+export async function getClientAccessSubscription(options = {}) {
+  let lastError = null
+
+  for (const path of CLIENT_ACCESS_SUBSCRIPTION_PATHS) {
+    try {
+      return await api.get(path, options)
+    } catch (error) {
+      lastError = error
+    }
+  }
+
+  throw lastError || new Error('No se pudo consultar la suscripcion del acceso comercial.')
+}
+
+export async function cancelClientAccessSubscription(options = {}) {
+  return requestWithCandidates(
+    CLIENT_ACCESS_SUBSCRIPTION_CANCEL_PATHS.map((path) => ({
+      method: 'post',
+      path,
+      body: {},
+      timeoutMs: options.timeoutMs,
+    })),
+  )
+}
+
+export async function resumeClientAccessSubscription(options = {}) {
+  return requestWithCandidates(
+    CLIENT_ACCESS_SUBSCRIPTION_RESUME_PATHS.map((path) => ({
+      method: 'post',
+      path,
+      body: {},
+      timeoutMs: options.timeoutMs,
+    })),
+  )
+}
+
+export async function changeClientAccessSubscriptionPlan(payload = {}, options = {}) {
+  return requestWithCandidates(
+    CLIENT_ACCESS_SUBSCRIPTION_CHANGE_PLAN_PATHS.map((path) => ({
+      method: 'post',
+      path,
+      body: payload,
+      timeoutMs: options.timeoutMs,
+    })),
+  )
+}
+
+export async function cancelClientAccessSubscriptionPlanChange(options = {}) {
+  return requestWithCandidates(
+    CLIENT_ACCESS_SUBSCRIPTION_CANCEL_PLAN_CHANGE_PATHS.map((path) => ({
+      method: 'post',
+      path,
+      body: {},
+      timeoutMs: options.timeoutMs,
+    })),
+  )
 }
 
 export async function getClientAccessStatus(options = {}) {

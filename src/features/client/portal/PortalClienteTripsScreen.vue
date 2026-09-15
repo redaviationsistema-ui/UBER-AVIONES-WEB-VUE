@@ -24,6 +24,10 @@ const props = defineProps({
   commercialAccessCheckoutReturnMode: { type: Boolean, required: true },
   commercialAccessCheckoutReturnPending: { type: Boolean, required: true },
   commercialAccessCtaLabel: { type: String, required: true },
+  commercialAccessPlanPreviewLoading: { type: Boolean, default: false },
+  commercialAccessPlans: { type: Array, default: () => [] },
+  commercialAccessPlansError: { type: String, default: '' },
+  commercialAccessPlansLoading: { type: Boolean, default: false },
   customerDisplayName: { type: String, required: true },
   formatDetailedCurrencyByCode: { type: Function, required: true },
   flightBrief: { type: Object, default: null },
@@ -57,6 +61,7 @@ const props = defineProps({
   reservations: { type: Array, required: true },
   routeSubsection: { type: String, default: '' },
   selectedPaymentMethod: { type: String, default: '' },
+  selectedCommercialAccessPlanId: { type: String, default: '' },
   selectedReservation: { type: Object, default: null },
   selectedReservationFrontendState: { type: Object, required: true },
   selectedTripId: { type: String, default: '' },
@@ -81,6 +86,7 @@ defineEmits([
   'send-assisted-payment-email',
   'trigger-assisted-payment-proof-upload',
   'update:payment-contact-email',
+  'update:selected-commercial-access-plan-id',
   'update:selected-payment-method',
   'upload-assisted-payment-proof',
 ])
@@ -118,6 +124,26 @@ const paymentSummaryItems = computed(() => {
 const paymentSummaryTitle = computed(() =>
   props.commercialAccessCheckoutScreenMode ? 'Resumen del pago' : 'Resumen del pago',
 )
+
+function commercialAccessPlanCycleLabel(plan = {}) {
+  const cycle = String(plan.billing_cycle || plan.billingCycle || '').toLowerCase()
+  if (cycle === 'yearly') return 'Anual'
+  if (cycle === 'monthly') return 'Mensual'
+  return 'Plan'
+}
+
+function commercialAccessPlanCadenceLabel(plan = {}) {
+  const cycle = String(plan.billing_cycle || plan.billingCycle || '').toLowerCase()
+  if (cycle === 'yearly') return 'año'
+  if (cycle === 'monthly') return 'mes'
+  return 'periodo'
+}
+
+function commercialAccessPlanAmountLabel(plan = {}) {
+  const amount = Number(plan.amount || plan.preview?.base_amount || 0)
+  if (!Number.isFinite(amount) || amount <= 0) return 'Precio por confirmar'
+  return `${props.formatDetailedCurrencyByCode(amount, plan.currency || props.paymentBreakdownCurrency)} / ${commercialAccessPlanCadenceLabel(plan)}`
+}
 
 const shouldShowPaymentInfoCard = computed(
   () =>
@@ -393,6 +419,52 @@ const completedReservationStatusItems = computed(() => [
             <span>Total</span>
             <strong>{{ paymentSummaryAmountLabel }}</strong>
           </article>
+        </section>
+
+        <section
+          v-if="commercialAccessCheckoutScreenMode && !commercialAccessCheckoutReturnMode"
+          class="commercial-access-plan-selector"
+          aria-labelledby="commercial-access-plan-selector-title"
+        >
+          <div class="commercial-access-plan-selector__header">
+            <h3 id="commercial-access-plan-selector-title">Elige tu plan</h3>
+            <span v-if="commercialAccessPlanPreviewLoading">Actualizando resumen...</span>
+            <span v-else-if="commercialAccessPlansLoading">Cargando planes...</span>
+          </div>
+
+          <div v-if="commercialAccessPlansLoading" class="commercial-access-plan-selector__status">
+            Cargando planes disponibles...
+          </div>
+          <div v-else-if="commercialAccessPlansError" class="commercial-access-plan-selector__status commercial-access-plan-selector__status--error">
+            {{ commercialAccessPlansError }}
+          </div>
+          <div v-else-if="!commercialAccessPlans.length" class="commercial-access-plan-selector__status commercial-access-plan-selector__status--error">
+            No hay planes disponibles en este momento.
+          </div>
+          <div v-else class="commercial-access-plan-selector__grid">
+            <label
+              v-for="plan in commercialAccessPlans"
+              :key="plan.id || plan.code"
+              class="commercial-access-plan-card"
+              :class="{ 'commercial-access-plan-card--selected': String(selectedCommercialAccessPlanId) === String(plan.id) }"
+            >
+              <input
+                type="radio"
+                name="commercial-access-plan"
+                :value="String(plan.id)"
+                :checked="String(selectedCommercialAccessPlanId) === String(plan.id)"
+                @change="$emit('update:selected-commercial-access-plan-id', String(plan.id))"
+              />
+              <span class="commercial-access-plan-card__body">
+                <span class="commercial-access-plan-card__title">{{ plan.name }}</span>
+                <strong>{{ commercialAccessPlanAmountLabel(plan) }}</strong>
+                <span>{{ commercialAccessPlanCycleLabel(plan) }}</span>
+              </span>
+              <span class="commercial-access-plan-card__marker">
+                {{ String(selectedCommercialAccessPlanId) === String(plan.id) ? 'Seleccionado' : 'Elegir' }}
+              </span>
+            </label>
+          </div>
         </section>
 
         <section class="payment-stripe-layout">
@@ -1450,6 +1522,102 @@ const completedReservationStatusItems = computed(() => [
   gap: 16px;
 }
 
+.commercial-access-plan-selector {
+  display: grid;
+  gap: 12px;
+}
+
+.commercial-access-plan-selector__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.commercial-access-plan-selector__header h3 {
+  margin: 0;
+  color: #10293f;
+  font-size: 1rem;
+}
+
+.commercial-access-plan-selector__header span,
+.commercial-access-plan-selector__status {
+  color: #64748b;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.commercial-access-plan-selector__status {
+  padding: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.commercial-access-plan-selector__status--error {
+  color: #b42318;
+  background: #fff5f5;
+  border-color: rgba(185, 28, 28, 0.2);
+}
+
+.commercial-access-plan-selector__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.commercial-access-plan-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 108px;
+  padding: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.commercial-access-plan-card--selected {
+  border-color: #c89a32;
+  box-shadow: 0 12px 28px rgba(200, 154, 50, 0.12);
+}
+
+.commercial-access-plan-card input {
+  width: 18px;
+  height: 18px;
+  accent-color: #c89a32;
+}
+
+.commercial-access-plan-card__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.commercial-access-plan-card__title {
+  color: #10293f;
+  font-weight: 800;
+}
+
+.commercial-access-plan-card__body strong {
+  color: #111827;
+  font-size: 1rem;
+}
+
+.commercial-access-plan-card__body span:last-child,
+.commercial-access-plan-card__marker {
+  color: #64748b;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.commercial-access-plan-card__marker {
+  white-space: nowrap;
+}
+
 .payment-error-card {
   display: grid;
   gap: 0.6rem;
@@ -1587,9 +1755,26 @@ const completedReservationStatusItems = computed(() => [
     padding: 20px;
     border-radius: 20px;
   }
+
+  .commercial-access-plan-selector__grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 640px) {
+  .commercial-access-plan-selector__header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .commercial-access-plan-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .commercial-access-plan-card__marker {
+    grid-column: 2;
+  }
+
   .flight-brief-skeleton {
     grid-template-columns: 1fr;
   }

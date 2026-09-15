@@ -53,6 +53,7 @@ function buildProps(overrides = {}) {
     reservations: [],
     routeSubsection: 'tracking',
     selectedPaymentMethod: 'stripe',
+    selectedCommercialAccessPlanId: '',
     selectedReservation: {
       id: 'res-29',
       workflow_status: 'tracking_live',
@@ -152,6 +153,80 @@ describe('PortalClienteTripsScreen tracking detail', () => {
     expect(wrapper.text()).toContain('Acceso comercial')
     expect(wrapper.text()).toContain('Prueba consumida')
     expect(wrapper.text()).toContain('USD 122.59')
+  })
+
+  it('renders dynamic commercial access plans and emits the selected plan', async () => {
+    const wrapper = mount(PortalClienteTripsScreen, {
+      props: buildProps({
+        commercialAccessCheckoutFacts: [
+          { label: 'Estado de acceso', value: 'Prueba consumida', tone: 'warning' },
+        ],
+        commercialAccessCheckoutScreenMode: true,
+        commercialAccessPlans: [
+          {
+            id: 1,
+            code: 'client_access_one_time',
+            name: 'Acceso comercial',
+            amount: 115,
+            currency: 'USD',
+            billing_cycle: 'monthly',
+          },
+          {
+            id: 2,
+            code: 'client_access_yearly',
+            name: 'Membresia Anual',
+            amount: 1000,
+            currency: 'USD',
+            billing_cycle: 'yearly',
+          },
+        ],
+        selectedCommercialAccessPlanId: '1',
+        propsSection: 'pago',
+      }),
+      global: {
+        stubs: {
+          ActiveTrips: true,
+          ClientContractPreview: true,
+          PaymentCountdown: true,
+          PaymentSummaryCard: true,
+          ReservationSummarySidebar: true,
+          SecureStripeCard: true,
+        },
+      },
+    })
+
+    expect(wrapper.text()).toContain('Elige tu plan')
+    expect(wrapper.text()).toContain('Acceso comercial')
+    expect(wrapper.text()).toContain('USD 115 / mes')
+    expect(wrapper.text()).toContain('Membresia Anual')
+    expect(wrapper.text()).toContain('USD 1000 / año')
+
+    await wrapper.find('input[value="2"]').setValue()
+
+    expect(wrapper.emitted('update:selected-commercial-access-plan-id')?.[0]).toEqual(['2'])
+  })
+
+  it('shows a controlled error when commercial access plans are unavailable', () => {
+    const wrapper = mount(PortalClienteTripsScreen, {
+      props: buildProps({
+        commercialAccessCheckoutScreenMode: true,
+        commercialAccessPlans: [],
+        commercialAccessPlansError: 'No hay planes disponibles en este momento.',
+        propsSection: 'pago',
+      }),
+      global: {
+        stubs: {
+          ActiveTrips: true,
+          ClientContractPreview: true,
+          PaymentCountdown: true,
+          PaymentSummaryCard: true,
+          ReservationSummarySidebar: true,
+          SecureStripeCard: true,
+        },
+      },
+    })
+
+    expect(wrapper.text()).toContain('No hay planes disponibles en este momento.')
   })
 
   it('shows the payment gate without operational data when the brief is not visible', () => {

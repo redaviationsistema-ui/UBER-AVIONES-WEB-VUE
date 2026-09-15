@@ -56,6 +56,7 @@ const aircraft = ref([])
 const subscriptions = ref([])
 const accessPayments = ref([])
 const subscriptionPayments = ref([])
+const billingPlans = ref([])
 const contracts = ref([])
 const quotes = ref([])
 const crewMembers = ref([])
@@ -107,6 +108,7 @@ const rawSectionRecords = reactive({
   suscripciones: [],
   pagos_acceso: [],
   pagos_suscripcion: [],
+  planes_facturacion: [],
   contratos: [],
   sobrecargos: [],
   reservas: [],
@@ -2060,6 +2062,21 @@ async function loadAccessPayments(options = {}) {
   }
 }
 
+async function loadBillingPlans(options = {}) {
+  try {
+    const response = await requestWithCandidates(
+      [{ method: 'get', path: '/admin/billing-plans', timeoutMs: 30000, debugTag: 'billing-plans' }],
+      { signal: options.signal },
+    )
+    const collection = pickCollection(response, ['plans'])
+    rawSectionRecords.planes_facturacion = collection
+    billingPlans.value = collection
+  } catch (error) {
+    if (isAbortLikeError(error)) return
+    setAircraftSectionError('payments', error?.message || 'No fue posible cargar los planes.')
+  }
+}
+
 async function reconcilePendingClientAccessPayments({ silent = true, signal } = {}) {
   try {
     const response = await requestWithCandidates(
@@ -2465,6 +2482,7 @@ async function loadPortalSection(section, options = {}) {
       loadClients(clientTableQuery, { signal: options.signal }),
       loadAccessPayments({ signal: options.signal }),
       loadSubscriptionPayments({ signal: options.signal }),
+      loadBillingPlans({ signal: options.signal }),
     ])
     const aircraftFailure = results[0]?.status === 'rejected' ? results[0].reason : null
     if (aircraftFailure && !isAbortLikeError(aircraftFailure)) {
@@ -2481,6 +2499,7 @@ async function loadPortalSection(section, options = {}) {
       loadClients(clientTableQuery, { signal: options.signal }),
       loadAccessPayments({ signal: options.signal }),
       loadSubscriptionPayments({ signal: options.signal }),
+      loadBillingPlans({ signal: options.signal }),
     ])
     const aircraftFailure = results[0]?.status === 'rejected' ? results[0].reason : null
     if (aircraftFailure && !isAbortLikeError(aircraftFailure)) {
@@ -3029,7 +3048,7 @@ async function refreshClientsTable() {
   try {
     clientTableRefreshing.value = true
     await reconcilePendingClientAccessPayments({ silent: false })
-    await Promise.all([loadClients(clientTableQuery), loadAccessPayments()])
+    await Promise.all([loadClients(clientTableQuery), loadAccessPayments(), loadBillingPlans()])
     ui.pushToast({
       tone: 'success',
       title: 'Tabla actualizada',
@@ -3765,6 +3784,7 @@ watch(
     :aircraft="aircraft"
     :aircraft-subscriptions="subscriptions"
     :access-payments="accessPayments"
+    :billing-plans="billingPlans"
     :subscription-payments="subscriptionPayments"
     initial-tab="commercial"
     @refresh="refreshSubscriptionsPanel"
@@ -3775,6 +3795,7 @@ watch(
     :aircraft="aircraft"
     :aircraft-subscriptions="subscriptions"
     :access-payments="accessPayments"
+    :billing-plans="billingPlans"
     :subscription-payments="subscriptionPayments"
     initial-tab="provider-payments"
     @refresh="refreshSubscriptionsPanel"
@@ -3785,6 +3806,7 @@ watch(
     :aircraft="aircraft"
     :aircraft-subscriptions="subscriptions"
     :access-payments="accessPayments"
+    :billing-plans="billingPlans"
     :subscription-payments="subscriptionPayments"
     initial-tab="provider-payments"
     @refresh="refreshSubscriptionsPanel"

@@ -3,6 +3,9 @@ defineProps({
   activePaymentBadge: { type: String, default: '' },
   activePlan: { type: String, required: true },
   commercialAccessCtaLabel: { type: String, default: '' },
+  commercialAccessRenewalActionLoading: { type: Boolean, default: false },
+  commercialAccessRenewalError: { type: String, default: '' },
+  commercialAccessRenewalLoading: { type: Boolean, default: false },
   commercialAccessRenewalPanel: { type: Object, required: true },
   hasActiveClientAccess: { type: Boolean, required: true },
   isCommercialAccessExpired: { type: Function, required: true },
@@ -18,7 +21,14 @@ defineProps({
   accessSource: { type: Object, default: () => ({}) },
 })
 
-defineEmits(['go-commercial-access-payment'])
+defineEmits([
+  'cancel-commercial-access-plan-change',
+  'cancel-commercial-access-renewal',
+  'change-commercial-access-plan',
+  'continue-commercial-access-plan-change-checkout',
+  'go-commercial-access-payment',
+  'resume-commercial-access-renewal',
+])
 </script>
 
 <template>
@@ -153,6 +163,68 @@ defineEmits(['go-commercial-access-payment'])
             </div>
 
             <small class="profile-panel__footnote">{{ commercialAccessRenewalPanel.outcome }}</small>
+
+            <p v-if="commercialAccessRenewalLoading" class="profile-panel__status">Sincronizando suscripción...</p>
+            <p v-if="commercialAccessRenewalError" class="profile-panel__status profile-panel__status--error">
+              {{ commercialAccessRenewalError }}
+            </p>
+
+            <div
+              v-if="
+                commercialAccessRenewalPanel.actions?.canCancelRenewal ||
+                commercialAccessRenewalPanel.actions?.canResumeRenewal ||
+                commercialAccessRenewalPanel.actions?.canChangePlan ||
+                commercialAccessRenewalPanel.actions?.canCancelPlanChange ||
+                commercialAccessRenewalPanel.actions?.canContinuePlanChangeCheckout
+              "
+              class="profile-panel__actions"
+            >
+              <button
+                v-if="commercialAccessRenewalPanel.actions?.canContinuePlanChangeCheckout"
+                type="button"
+                class="commercial-access-banner__action profile-panel__action"
+                :disabled="commercialAccessRenewalActionLoading"
+                @click="$emit('continue-commercial-access-plan-change-checkout')"
+              >
+                {{ commercialAccessRenewalActionLoading ? 'Procesando...' : 'Continuar con Stripe' }}
+              </button>
+              <button
+                v-if="commercialAccessRenewalPanel.actions?.canChangePlan"
+                type="button"
+                class="commercial-access-banner__action profile-panel__action"
+                :disabled="commercialAccessRenewalActionLoading"
+                @click="$emit('change-commercial-access-plan')"
+              >
+                {{ commercialAccessRenewalActionLoading ? 'Procesando...' : 'Programar cambio' }}
+              </button>
+              <button
+                v-if="commercialAccessRenewalPanel.actions?.canCancelRenewal"
+                type="button"
+                class="commercial-access-banner__action profile-panel__action"
+                :disabled="commercialAccessRenewalActionLoading"
+                @click="$emit('cancel-commercial-access-renewal')"
+              >
+                {{ commercialAccessRenewalActionLoading ? 'Procesando...' : 'Cancelar renovación' }}
+              </button>
+              <button
+                v-if="commercialAccessRenewalPanel.actions?.canResumeRenewal"
+                type="button"
+                class="commercial-access-banner__action profile-panel__action"
+                :disabled="commercialAccessRenewalActionLoading"
+                @click="$emit('resume-commercial-access-renewal')"
+              >
+                {{ commercialAccessRenewalActionLoading ? 'Procesando...' : 'Reactivar renovación' }}
+              </button>
+              <button
+                v-if="commercialAccessRenewalPanel.actions?.canCancelPlanChange"
+                type="button"
+                class="commercial-access-banner__action profile-panel__action"
+                :disabled="commercialAccessRenewalActionLoading"
+                @click="$emit('cancel-commercial-access-plan-change')"
+              >
+                {{ commercialAccessRenewalActionLoading ? 'Procesando...' : 'Cancelar cambio' }}
+              </button>
+            </div>
 
             <button
               v-if="shouldShowCommercialAccessCta"
@@ -626,6 +698,28 @@ defineEmits(['go-commercial-access-payment'])
 .profile-panel__footnote {
   color: #6c7d96;
   line-height: 1.5;
+}
+
+.profile-panel__status {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.profile-panel__status--error {
+  color: #b42318;
+}
+
+.profile-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.profile-panel__action:disabled {
+  cursor: wait;
+  opacity: 0.68;
 }
 
 .profile-bullet-list,

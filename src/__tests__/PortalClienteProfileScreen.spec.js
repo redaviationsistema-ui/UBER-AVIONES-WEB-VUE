@@ -17,6 +17,10 @@ function buildProps(overrides = {}) {
       title: 'Renovación automática vencida',
       message: 'La vigencia ya expiró y hace falta reactivar el pago.',
       outcome: 'El acceso requiere reactivación inmediata.',
+      actions: {
+        canCancelRenewal: false,
+        canResumeRenewal: false,
+      },
       rows: [
         { label: 'Próximo corte', value: 'Reactivación inmediata' },
         { label: 'Último pago confirmado', value: '29 de junio de 2026' },
@@ -61,5 +65,57 @@ describe('PortalClienteProfileScreen', () => {
     })
 
     expect(wrapper.find('button.profile-panel__action').exists()).toBe(false)
+  })
+
+  it('emits cancel renewal from the billing panel', async () => {
+    const wrapper = mount(PortalClienteProfileScreen, {
+      props: buildProps({
+        shouldShowCommercialAccessCta: false,
+        commercialAccessRenewalPanel: {
+          tone: 'success',
+          title: 'Renovación automática configurada',
+          message: 'La suscripción está activa.',
+          outcome: 'El siguiente cobro está programado.',
+          actions: {
+            canCancelRenewal: true,
+            canResumeRenewal: false,
+          },
+          rows: [
+            { label: 'Renovación', value: 'Automática' },
+            { label: 'Estado Stripe', value: 'active' },
+          ],
+        },
+      }),
+    })
+
+    await wrapper.get('button.profile-panel__action').trigger('click')
+
+    expect(wrapper.emitted('cancel-commercial-access-renewal')).toHaveLength(1)
+  })
+
+  it('emits resume renewal from the billing panel', async () => {
+    const wrapper = mount(PortalClienteProfileScreen, {
+      props: buildProps({
+        shouldShowCommercialAccessCta: false,
+        commercialAccessRenewalPanel: {
+          tone: 'warning',
+          title: 'Renovación cancelada',
+          message: 'El acceso sigue activo hasta el fin del periodo.',
+          outcome: 'Puedes reactivar la renovación.',
+          actions: {
+            canCancelRenewal: false,
+            canResumeRenewal: true,
+          },
+          rows: [
+            { label: 'Renovación', value: 'Cancelada' },
+            { label: 'Estado Stripe', value: 'active' },
+          ],
+        },
+      }),
+    })
+
+    await wrapper.get('button.profile-panel__action').trigger('click')
+
+    expect(wrapper.emitted('resume-commercial-access-renewal')).toHaveLength(1)
   })
 })
