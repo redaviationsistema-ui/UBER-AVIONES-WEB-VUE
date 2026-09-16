@@ -200,7 +200,9 @@ function aircraftImages(item = {}) {
       return {
         id: imageRecord.id || `image-${index}`,
         title: imageRecord.title || imageRecord.name || imageRecord.kind || `Imagen ${index + 1}`,
-        kind: String(imageRecord.kind || imageRecord.slot || (index === 0 ? 'main' : 'gallery')).toLowerCase(),
+        kind: String(
+          imageRecord.kind || imageRecord.slot || (index === 0 ? 'main' : 'gallery'),
+        ).toLowerCase(),
         imageUrl,
       }
     })
@@ -225,8 +227,12 @@ function primaryAircraftImage(item = {}) {
 }
 
 function mediaFileExtension(url = '') {
-  const cleanUrl = String(url || '').split('?')[0].split('#')[0]
-  const extension = cleanUrl.includes('.') ? cleanUrl.slice(cleanUrl.lastIndexOf('.') + 1).toLowerCase() : ''
+  const cleanUrl = String(url || '')
+    .split('?')[0]
+    .split('#')[0]
+  const extension = cleanUrl.includes('.')
+    ? cleanUrl.slice(cleanUrl.lastIndexOf('.') + 1).toLowerCase()
+    : ''
   return extension
 }
 
@@ -244,7 +250,8 @@ function detectMediaKind(record = {}, url = '') {
   )
   const extension = mediaFileExtension(url)
 
-  if (token.includes('video') || ['mp4', 'mov', 'm4v', 'webm', 'avi'].includes(extension)) return 'video'
+  if (token.includes('video') || ['mp4', 'mov', 'm4v', 'webm', 'avi'].includes(extension))
+    return 'video'
   if (token.includes('pdf') || extension === 'pdf') return 'pdf'
   return 'image'
 }
@@ -304,7 +311,11 @@ function aircraftMediaAssets(item = {}) {
       meta: document,
     }))
 
-  return [...new Map([...normalizedMixedMedia, ...documentMedia].map((entry) => [entry.id, entry])).values()]
+  return [
+    ...new Map(
+      [...normalizedMixedMedia, ...documentMedia].map((entry) => [entry.id, entry]),
+    ).values(),
+  ]
 }
 
 function formatNumber(value, suffix = '') {
@@ -409,14 +420,16 @@ function hasAvailabilityConfigured(item = {}) {
 }
 
 function hasCruiseSpeedValue(item = {}) {
-  return Number(
-    item.cruise_speed ||
-      item.cruiseSpeed ||
-      item.cruise_speed_kts ||
-      item.cruiseSpeedKts ||
-      item.speed ||
-      0,
-  ) > 0
+  return (
+    Number(
+      item.cruise_speed ||
+        item.cruiseSpeed ||
+        item.cruise_speed_kts ||
+        item.cruiseSpeedKts ||
+        item.speed ||
+        0,
+    ) > 0
+  )
 }
 
 function hasModelYearValue(item = {}) {
@@ -436,13 +449,15 @@ function hasCurrencyValue(item = {}) {
 }
 
 function hasDomesticExpensesValue(item = {}) {
-  return Number(
-    item.national_expenses ||
-      item.domestic_expenses ||
-      item.expenses_national ||
-      item.expenses_domestic ||
-      0,
-  ) > 0
+  return (
+    Number(
+      item.national_expenses ||
+        item.domestic_expenses ||
+        item.expenses_national ||
+        item.expenses_domestic ||
+        0,
+    ) > 0
+  )
 }
 
 function hasFixedFeeValue(item = {}) {
@@ -450,7 +465,11 @@ function hasFixedFeeValue(item = {}) {
 }
 
 function hasMarginValue(item = {}) {
-  return Number(item.margin_percent || item.profit_percent || item.utility_percent || item.utilidad || 0) > 0
+  return (
+    Number(
+      item.margin_percent || item.profit_percent || item.utility_percent || item.utilidad || 0,
+    ) > 0
+  )
 }
 
 function hasAdminReviewedPrice(item = {}) {
@@ -468,7 +487,8 @@ function hasAdminReviewedPrice(item = {}) {
 function normalizeChecklistState(value = '') {
   const normalized = compactToken(value)
   if (['approved', 'aprobado', 'aprobada'].includes(normalized)) return 'approved'
-  if (['rejected', 'rechazado', 'rechazada', 'cancelled', 'canceled'].includes(normalized)) return 'rejected'
+  if (['rejected', 'rechazado', 'rechazada', 'cancelled', 'canceled'].includes(normalized))
+    return 'rejected'
   if (['missing', 'faltante', 'faltantes'].includes(normalized)) return 'missing'
   return 'pending'
 }
@@ -502,7 +522,9 @@ function documentSummaryItems(item = {}) {
     label: 'Fotografias',
     complete: aircraftImages(item).length > 0,
     status: aircraftImages(item).length > 0 ? 'approved' : 'missing',
-    detail: aircraftImages(item).length ? `${aircraftImages(item).length} archivo(s)` : 'No cargado',
+    detail: aircraftImages(item).length
+      ? `${aircraftImages(item).length} archivo(s)`
+      : 'No cargado',
   })
 
   return summary
@@ -563,7 +585,8 @@ function aircraftDocuments(item = {}) {
           record.title ||
           `Documento ${index + 1}`,
         status: record.status || record.state || record.validation_status || 'Pendiente',
-        approval_status: record.approval_status || record.review_status || record.validation_status || '',
+        approval_status:
+          record.approval_status || record.review_status || record.validation_status || '',
         expiresAt: record.expires_at || record.expiration_date || record.expirationDate || null,
         notes: record.notes || record.observations || record.observaciones || '',
         storagePath: record.storage_path || record.file_path || record.path || '',
@@ -608,7 +631,10 @@ function isPrivateStorageUrl(url = '') {
 
 function cleanDownloadError(error) {
   const status = Number(error?.status || 0)
-  if (status === 404 || /Rutas probadas|could not be found|route .* could not be found/i.test(error?.message || '')) {
+  if (
+    status === 404 ||
+    /Rutas probadas|could not be found|route .* could not be found/i.test(error?.message || '')
+  ) {
     return 'El backend todavia no tiene registrada la ruta para abrir documentos privados. Agrega la ruta de descarga autenticada en sistema y vuelve a intentar.'
   }
 
@@ -715,9 +741,18 @@ async function openAircraftDocument(documentRecord) {
     const response = await requestWithCandidates([
       { method: 'download', path: `/admin/aircraft-documents/${documentRecord.id}/download` },
       { method: 'download', path: `/admin/aeronaves/documentos/${documentRecord.id}/descargar` },
-      { method: 'download', path: `/operator/aircraft/${aircraftId}/documents/${documentRecord.id}/download` },
-      { method: 'download', path: `/provider/aircraft/${aircraftId}/documents/${documentRecord.id}/download` },
-      { method: 'download', path: `/proveedor/aeronaves/${aircraftId}/documentos/${documentRecord.id}/descargar` },
+      {
+        method: 'download',
+        path: `/operator/aircraft/${aircraftId}/documents/${documentRecord.id}/download`,
+      },
+      {
+        method: 'download',
+        path: `/provider/aircraft/${aircraftId}/documents/${documentRecord.id}/download`,
+      },
+      {
+        method: 'download',
+        path: `/proveedor/aeronaves/${aircraftId}/documentos/${documentRecord.id}/descargar`,
+      },
     ])
 
     previewBlob(response.blob, documentRecord)
@@ -777,7 +812,9 @@ function adminAircraftActivationState(item = {}) {
 }
 
 function normalizeMissingRequirement(value = '') {
-  const normalized = normalizeStatus(value).trim().replace(/[\s-]+/g, '_')
+  const normalized = normalizeStatus(value)
+    .trim()
+    .replace(/[\s-]+/g, '_')
   const aliases = {
     provider_not_approved: 'provider_not_approved',
     aircraft_not_approved: 'aircraft_not_approved',
@@ -813,13 +850,39 @@ function normalizeDocumentReviewStatus(value = '') {
   const status = normalizeStatus(value).trim()
 
   if (!status) return 'pending'
-  if (['approved', 'aprobado', 'aprobada', 'valid', 'validado', 'validada', 'vigente', 'activo', 'active'].includes(status)) {
+  if (
+    [
+      'approved',
+      'aprobado',
+      'aprobada',
+      'valid',
+      'validado',
+      'validada',
+      'vigente',
+      'activo',
+      'active',
+    ].includes(status)
+  ) {
     return 'approved'
   }
-  if (['rejected', 'rechazado', 'rechazada', 'cancelled', 'canceled', 'cancelado', 'cancelada'].includes(status)) {
+  if (
+    [
+      'rejected',
+      'rechazado',
+      'rechazada',
+      'cancelled',
+      'canceled',
+      'cancelado',
+      'cancelada',
+    ].includes(status)
+  ) {
     return 'rejected'
   }
-  if (['expired', 'vencido', 'vencida'].includes(status) || status.includes('expir') || status.includes('venc')) {
+  if (
+    ['expired', 'vencido', 'vencida'].includes(status) ||
+    status.includes('expir') ||
+    status.includes('venc')
+  ) {
     return 'expired'
   }
   if (
@@ -842,14 +905,21 @@ function normalizeDocumentReviewStatus(value = '') {
 function documentStatusMeta(document = {}) {
   if (document?.status_label) {
     const normalizedLabel = String(document.status_label).trim().toLowerCase()
-    if (normalizedLabel.includes('aprob')) return { key: 'approved', label: document.status_label, tone: 'success' }
-    if (normalizedLabel.includes('rechaz')) return { key: 'rejected', label: document.status_label, tone: 'danger' }
-    if (normalizedLabel.includes('cargar')) return { key: 'missing', label: document.status_label, tone: 'neutral' }
-    if (normalizedLabel.includes('revisi')) return { key: 'pending', label: document.status_label, tone: 'warning' }
+    if (normalizedLabel.includes('aprob'))
+      return { key: 'approved', label: document.status_label, tone: 'success' }
+    if (normalizedLabel.includes('rechaz'))
+      return { key: 'rejected', label: document.status_label, tone: 'danger' }
+    if (normalizedLabel.includes('cargar'))
+      return { key: 'missing', label: document.status_label, tone: 'neutral' }
+    if (normalizedLabel.includes('revisi'))
+      return { key: 'pending', label: document.status_label, tone: 'warning' }
   }
 
   const normalizedStatus = normalizeDocumentReviewStatus(
-    document.status || document.approval_status || document.review_status || document.validation_status,
+    document.status ||
+      document.approval_status ||
+      document.review_status ||
+      document.validation_status,
   )
 
   if (normalizedStatus === 'approved') {
@@ -866,11 +936,6 @@ function documentStatusMeta(document = {}) {
   }
 
   return { key: 'pending', label: 'Pendiente', tone: 'warning' }
-}
-
-function canReviewAircraftDocument(document = {}) {
-  const key = documentStatusMeta(document).key
-  return ['pending', 'rejected', 'expired'].includes(key)
 }
 
 function canApproveAircraftDocument(document = {}) {
@@ -991,12 +1056,16 @@ function documentMatchesRequirement(document = {}, requirement = {}) {
 
   // Fallback temporal para registros legacy sin tipo persistido.
   return Array.isArray(requirement.aliases)
-    ? requirement.aliases.some((alias) => normalizeStatus(document.name).includes(normalizeStatus(alias)))
+    ? requirement.aliases.some((alias) =>
+        normalizeStatus(document.name).includes(normalizeStatus(alias)),
+      )
     : false
 }
 
 function requirementDocuments(item = {}, requirement = {}) {
-  return aircraftDocuments(item).filter((document) => documentMatchesRequirement(document, requirement))
+  return aircraftDocuments(item).filter((document) =>
+    documentMatchesRequirement(document, requirement),
+  )
 }
 
 function isExpiredDocument(document = {}) {
@@ -1028,7 +1097,9 @@ function aircraftRequirementSummary(item = {}) {
         const meta = documentStatusMeta(document)
         return meta.key === 'approved' && isExpiredDocument(document)
       })
-      const hasRejected = documents.some((document) => documentStatusMeta(document).key === 'rejected')
+      const hasRejected = documents.some(
+        (document) => documentStatusMeta(document).key === 'rejected',
+      )
 
       if (hasApprovedCurrent) status = 'approved'
       else if (hasExpired || hasApprovedExpired) status = 'expired'
@@ -1065,7 +1136,10 @@ function getAircraftDocumentValidation(item = {}) {
     documentsState.required ?? documentsState.total_required ?? documentsState.total ?? 0,
   )
   const backendUploaded = Number(
-    documentsState.uploaded ?? documentsState.total_uploaded ?? documentsState.documents_uploaded ?? 0,
+    documentsState.uploaded ??
+      documentsState.total_uploaded ??
+      documentsState.documents_uploaded ??
+      0,
   )
   const backendApproved = Number(
     documentsState.approved ?? documentsState.valid ?? documentsState.documents_approved ?? 0,
@@ -1075,7 +1149,10 @@ function getAircraftDocumentValidation(item = {}) {
   const backendExpired = Number(documentsState.expired ?? documentsState.documents_expired ?? 0)
   const backendMissing = Number(
     documentsState.missing ??
-      Math.max(backendRequired - backendApproved - backendPending - backendRejected - backendExpired, 0),
+      Math.max(
+        backendRequired - backendApproved - backendPending - backendRejected - backendExpired,
+        0,
+      ),
   )
   const backendComplete =
     documentsState.complete ??
@@ -1229,7 +1306,9 @@ function numericValue(value) {
 function hasRegisteredBase(item) {
   const operationState = adminAircraftOperationState(item)
   if (operationState.base_registered != null) return Boolean(operationState.base_registered)
-  return hasTextValue(item.base_airport || item.base || item.airport || item.location || item.base_airport_code)
+  return hasTextValue(
+    item.base_airport || item.base || item.airport || item.location || item.base_airport_code,
+  )
 }
 
 function hasRegistration(item) {
@@ -1244,10 +1323,17 @@ function hasCapacityValue(item) {
 
 function hasHourlyRateValue(item) {
   const pricingState = adminAircraftPricingState(item)
-  if (pricingState.complete != null && numericValue(item.hourly_rate || item.hourlyPrice || item.hourly_price || item.price_per_hour) > 0) {
+  if (
+    pricingState.complete != null &&
+    numericValue(item.hourly_rate || item.hourlyPrice || item.hourly_price || item.price_per_hour) >
+      0
+  ) {
     return Boolean(pricingState.complete)
   }
-  return numericValue(item.hourly_rate || item.hourlyPrice || item.hourly_price || item.price_per_hour) > 0
+  return (
+    numericValue(item.hourly_rate || item.hourlyPrice || item.hourly_price || item.price_per_hour) >
+    0
+  )
 }
 
 function hasRangeValue(item) {
@@ -1259,7 +1345,13 @@ function hasRangeValue(item) {
 
 function normalizedAircraftReviewStatus(item = {}) {
   const reviewState = adminAircraftReviewState(item)
-  return normalizeStatus(reviewState.status || item.review_status || item.validation_status || item.approval_status || '')
+  return normalizeStatus(
+    reviewState.status ||
+      item.review_status ||
+      item.validation_status ||
+      item.approval_status ||
+      '',
+  )
 }
 
 function normalizeAircraftPaymentStatus(value = '') {
@@ -1267,7 +1359,16 @@ function normalizeAircraftPaymentStatus(value = '') {
 
   if (!normalized) return ''
   if (['active', 'paid', 'approved', 'confirmed', 'current'].includes(normalized)) return 'active'
-  if (['pending', 'pending_payment', 'payment_pending', 'open', 'requires_action', 'incomplete'].includes(normalized)) {
+  if (
+    [
+      'pending',
+      'pending_payment',
+      'payment_pending',
+      'open',
+      'requires_action',
+      'incomplete',
+    ].includes(normalized)
+  ) {
     return 'pending'
   }
   if (['verifying', 'processing', 'pending_review', 'requires_confirmation'].includes(normalized)) {
@@ -1364,13 +1465,19 @@ function marketplaceAvailable(item = {}) {
   if (snapshot.ready_to_book != null) return Boolean(snapshot.ready_to_book)
   const activationState = adminAircraftActivationState(item)
   if (activationState.is_active != null) return Boolean(activationState.is_active)
-  return isApproved(item) && hasActiveBilling(item) && resolveAircraftDocumentValidation(item).allApproved
+  return (
+    isApproved(item) &&
+    hasActiveBilling(item) &&
+    resolveAircraftDocumentValidation(item).allApproved
+  )
 }
 
 function aircraftMissingFields(item) {
   const activationState = adminAircraftActivationState(item)
   const backendMissing = Array.isArray(activationState.missing_requirements)
-    ? activationState.missing_requirements.map((entry) => normalizeMissingRequirement(entry)).filter(Boolean)
+    ? activationState.missing_requirements
+        .map((entry) => normalizeMissingRequirement(entry))
+        .filter(Boolean)
     : []
   if (backendMissing.length) return [...new Set(backendMissing)]
 
@@ -1401,10 +1508,14 @@ function aircraftReadiness(item) {
   const billingActive = hasActiveBilling(item)
   const quoteReady =
     snapshot.ready_to_quote ??
-    (approved && !suspended && documented && baseRegistered && hasCapacityValue(item) && hasHourlyRateValue(item))
+    (approved &&
+      !suspended &&
+      documented &&
+      baseRegistered &&
+      hasCapacityValue(item) &&
+      hasHourlyRateValue(item))
   const reservationReady =
-    snapshot.ready_to_book ??
-    (quoteReady && marketplaceReady && hasRegistration(item))
+    snapshot.ready_to_book ?? (quoteReady && marketplaceReady && hasRegistration(item))
 
   return {
     approved,
@@ -1444,14 +1555,21 @@ function readinessDescription(item) {
   const documentValidation = resolveAircraftDocumentValidation(item)
   const activationState = adminAircraftActivationState(item)
   if (readiness.suspended) return 'La aeronave esta bloqueada y no esta disponible comercialmente.'
-  if (readiness.reservationReady) return 'Cumple aprobacion, base, documentos y datos comerciales para reservas.'
-  if (readiness.billingPending) return 'La aeronave ya fue aprobada por administracion, pero no se activa hasta reflejar el pago mensual.'
-  if (readiness.quoteReady) return 'Puede entrar a cotizaciones, pero aun requiere disponibilidad comercial final.'
-  if (Array.isArray(activationState.missing_requirements) && activationState.missing_requirements.length) {
+  if (readiness.reservationReady)
+    return 'Cumple aprobacion, base, documentos y datos comerciales para reservas.'
+  if (readiness.billingPending)
+    return 'La aeronave ya fue aprobada por administracion, pero no se activa hasta reflejar el pago mensual.'
+  if (readiness.quoteReady)
+    return 'Puede entrar a cotizaciones, pero aun requiere disponibilidad comercial final.'
+  if (
+    Array.isArray(activationState.missing_requirements) &&
+    activationState.missing_requirements.length
+  ) {
     return `Faltan ${activationState.missing_requirements.map((entry) => missingFieldLabel(normalizeMissingRequirement(entry))).join(', ')}.`
   }
   if (!documentValidation.allApproved) return `${documentValidation.label}.`
-  if (readiness.missing.length) return `Faltan ${readiness.missing.slice(0, 3).join(', ')}${readiness.missing.length > 3 ? '...' : ''}.`
+  if (readiness.missing.length)
+    return `Faltan ${readiness.missing.slice(0, 3).join(', ')}${readiness.missing.length > 3 ? '...' : ''}.`
   return 'Requiere revision administrativa antes de habilitarla comercialmente.'
 }
 
@@ -1476,15 +1594,19 @@ function missingFieldLabel(field) {
 }
 
 function buildChecklistRequirement(item = {}, config = {}) {
-  const autoState = normalizeChecklistState(typeof config.resolveState === 'function' ? config.resolveState(item) : 'pending')
+  const autoState = normalizeChecklistState(
+    typeof config.resolveState === 'function' ? config.resolveState(item) : 'pending',
+  )
   const persistedRecord = checklistDraftRecord(config.id)
   const persistedState = normalizeChecklistState(persistedRecord?.state || '')
   const state =
     persistedRecord && CHECKLIST_ALLOWED_STATES.includes(persistedState)
       ? persistedState
       : autoState
-  const evidence = typeof config.resolveEvidence === 'function' ? config.resolveEvidence(item) : null
-  const relatedDocument = typeof config.resolveDocument === 'function' ? config.resolveDocument(item) : null
+  const evidence =
+    typeof config.resolveEvidence === 'function' ? config.resolveEvidence(item) : null
+  const relatedDocument =
+    typeof config.resolveDocument === 'function' ? config.resolveDocument(item) : null
 
   return {
     id: config.id,
@@ -1499,7 +1621,8 @@ function buildChecklistRequirement(item = {}, config = {}) {
     relatedDocument,
     reviewedAt: persistedRecord?.reviewedAt || persistedRecord?.reviewed_at || '',
     reviewedBy: persistedRecord?.reviewedBy || persistedRecord?.reviewed_by || '',
-    notes: persistedRecord?.notes || persistedRecord?.observation || persistedRecord?.observations || '',
+    notes:
+      persistedRecord?.notes || persistedRecord?.observation || persistedRecord?.observations || '',
     source: persistedRecord ? 'manual' : 'automatic',
   }
 }
@@ -1531,14 +1654,54 @@ function automaticChecklistSections(item = {}) {
       id: 'general',
       label: 'Informacion general',
       items: [
-        buildChecklistRequirement(item, { id: 'registration_present', sectionId: 'general', label: 'Matricula registrada', resolveState: (record) => (hasRegistration(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'manufacturer_present', sectionId: 'general', label: 'Fabricante informado', resolveState: (record) => (hasManufacturerValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'model_present', sectionId: 'general', label: 'Modelo informado', resolveState: (record) => (hasModelValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'year_present', sectionId: 'general', label: 'Ano informado', resolveState: (record) => (hasModelYearValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'base_configured', sectionId: 'general', label: 'Base operativa configurada', resolveState: (record) => (hasRegisteredBase(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'capacity_configured', sectionId: 'general', label: 'Capacidad de pasajeros configurada', resolveState: (record) => (hasCapacityValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'range_configured', sectionId: 'general', label: 'Rango configurado', resolveState: (record) => (hasRangeValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'cruise_speed_configured', sectionId: 'general', label: 'Velocidad crucero configurada', resolveState: (record) => (hasCruiseSpeedValue(record) ? 'approved' : 'pending') }),
+        buildChecklistRequirement(item, {
+          id: 'registration_present',
+          sectionId: 'general',
+          label: 'Matricula registrada',
+          resolveState: (record) => (hasRegistration(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'manufacturer_present',
+          sectionId: 'general',
+          label: 'Fabricante informado',
+          resolveState: (record) => (hasManufacturerValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'model_present',
+          sectionId: 'general',
+          label: 'Modelo informado',
+          resolveState: (record) => (hasModelValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'year_present',
+          sectionId: 'general',
+          label: 'Ano informado',
+          resolveState: (record) => (hasModelYearValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'base_configured',
+          sectionId: 'general',
+          label: 'Base operativa configurada',
+          resolveState: (record) => (hasRegisteredBase(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'capacity_configured',
+          sectionId: 'general',
+          label: 'Capacidad de pasajeros configurada',
+          resolveState: (record) => (hasCapacityValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'range_configured',
+          sectionId: 'general',
+          label: 'Rango configurado',
+          resolveState: (record) => (hasRangeValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'cruise_speed_configured',
+          sectionId: 'general',
+          label: 'Velocidad crucero configurada',
+          resolveState: (record) => (hasCruiseSpeedValue(record) ? 'approved' : 'pending'),
+        }),
       ],
     },
     {
@@ -1549,40 +1712,99 @@ function automaticChecklistSections(item = {}) {
           id: 'airworthiness_certificate',
           sectionId: 'documents',
           label: 'Certificado de aeronavegabilidad',
-          resolveState: (record) => (checklistDocumentStatus(record, { key: 'airworthiness', aliases: ['airworthiness', 'aeronavegabilidad'] }) ? 'approved' : 'pending'),
-          resolveEvidence: (record) => checklistDocumentEvidence(record, { key: 'airworthiness', aliases: ['airworthiness', 'aeronavegabilidad'] }),
-          resolveDocument: (record) => checklistDocumentEvidence(record, { key: 'airworthiness', aliases: ['airworthiness', 'aeronavegabilidad'] })?.document || null,
+          resolveState: (record) =>
+            checklistDocumentStatus(record, {
+              key: 'airworthiness',
+              aliases: ['airworthiness', 'aeronavegabilidad'],
+            })
+              ? 'approved'
+              : 'pending',
+          resolveEvidence: (record) =>
+            checklistDocumentEvidence(record, {
+              key: 'airworthiness',
+              aliases: ['airworthiness', 'aeronavegabilidad'],
+            }),
+          resolveDocument: (record) =>
+            checklistDocumentEvidence(record, {
+              key: 'airworthiness',
+              aliases: ['airworthiness', 'aeronavegabilidad'],
+            })?.document || null,
         }),
         buildChecklistRequirement(item, {
           id: 'registration',
           sectionId: 'documents',
           label: 'Matricula',
-          resolveState: (record) => (checklistDocumentStatus(record, { key: 'registration', aliases: ['registration', 'matricula', 'registro'] }) ? 'approved' : 'pending'),
-          resolveEvidence: (record) => checklistDocumentEvidence(record, { key: 'registration', aliases: ['registration', 'matricula', 'registro'] }),
-          resolveDocument: (record) => checklistDocumentEvidence(record, { key: 'registration', aliases: ['registration', 'matricula', 'registro'] })?.document || null,
+          resolveState: (record) =>
+            checklistDocumentStatus(record, {
+              key: 'registration',
+              aliases: ['registration', 'matricula', 'registro'],
+            })
+              ? 'approved'
+              : 'pending',
+          resolveEvidence: (record) =>
+            checklistDocumentEvidence(record, {
+              key: 'registration',
+              aliases: ['registration', 'matricula', 'registro'],
+            }),
+          resolveDocument: (record) =>
+            checklistDocumentEvidence(record, {
+              key: 'registration',
+              aliases: ['registration', 'matricula', 'registro'],
+            })?.document || null,
         }),
         buildChecklistRequirement(item, {
           id: 'insurance',
           sectionId: 'documents',
           label: 'Seguro vigente',
-          resolveState: (record) => (checklistDocumentStatus(record, { key: 'insurance', aliases: ['insurance', 'seguro', 'poliza'] }) ? 'approved' : 'pending'),
-          resolveEvidence: (record) => checklistDocumentEvidence(record, { key: 'insurance', aliases: ['insurance', 'seguro', 'poliza'] }),
-          resolveDocument: (record) => checklistDocumentEvidence(record, { key: 'insurance', aliases: ['insurance', 'seguro', 'poliza'] })?.document || null,
+          resolveState: (record) =>
+            checklistDocumentStatus(record, {
+              key: 'insurance',
+              aliases: ['insurance', 'seguro', 'poliza'],
+            })
+              ? 'approved'
+              : 'pending',
+          resolveEvidence: (record) =>
+            checklistDocumentEvidence(record, {
+              key: 'insurance',
+              aliases: ['insurance', 'seguro', 'poliza'],
+            }),
+          resolveDocument: (record) =>
+            checklistDocumentEvidence(record, {
+              key: 'insurance',
+              aliases: ['insurance', 'seguro', 'poliza'],
+            })?.document || null,
         }),
         buildChecklistRequirement(item, {
           id: 'maintenance',
           sectionId: 'documents',
           label: 'Programa o evidencia de mantenimiento',
-          resolveState: (record) => (checklistDocumentStatus(record, { key: 'maintenance', aliases: ['maintenance', 'mantenimiento', 'maintenance_sticker'] }) ? 'approved' : 'pending'),
-          resolveEvidence: (record) => checklistDocumentEvidence(record, { key: 'maintenance', aliases: ['maintenance', 'mantenimiento', 'maintenance_sticker'] }),
-          resolveDocument: (record) => checklistDocumentEvidence(record, { key: 'maintenance', aliases: ['maintenance', 'mantenimiento', 'maintenance_sticker'] })?.document || null,
+          resolveState: (record) =>
+            checklistDocumentStatus(record, {
+              key: 'maintenance',
+              aliases: ['maintenance', 'mantenimiento', 'maintenance_sticker'],
+            })
+              ? 'approved'
+              : 'pending',
+          resolveEvidence: (record) =>
+            checklistDocumentEvidence(record, {
+              key: 'maintenance',
+              aliases: ['maintenance', 'mantenimiento', 'maintenance_sticker'],
+            }),
+          resolveDocument: (record) =>
+            checklistDocumentEvidence(record, {
+              key: 'maintenance',
+              aliases: ['maintenance', 'mantenimiento', 'maintenance_sticker'],
+            })?.document || null,
         }),
         buildChecklistRequirement(item, {
           id: 'exterior_photos',
           sectionId: 'documents',
           label: 'Fotografias exteriores',
           resolveState: (record) => (hasExteriorPhotos(record) ? 'approved' : 'pending'),
-          resolveEvidence: (record) => ({ label: `${aircraftImages(record).length} imagen(es)`, detail: hasExteriorPhotos(record) ? 'Galeria disponible' : 'Sin evidencia' }),
+          resolveEvidence: (record) => ({
+            label: `${aircraftImages(record).length} imagen(es)`,
+            detail: hasExteriorPhotos(record) ? 'Galeria disponible' : 'Sin evidencia',
+          }),
         }),
       ],
     },
@@ -1590,30 +1812,98 @@ function automaticChecklistSections(item = {}) {
       id: 'operations',
       label: 'Operacion',
       items: [
-        buildChecklistRequirement(item, { id: 'base_airport_configured', sectionId: 'operations', label: 'Aeropuerto base configurado', resolveState: (record) => (hasRegisteredBase(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'crew_configured', sectionId: 'operations', label: 'Tripulacion configurada', resolveState: (record) => (hasCrewConfigured(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'availability_configured', sectionId: 'operations', label: 'Disponibilidad configurada', resolveState: (record) => (hasAvailabilityConfigured(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'operations_complete', sectionId: 'operations', label: 'Datos operativos completos', resolveState: (record) => (hasRegisteredBase(record) && hasCapacityValue(record) && hasRangeValue(record) && hasCruiseSpeedValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'ready_to_quote', sectionId: 'operations', label: 'Aeronave habilitada para cotizar', resolveState: () => (readiness.quoteReady ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'ready_to_book', sectionId: 'operations', label: 'Aeronave habilitada para reservar', resolveState: () => (readiness.reservationReady ? 'approved' : 'pending') }),
+        buildChecklistRequirement(item, {
+          id: 'base_airport_configured',
+          sectionId: 'operations',
+          label: 'Aeropuerto base configurado',
+          resolveState: (record) => (hasRegisteredBase(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'crew_configured',
+          sectionId: 'operations',
+          label: 'Tripulacion configurada',
+          resolveState: (record) => (hasCrewConfigured(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'availability_configured',
+          sectionId: 'operations',
+          label: 'Disponibilidad configurada',
+          resolveState: (record) => (hasAvailabilityConfigured(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'operations_complete',
+          sectionId: 'operations',
+          label: 'Datos operativos completos',
+          resolveState: (record) =>
+            hasRegisteredBase(record) &&
+            hasCapacityValue(record) &&
+            hasRangeValue(record) &&
+            hasCruiseSpeedValue(record)
+              ? 'approved'
+              : 'pending',
+        }),
+        buildChecklistRequirement(item, {
+          id: 'ready_to_quote',
+          sectionId: 'operations',
+          label: 'Aeronave habilitada para cotizar',
+          resolveState: () => (readiness.quoteReady ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'ready_to_book',
+          sectionId: 'operations',
+          label: 'Aeronave habilitada para reservar',
+          resolveState: () => (readiness.reservationReady ? 'approved' : 'pending'),
+        }),
       ],
     },
     {
       id: 'pricing',
       label: 'Pricing',
       items: [
-        buildChecklistRequirement(item, { id: 'hourly_rate_registered', sectionId: 'pricing', label: 'Tarifa por hora registrada', resolveState: (record) => (hasHourlyRateValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'currency_configured', sectionId: 'pricing', label: 'Moneda configurada', resolveState: (record) => (hasCurrencyValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'domestic_expenses_configured', sectionId: 'pricing', label: 'Gastos nacionales configurados', resolveState: (record) => (hasDomesticExpensesValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'fixed_fee_configured', sectionId: 'pricing', label: 'Fee fijo configurado', resolveState: (record) => (hasFixedFeeValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'margin_configured', sectionId: 'pricing', label: 'Porcentaje de utilidad configurado', resolveState: (record) => (hasMarginValue(record) ? 'approved' : 'pending') }),
-        buildChecklistRequirement(item, { id: 'price_reviewed_admin', sectionId: 'pricing', label: 'Precio revisado por administrador', resolveState: (record) => (hasAdminReviewedPrice(record) ? 'approved' : 'pending') }),
+        buildChecklistRequirement(item, {
+          id: 'hourly_rate_registered',
+          sectionId: 'pricing',
+          label: 'Tarifa por hora registrada',
+          resolveState: (record) => (hasHourlyRateValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'currency_configured',
+          sectionId: 'pricing',
+          label: 'Moneda configurada',
+          resolveState: (record) => (hasCurrencyValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'domestic_expenses_configured',
+          sectionId: 'pricing',
+          label: 'Gastos nacionales configurados',
+          resolveState: (record) => (hasDomesticExpensesValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'fixed_fee_configured',
+          sectionId: 'pricing',
+          label: 'Fee fijo configurado',
+          resolveState: (record) => (hasFixedFeeValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'margin_configured',
+          sectionId: 'pricing',
+          label: 'Porcentaje de utilidad configurado',
+          resolveState: (record) => (hasMarginValue(record) ? 'approved' : 'pending'),
+        }),
+        buildChecklistRequirement(item, {
+          id: 'price_reviewed_admin',
+          sectionId: 'pricing',
+          label: 'Precio revisado por administrador',
+          resolveState: (record) => (hasAdminReviewedPrice(record) ? 'approved' : 'pending'),
+        }),
       ],
     },
   ]
     .map((section) => ({
       ...section,
-      items: [...section.items].sort((left, right) => Number(left.completed) - Number(right.completed)),
+      items: [...section.items].sort(
+        (left, right) => Number(left.completed) - Number(right.completed),
+      ),
     }))
     .map((section) => {
       const completed = section.items.filter((requirement) => requirement.completed).length
@@ -1650,7 +1940,9 @@ const selectedAircraftChecklistSummary = computed(() => {
     mandatoryPendingCount: mandatoryPending.length,
     status: mandatoryPending.length ? 'pending' : 'approved',
     documentationComplete: Boolean(documentationSection?.complete),
-    quoteReady: Boolean(generalSection?.complete && operationsSection?.complete && pricingSection?.complete),
+    quoteReady: Boolean(
+      generalSection?.complete && operationsSection?.complete && pricingSection?.complete,
+    ),
     reservationReady: Boolean(documentationSection?.complete && operationsSection?.complete),
   }
 })
@@ -1660,7 +1952,12 @@ function applyChecklistBackendItems(records = []) {
 
   records.forEach((record, index) => {
     const itemId = String(
-      record.item_id || record.key || record.requirement_id || record.requirement_key || record.slug || `item-${index}`,
+      record.item_id ||
+        record.key ||
+        record.requirement_id ||
+        record.requirement_key ||
+        record.slug ||
+        `item-${index}`,
     ).trim()
     if (!itemId) return
     checklistDraft[itemId] = {
@@ -1668,7 +1965,8 @@ function applyChecklistBackendItems(records = []) {
       state: normalizeChecklistState(record.state || record.status),
       notes: record.notes || record.observation || record.observations || '',
       reviewedAt: record.reviewed_at || record.updated_at || record.created_at || '',
-      reviewedBy: record.reviewed_by_name || record.reviewed_by || record.admin_name || 'Administrador',
+      reviewedBy:
+        record.reviewed_by_name || record.reviewed_by || record.admin_name || 'Administrador',
     }
   })
 
@@ -1693,7 +1991,8 @@ async function loadChecklistForAircraft(aircraftId) {
 
     if ([404, 405].includes(Number(error?.status || 0))) {
       checklistUnsupported.value = true
-      checklistError.value = 'El endpoint oficial del checklist administrativo no esta disponible en este ambiente.'
+      checklistError.value =
+        'El endpoint oficial del checklist administrativo no esta disponible en este ambiente.'
       return
     }
 
@@ -1777,15 +2076,44 @@ function docsChip(item) {
   const validation = resolveAircraftDocumentValidation(item)
   if (validation.status === 'approved') return { label: 'Docs validos', tone: 'success', icon: '✓' }
   if (validation.status === 'expired') return { label: 'Docs vencidos', tone: 'danger', icon: '!' }
-  if (validation.status === 'rejected') return { label: 'Docs rechazados', tone: 'danger', icon: '!' }
-  if (validation.status === 'pending') return { label: 'Docs pendientes', tone: 'warning', icon: '!' }
+  if (validation.status === 'rejected')
+    return { label: 'Docs rechazados', tone: 'danger', icon: '!' }
+  if (validation.status === 'pending')
+    return { label: 'Docs pendientes', tone: 'warning', icon: '!' }
   return { label: 'Documentacion incompleta', tone: 'warning', icon: '!' }
 }
 
 function operationalChip(item) {
-  return aircraftReadiness(item).reservationReady
-    ? { label: 'Activa', tone: 'success', icon: '✓' }
-    : { label: 'Inactiva', tone: 'warning', icon: '!' }
+  const status = normalizeStatus(item?.status || item?.aircraft_status || item?.state || '')
+
+  if (
+    [
+      'active',
+      'activa',
+      'activo',
+      'trial_active',
+      'approved',
+      'aprobada',
+      'available',
+      'disponible',
+    ].includes(status)
+  ) {
+    return { label: 'Activa', tone: 'success', icon: '✓' }
+  }
+
+  if (
+    status.includes('block') ||
+    status.includes('suspend') ||
+    ['bloqueada', 'bloqueado', 'suspendida', 'suspendido'].includes(status)
+  ) {
+    return { label: 'Bloqueada', tone: 'danger', icon: '!' }
+  }
+
+  if (['maintenance', 'mantenimiento'].includes(status)) {
+    return { label: 'Mantenimiento', tone: 'warning', icon: '!' }
+  }
+
+  return { label: 'Inactiva', tone: 'warning', icon: '!' }
 }
 
 function companyInitials(name) {
@@ -1836,13 +2164,28 @@ function detailStatusRows(item = {}) {
       label: 'Rango máximo',
       value: hasRangeValue(item) ? formatNumber(item.range_km || item.rangeKm, ' km') : 'Pendiente',
     },
-    { label: 'Tarifa', value: formatMoney(item.hourly_rate || item.hourlyPrice || item.price_per_hour) },
+    {
+      label: 'Tarifa',
+      value: formatMoney(item.hourly_rate || item.hourlyPrice || item.price_per_hour),
+    },
     { label: 'Ultima actualizacion', value: formatDate(item.updated_at || item.created_at) },
-    { label: 'Cotizable', value: yesNoLabel(readiness.quoteReady), tone: detailMetricTone(readiness.quoteReady) },
-    { label: 'Reservable', value: yesNoLabel(readiness.reservationReady), tone: detailMetricTone(readiness.reservationReady) },
+    {
+      label: 'Cotizable',
+      value: yesNoLabel(readiness.quoteReady),
+      tone: detailMetricTone(readiness.quoteReady),
+    },
+    {
+      label: 'Reservable',
+      value: yesNoLabel(readiness.reservationReady),
+      tone: detailMetricTone(readiness.reservationReady),
+    },
     { label: 'Documentacion', value: validation.label, tone: docsChip(item).tone },
     { label: 'Pago', value: billingChip(item).label, tone: billingChip(item).tone },
-    { label: 'Estado operativo', value: operationalChip(item).label, tone: operationalChip(item).tone },
+    {
+      label: 'Estado de aeronave',
+      value: operationalChip(item).label,
+      tone: operationalChip(item).tone,
+    },
   ]
 }
 
@@ -1864,10 +2207,26 @@ function detailOperationRows(item = {}) {
   const readiness = aircraftReadiness(item)
   return [
     { label: 'Estado Backend', value: item.status || 'Pendiente' },
-    { label: 'Marketplace', value: readiness.reservationReady ? 'Disponible' : 'Bloqueado', tone: detailMetricTone(readiness.reservationReady) },
-    { label: 'Reservable', value: yesNoLabel(readiness.reservationReady), tone: detailMetricTone(readiness.reservationReady) },
-    { label: 'Cotizable', value: yesNoLabel(readiness.quoteReady), tone: detailMetricTone(readiness.quoteReady) },
-    { label: 'Base registrada', value: yesNoLabel(readiness.baseRegistered), tone: detailMetricTone(readiness.baseRegistered) },
+    {
+      label: 'Marketplace',
+      value: readiness.reservationReady ? 'Disponible' : 'Bloqueado',
+      tone: detailMetricTone(readiness.reservationReady),
+    },
+    {
+      label: 'Reservable',
+      value: yesNoLabel(readiness.reservationReady),
+      tone: detailMetricTone(readiness.reservationReady),
+    },
+    {
+      label: 'Cotizable',
+      value: yesNoLabel(readiness.quoteReady),
+      tone: detailMetricTone(readiness.quoteReady),
+    },
+    {
+      label: 'Base registrada',
+      value: yesNoLabel(readiness.baseRegistered),
+      tone: detailMetricTone(readiness.baseRegistered),
+    },
     { label: 'Pago', value: billingChip(item).label, tone: billingChip(item).tone },
   ]
 }
@@ -1932,15 +2291,33 @@ function detailHistoryRows(item = {}) {
 
 function detailPricingCards(item = {}) {
   return [
-    { label: 'Tarifa hora', value: formatMoney(item.hourly_rate || item.hourlyPrice || item.price_per_hour) },
+    {
+      label: 'Tarifa hora',
+      value: formatMoney(item.hourly_rate || item.hourlyPrice || item.price_per_hour),
+    },
     { label: 'Minimo', value: formatNumber(item.minimum_hours || item.min_hours, ' h') },
-    { label: 'Capacidad', value: formatNumber(item.capacity || item.passenger_capacity, ' pasajeros') },
+    {
+      label: 'Capacidad',
+      value: formatNumber(item.capacity || item.passenger_capacity, ' pasajeros'),
+    },
     { label: 'Cobertura', value: formatList(item.coverage) },
     { label: 'Amenidades', value: formatList(item.amenities) },
-    { label: 'Comisiones', value: formatNumber(item.commission_percent || item.commission || item.comisiones, '%') },
+    {
+      label: 'Comisiones',
+      value: formatNumber(item.commission_percent || item.commission || item.comisiones, '%'),
+    },
     { label: 'Fee', value: formatMoney(item.fixed_fee || item.fee_fijo || item.global_fixed_fee) },
-    { label: 'Utilidad', value: formatNumber(item.margin_percent || item.profit_percent || item.utility_percent || item.utilidad, '%') },
-    { label: 'Combustible', value: formatMoney(item.fuel_surcharge || item.fuel_cost || item.combustible) },
+    {
+      label: 'Utilidad',
+      value: formatNumber(
+        item.margin_percent || item.profit_percent || item.utility_percent || item.utilidad,
+        '%',
+      ),
+    },
+    {
+      label: 'Combustible',
+      value: formatMoney(item.fuel_surcharge || item.fuel_cost || item.combustible),
+    },
   ]
 }
 
@@ -1971,13 +2348,24 @@ function formatDate(value) {
   if (!value) return 'Sin fecha'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return String(value).slice(0, 10)
-  return new Intl.DateTimeFormat('es-MX', { day: '2-digit', month: 'short', year: 'numeric' }).format(date)
+  return new Intl.DateTimeFormat('es-MX', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
 }
 
 function matchesText(item) {
   const query = searchTerm.value.trim().toLowerCase()
   if (!query) return true
-  return [aircraftName(item), item.registration, providerName(item), baseLabel(item), item.type, item.category]
+  return [
+    aircraftName(item),
+    item.registration,
+    providerName(item),
+    baseLabel(item),
+    item.type,
+    item.category,
+  ]
     .filter(Boolean)
     .some((value) => String(value).toLowerCase().includes(query))
 }
@@ -2004,7 +2392,9 @@ const activeFilters = computed(() =>
     companyFilter.value !== 'Todas' ? `Empresa: ${companyFilter.value}` : '',
     approvalFilter.value !== 'Todas' ? `Estado: ${approvalFilter.value}` : '',
     documentsFilter.value !== 'Todos' ? `Docs: ${documentsFilter.value}` : '',
-    sortMode.value !== 'recent' ? `Orden: ${sortOptions.find((item) => item.value === sortMode.value)?.label || sortMode.value}` : '',
+    sortMode.value !== 'recent'
+      ? `Orden: ${sortOptions.find((item) => item.value === sortMode.value)?.label || sortMode.value}`
+      : '',
   ].filter(Boolean),
 )
 
@@ -2013,7 +2403,8 @@ const companyFilteredAircraft = computed(() => {
   const providerNameQuery = String(route.query.providerName || '').trim()
 
   return props.aircraft.filter((item) => {
-    const matchesCompany = companyFilter.value === 'Todas' || providerName(item) === companyFilter.value
+    const matchesCompany =
+      companyFilter.value === 'Todas' || providerName(item) === companyFilter.value
     if (!matchesCompany) return false
 
     if (providerIdQuery > 0) {
@@ -2046,19 +2437,22 @@ const sectionErrorMessages = computed(() =>
   ].filter(Boolean),
 )
 
-
-
 const filteredAircraft = computed(() => {
   const items = companyFilteredAircraft.value.filter((item) => {
-    const approvalMatches = approvalFilter.value === 'Todas' || approvalState(item) === approvalFilter.value
-    const documentMatches = documentsFilter.value === 'Todos' || documentsState(item) === documentsFilter.value
+    const approvalMatches =
+      approvalFilter.value === 'Todas' || approvalState(item) === approvalFilter.value
+    const documentMatches =
+      documentsFilter.value === 'Todos' || documentsState(item) === documentsFilter.value
     return approvalMatches && documentMatches && matchesText(item)
   })
 
   return [...items].sort((a, b) => {
     if (sortMode.value === 'az') return aircraftName(a).localeCompare(aircraftName(b))
     if (sortMode.value === 'approved') return Number(isApproved(b)) - Number(isApproved(a))
-    return new Date(b.updated_at || b.created_at || 0).getTime() - new Date(a.updated_at || a.created_at || 0).getTime()
+    return (
+      new Date(b.updated_at || b.created_at || 0).getTime() -
+      new Date(a.updated_at || a.created_at || 0).getTime()
+    )
   })
 })
 
@@ -2066,10 +2460,27 @@ const kpis = computed(() => {
   const total = companyFilteredAircraft.value.length || 1
   const items = [
     { label: 'Aeronaves', value: companyFilteredAircraft.value.length, tone: 'default' },
-    { label: 'Aprobadas', value: companyFilteredAircraft.value.filter(isApproved).length, tone: 'success' },
-    { label: 'Pendientes', value: companyFilteredAircraft.value.filter((item) => approvalState(item) === 'Pendientes').length, tone: 'warning' },
-    { label: 'Suspendidas', value: companyFilteredAircraft.value.filter(isSuspended).length, tone: 'danger' },
-    { label: 'Activas', value: companyFilteredAircraft.value.filter((item) => aircraftReadiness(item).reservationReady).length, tone: 'info' },
+    {
+      label: 'Aprobadas',
+      value: companyFilteredAircraft.value.filter(isApproved).length,
+      tone: 'success',
+    },
+    {
+      label: 'Pendientes',
+      value: companyFilteredAircraft.value.filter((item) => approvalState(item) === 'Pendientes')
+        .length,
+      tone: 'warning',
+    },
+    {
+      label: 'Suspendidas',
+      value: companyFilteredAircraft.value.filter(isSuspended).length,
+      tone: 'danger',
+    },
+    {
+      label: 'Activas',
+      value: companyFilteredAircraft.value.filter(isAdminAircraftActive).length,
+      tone: 'info',
+    },
   ]
 
   return items.map((item) => ({
@@ -2090,7 +2501,7 @@ const companyGroups = computed(() => {
     items,
     approved: items.filter(isApproved).length,
     pending: items.filter((item) => approvalState(item) === 'Pendientes').length,
-    active: items.filter((item) => aircraftReadiness(item).reservationReady).length,
+    active: items.filter(isAdminAircraftActive).length,
     compliance: providerCompliancePercent(items),
   }))
 })
@@ -2148,7 +2559,9 @@ function aircraftIsActive(item = {}) {
 
 function activationRequirements(item = {}) {
   const activationState = adminAircraftActivationState(item)
-  return Array.isArray(activationState.missing_requirements) ? activationState.missing_requirements : []
+  return Array.isArray(activationState.missing_requirements)
+    ? activationState.missing_requirements
+    : []
 }
 
 function activationRequirementsLabel(item = {}) {
@@ -2159,7 +2572,7 @@ function activationRequirementsLabel(item = {}) {
     .map((entry) =>
       typeof entry === 'string'
         ? missingFieldLabel(normalizeMissingRequirement(entry))
-        : entry.label || missingFieldLabel(normalizeMissingRequirement(entry?.code || ''))
+        : entry.label || missingFieldLabel(normalizeMissingRequirement(entry?.code || '')),
     )
     .filter(Boolean)
 
@@ -2181,7 +2594,9 @@ function primaryAdminAction(item = {}) {
 }
 
 const selectedAircraftIndex = computed(() =>
-  selectedAircraft.value ? filteredAircraft.value.findIndex((item) => item.id === selectedAircraft.value.id) : -1,
+  selectedAircraft.value
+    ? filteredAircraft.value.findIndex((item) => item.id === selectedAircraft.value.id)
+    : -1,
 )
 
 const selectedAircraftDocuments = computed(() =>
@@ -2204,7 +2619,9 @@ const selectedAircraftGalleryMedia = computed(() => {
 
 function selectRelativeAircraft(direction = 1) {
   if (!filteredAircraft.value.length || selectedAircraftIndex.value < 0) return
-  const nextIndex = (selectedAircraftIndex.value + direction + filteredAircraft.value.length) % filteredAircraft.value.length
+  const nextIndex =
+    (selectedAircraftIndex.value + direction + filteredAircraft.value.length) %
+    filteredAircraft.value.length
   selectedAircraft.value = filteredAircraft.value[nextIndex]
   detailTab.value = 'general'
   void scrollDetailSection('general')
@@ -2218,7 +2635,10 @@ watch(
         props.aircraft.find((item) => Number(item.id) === Number(selectedAircraft.value.id)) || null
       selectedAircraft.value = refreshedSelectedAircraft
     }
-    if (openActionMenuId.value && !props.aircraft.some((item) => item.id === openActionMenuId.value)) {
+    if (
+      openActionMenuId.value &&
+      !props.aircraft.some((item) => item.id === openActionMenuId.value)
+    ) {
       openActionMenuId.value = null
     }
   },
@@ -2304,13 +2724,17 @@ watch(
     <div class="subscription-grid">
       <article v-for="item in subscriptions" :key="item.id" class="surface subscription-card">
         <span class="badge">{{ item.plan?.name || 'Plan' }}</span>
-        <h4>{{ item.aircraft?.registration || 'Aeronave' }} · {{ item.aircraft?.model || 'N/D' }}</h4>
-        <p class="muted">{{
-          item.aircraft?.provider?.commercial_name ||
+        <h4>
+          {{ item.aircraft?.registration || 'Aeronave' }} · {{ item.aircraft?.model || 'N/D' }}
+        </h4>
+        <p class="muted">
+          {{
+            item.aircraft?.provider?.commercial_name ||
             item.aircraft?.provider?.company_name ||
             item.provider?.commercial_name ||
             item.provider?.company_name
-        }}</p>
+          }}
+        </p>
         <div class="meta-grid">
           <div>
             <span>Estado</span>
@@ -2341,13 +2765,20 @@ watch(
           <h2>Control de la flota</h2>
           <p>Revision ejecutiva de aprobacion, documentos, pago y estado operativo.</p>
         </div>
-        <button type="button" class="admin-button admin-button--download" @click="exportAircraftCsv">
+        <button
+          type="button"
+          class="admin-button admin-button--download"
+          @click="exportAircraftCsv"
+        >
           <span class="admin-button__icon" aria-hidden="true">⬇</span>
           <span>Exportar</span>
         </button>
       </header>
 
-      <div v-if="sectionStatusItems.length || sectionErrorMessages.length" class="section-runtime-panel">
+      <div
+        v-if="sectionStatusItems.length || sectionErrorMessages.length"
+        class="section-runtime-panel"
+      >
         <p v-if="sectionStatusItems.length" class="section-runtime-copy">
           {{ sectionStatusItems.join(' · ') }}
         </p>
@@ -2371,7 +2802,11 @@ watch(
         <div class="search-row">
           <label>
             <span>Buscar</span>
-            <input v-model="searchTerm" type="search" placeholder="Buscar matricula, modelo o empresa..." />
+            <input
+              v-model="searchTerm"
+              type="search"
+              placeholder="Buscar matricula, modelo o empresa..."
+            />
           </label>
         </div>
 
@@ -2404,8 +2839,15 @@ watch(
               </select>
             </label>
 
-            <button type="button" class="admin-button admin-button--outline more-filters-toggle" :class="{ active: showAdvancedFilters }" @click="showAdvancedFilters = !showAdvancedFilters">
-              <span class="admin-button__icon" aria-hidden="true">{{ showAdvancedFilters ? '−' : '+' }}</span>
+            <button
+              type="button"
+              class="admin-button admin-button--outline more-filters-toggle"
+              :class="{ active: showAdvancedFilters }"
+              @click="showAdvancedFilters = !showAdvancedFilters"
+            >
+              <span class="admin-button__icon" aria-hidden="true">{{
+                showAdvancedFilters ? '−' : '+'
+              }}</span>
               <span>Mas filtros</span>
             </button>
           </div>
@@ -2452,7 +2894,9 @@ watch(
           @click="toggleCompanyGroup(group.name)"
         >
           <div class="company-head-leading">
-            <span class="company-head-chevron">{{ isCompanyExpanded(group.name) ? '▼' : '▶' }}</span>
+            <span class="company-head-chevron">{{
+              isCompanyExpanded(group.name) ? '▼' : '▶'
+            }}</span>
             <div class="company-avatar">{{ companyInitials(group.name) }}</div>
             <div class="company-head-copy">
               <h3>{{ group.name }}</h3>
@@ -2462,7 +2906,12 @@ watch(
           <div class="company-head-metrics">
             <span>{{ group.items.length }} aeronaves</span>
             <span>Cumplimiento {{ group.compliance }}%</span>
-            <span :class="['company-status-pill', `company-status-pill-${providerOverallStatus(group).tone}`]">
+            <span
+              :class="[
+                'company-status-pill',
+                `company-status-pill-${providerOverallStatus(group).tone}`,
+              ]"
+            >
               {{ providerOverallStatus(group).label }}
             </span>
           </div>
@@ -2475,7 +2924,9 @@ watch(
             class="aircraft-card"
             @click="selectAircraft(item)"
           >
-            <div :class="['aircraft-photo', { 'aircraft-photo-empty': !primaryAircraftImage(item) }]">
+            <div
+              :class="['aircraft-photo', { 'aircraft-photo-empty': !primaryAircraftImage(item) }]"
+            >
               <img
                 v-if="primaryAircraftImage(item)"
                 :src="primaryAircraftImage(item)"
@@ -2523,40 +2974,83 @@ watch(
 
               <div class="card-foot compact-card-foot">
                 <div class="card-foot-actions">
-                  <button type="button" class="admin-button admin-button--outline" @click.stop="openAircraftDetail(item, 'general')">
+                  <button
+                    type="button"
+                    class="admin-button admin-button--outline"
+                    @click.stop="openAircraftDetail(item, 'general')"
+                  >
                     <span class="admin-button__icon" aria-hidden="true">📄</span>
                     <span>Abrir</span>
                   </button>
-                  <button type="button" class="admin-button admin-button--neutral secondary-card-button" @click.stop="openAircraftDetail(item, 'checklist')">
+                  <button
+                    type="button"
+                    class="admin-button admin-button--neutral secondary-card-button"
+                    @click.stop="openAircraftDetail(item, 'checklist')"
+                  >
                     <span class="admin-button__icon" aria-hidden="true">✏</span>
                     <span>Editar</span>
                   </button>
                 </div>
-                <button type="button" class="admin-button admin-button--icon admin-button--neutral card-menu-trigger" aria-label="Mas acciones" @click.stop="toggleActionMenu(item.id)">⋯</button>
+                <button
+                  type="button"
+                  class="admin-button admin-button--icon admin-button--neutral card-menu-trigger"
+                  aria-label="Mas acciones"
+                  @click.stop="toggleActionMenu(item.id)"
+                >
+                  ⋯
+                </button>
               </div>
             </div>
 
             <div v-if="openActionMenuId === item.id" class="card-action-menu" @click.stop>
-              <button type="button" class="admin-button admin-button--outline admin-button--menu" @click="runCardAction('view', item)">
+              <button
+                type="button"
+                class="admin-button admin-button--outline admin-button--menu"
+                @click="runCardAction('view', item)"
+              >
                 <span class="admin-button__icon" aria-hidden="true">📄</span>
                 <span>Abrir detalle</span>
               </button>
               <button
                 type="button"
-                :class="['admin-button', aircraftIsActive(item) ? 'admin-button--reject' : 'admin-button--approve', 'admin-button--menu']"
+                :class="[
+                  'admin-button',
+                  aircraftIsActive(item) ? 'admin-button--reject' : 'admin-button--approve',
+                  'admin-button--menu',
+                ]"
                 :disabled="props.activatingAircraftId === Number(item.id)"
                 :aria-busy="props.activatingAircraftId === Number(item.id)"
                 @click="runCardAction(aircraftIsActive(item) ? 'deactivate' : 'activate', item)"
               >
-                <span v-if="props.activatingAircraftId === Number(item.id)" class="button-spinner" aria-hidden="true"></span>
-                <span v-else class="admin-button__icon" aria-hidden="true">{{ aircraftIsActive(item) ? '⛔' : '✔' }}</span>
-                <span>{{ props.activatingAircraftId === Number(item.id) ? 'Activando aeronave...' : aircraftIsActive(item) ? 'Desactivar aeronave' : 'Activar aeronave' }}</span>
+                <span
+                  v-if="props.activatingAircraftId === Number(item.id)"
+                  class="button-spinner"
+                  aria-hidden="true"
+                ></span>
+                <span v-else class="admin-button__icon" aria-hidden="true">{{
+                  aircraftIsActive(item) ? '⛔' : '✔'
+                }}</span>
+                <span>{{
+                  props.activatingAircraftId === Number(item.id)
+                    ? 'Activando aeronave...'
+                    : aircraftIsActive(item)
+                      ? 'Desactivar aeronave'
+                      : 'Activar aeronave'
+                }}</span>
               </button>
-              <button type="button" class="admin-button admin-button--reject admin-button--menu" @click="runCardAction('reject', item)">
+              <button
+                type="button"
+                class="admin-button admin-button--reject admin-button--menu"
+                @click="runCardAction('reject', item)"
+              >
                 <span class="admin-button__icon" aria-hidden="true">✕</span>
                 <span>Rechazar</span>
               </button>
-              <button type="button" class="admin-button admin-button--suspend admin-button--menu" @click="runCardAction('suspend', item)">
+              <button
+                type="button"
+                class="admin-button admin-button--suspend admin-button--menu"
+                @click="runCardAction('suspend', item)"
+              >
                 <span class="admin-button__icon" aria-hidden="true">⛔</span>
                 <span>Suspender</span>
               </button>
@@ -2578,14 +3072,23 @@ watch(
             </div>
           </div>
           <div class="detail-header-right">
-            <button type="button" class="detail-nav" @click="selectRelativeAircraft(-1)">Anterior</button>
-            <button type="button" class="detail-nav" @click="selectRelativeAircraft(1)">Siguiente</button>
-            <span :class="['chip', `chip-${statusChip(selectedAircraft).tone}`]">{{ statusChip(selectedAircraft).label }}</span>
+            <button type="button" class="detail-nav" @click="selectRelativeAircraft(-1)">
+              Anterior
+            </button>
+            <button type="button" class="detail-nav" @click="selectRelativeAircraft(1)">
+              Siguiente
+            </button>
+            <span :class="['chip', `chip-${statusChip(selectedAircraft).tone}`]">{{
+              statusChip(selectedAircraft).label
+            }}</span>
           </div>
         </header>
 
         <div class="detail-body">
-          <section class="detail-dashboard-grid detail-dashboard-grid-top" data-detail-section="general">
+          <section
+            class="detail-dashboard-grid detail-dashboard-grid-top"
+            data-detail-section="general"
+          >
             <article class="detail-panel detail-panel-gallery">
               <div class="detail-section-heading">
                 <div>
@@ -2596,22 +3099,38 @@ watch(
 
               <button
                 type="button"
-                :class="['detail-hero-media', { 'drawer-media-empty': !selectedAircraftPrimaryMedia }]"
-                @click="selectedAircraftPrimaryMedia ? previewMediaAsset(selectedAircraftPrimaryMedia) : null"
+                :class="[
+                  'detail-hero-media',
+                  { 'drawer-media-empty': !selectedAircraftPrimaryMedia },
+                ]"
+                @click="
+                  selectedAircraftPrimaryMedia
+                    ? previewMediaAsset(selectedAircraftPrimaryMedia)
+                    : null
+                "
               >
                 <img
-                  v-if="selectedAircraftPrimaryMedia && selectedAircraftPrimaryMedia.kind === 'image'"
+                  v-if="
+                    selectedAircraftPrimaryMedia && selectedAircraftPrimaryMedia.kind === 'image'
+                  "
                   :src="selectedAircraftPrimaryMedia.url"
                   :alt="selectedAircraftPrimaryMedia.title"
                   class="hero-image"
                 />
                 <video
-                  v-else-if="selectedAircraftPrimaryMedia && selectedAircraftPrimaryMedia.kind === 'video'"
+                  v-else-if="
+                    selectedAircraftPrimaryMedia && selectedAircraftPrimaryMedia.kind === 'video'
+                  "
                   :src="selectedAircraftPrimaryMedia.url"
                   class="hero-image"
                   muted
                 ></video>
-                <div v-else-if="selectedAircraftPrimaryMedia && selectedAircraftPrimaryMedia.kind === 'pdf'" class="detail-media-placeholder">
+                <div
+                  v-else-if="
+                    selectedAircraftPrimaryMedia && selectedAircraftPrimaryMedia.kind === 'pdf'
+                  "
+                  class="detail-media-placeholder"
+                >
                   <strong>PDF</strong>
                   <small>{{ selectedAircraftPrimaryMedia.title }}</small>
                 </div>
@@ -2626,7 +3145,12 @@ watch(
                   class="detail-media-thumb"
                   @click="previewMediaAsset(asset)"
                 >
-                  <img v-if="asset.kind === 'image'" :src="asset.url" :alt="asset.title" loading="lazy" />
+                  <img
+                    v-if="asset.kind === 'image'"
+                    :src="asset.url"
+                    :alt="asset.title"
+                    loading="lazy"
+                  />
                   <div v-else class="detail-media-thumb-badge">
                     <strong>{{ asset.kind === 'video' ? 'Play' : 'PDF' }}</strong>
                   </div>
@@ -2644,10 +3168,18 @@ watch(
               </div>
 
               <div class="drawer-chips">
-                <span :class="['chip', `chip-${statusChip(selectedAircraft).tone}`]">{{ statusChip(selectedAircraft).label }}</span>
-                <span :class="['chip', `chip-${docsChip(selectedAircraft).tone}`]">{{ docsChip(selectedAircraft).label }}</span>
-                <span :class="['chip', `chip-${billingChip(selectedAircraft).tone}`]">{{ billingChip(selectedAircraft).label }}</span>
-                <span :class="['chip', `chip-${operationalChip(selectedAircraft).tone}`]">{{ operationalChip(selectedAircraft).label }}</span>
+                <span :class="['chip', `chip-${statusChip(selectedAircraft).tone}`]">{{
+                  statusChip(selectedAircraft).label
+                }}</span>
+                <span :class="['chip', `chip-${docsChip(selectedAircraft).tone}`]">{{
+                  docsChip(selectedAircraft).label
+                }}</span>
+                <span :class="['chip', `chip-${billingChip(selectedAircraft).tone}`]">{{
+                  billingChip(selectedAircraft).label
+                }}</span>
+                <span :class="['chip', `chip-${operationalChip(selectedAircraft).tone}`]">{{
+                  operationalChip(selectedAircraft).label
+                }}</span>
               </div>
 
               <div class="executive-stats-grid">
@@ -2672,19 +3204,32 @@ watch(
               </div>
 
               <div
-                v-if="!aircraftIsActive(selectedAircraft) && activationRequirements(selectedAircraft).length"
+                v-if="
+                  !aircraftIsActive(selectedAircraft) &&
+                  activationRequirements(selectedAircraft).length
+                "
                 class="drawer-required-actions"
               >
                 <strong>Acciones requeridas</strong>
-                <p v-if="primaryAdminAction(selectedAircraft) === 'approve_provider'">El proveedor está pendiente de aprobación administrativa.</p>
-                <p v-else-if="primaryAdminAction(selectedAircraft) === 'approve_aircraft'">Aeronave pendiente de aprobación administrativa.</p>
-                <p v-else-if="primaryAdminAction(selectedAircraft) === 'activate_aircraft'">La aeronave está aprobada y lista para activación.</p>
+                <p v-if="primaryAdminAction(selectedAircraft) === 'approve_provider'">
+                  El proveedor está pendiente de aprobación administrativa.
+                </p>
+                <p v-else-if="primaryAdminAction(selectedAircraft) === 'approve_aircraft'">
+                  Aeronave pendiente de aprobación administrativa.
+                </p>
+                <p v-else-if="primaryAdminAction(selectedAircraft) === 'activate_aircraft'">
+                  La aeronave está aprobada y lista para activación.
+                </p>
                 <ul class="required-actions-list">
                   <li
                     v-for="requirement in activationRequirements(selectedAircraft)"
                     :key="typeof requirement === 'string' ? requirement : requirement.code"
                   >
-                    {{ typeof requirement === 'string' ? missingFieldLabel(normalizeMissingRequirement(requirement)) : requirement.label }}
+                    {{
+                      typeof requirement === 'string'
+                        ? missingFieldLabel(normalizeMissingRequirement(requirement))
+                        : requirement.label
+                    }}
                   </li>
                 </ul>
                 <div class="detail-inline-actions">
@@ -2692,7 +3237,12 @@ watch(
                     v-if="primaryAdminAction(selectedAircraft) === 'approve_provider'"
                     type="button"
                     class="admin-button admin-button--approve"
-                    @click="$emit('approve-provider', selectedAircraft.provider?.id || selectedAircraft.provider_id)"
+                    @click="
+                      $emit(
+                        'approve-provider',
+                        selectedAircraft.provider?.id || selectedAircraft.provider_id,
+                      )
+                    "
                   >
                     <span class="admin-button__icon" aria-hidden="true">✔</span>
                     <span>Aprobar proveedor</span>
@@ -2707,7 +3257,11 @@ watch(
                     <span>Aprobar aeronave</span>
                   </button>
                   <button
-                    v-if="primaryAdminAction(selectedAircraft) === 'activate_aircraft' && (hasActivationRequirement(selectedAircraft, 'tarifa') || hasActivationRequirement(selectedAircraft, 'rango'))"
+                    v-if="
+                      primaryAdminAction(selectedAircraft) === 'activate_aircraft' &&
+                      (hasActivationRequirement(selectedAircraft, 'tarifa') ||
+                        hasActivationRequirement(selectedAircraft, 'rango'))
+                    "
                     type="button"
                     class="admin-button admin-button--outline"
                     @click="openAircraftDetail(selectedAircraft, 'pricing')"
@@ -2716,7 +3270,10 @@ watch(
                     <span>Editar aeronave</span>
                   </button>
                   <button
-                    v-if="primaryAdminAction(selectedAircraft) === 'activate_aircraft' && hasActivationRequirement(selectedAircraft, 'documentacion')"
+                    v-if="
+                      primaryAdminAction(selectedAircraft) === 'activate_aircraft' &&
+                      hasActivationRequirement(selectedAircraft, 'documentacion')
+                    "
                     type="button"
                     class="admin-button admin-button--outline"
                     @click="scrollDetailSection('documents')"
@@ -2737,7 +3294,11 @@ watch(
               </div>
 
               <div class="settings-list">
-                <div v-for="row in detailGeneralRows(selectedAircraft)" :key="row.label" class="settings-row">
+                <div
+                  v-for="row in detailGeneralRows(selectedAircraft)"
+                  :key="row.label"
+                  class="settings-row"
+                >
                   <span>{{ row.label }}</span>
                   <strong :class="row.tone ? `text-${row.tone}` : ''">{{ row.value }}</strong>
                 </div>
@@ -2745,35 +3306,63 @@ watch(
             </article>
           </section>
 
-          <section class="detail-dashboard-grid detail-dashboard-grid-middle" data-detail-section="checklist">
+          <section
+            class="detail-dashboard-grid detail-dashboard-grid-middle"
+            data-detail-section="checklist"
+          >
             <article class="detail-panel detail-panel-checklist">
               <div class="detail-section-heading">
                 <div>
                   <span class="mini-label">Checklist documental</span>
-                  <h4>{{ selectedAircraftChecklistSummary.completed }}/{{ selectedAircraftChecklistSummary.total }} completos</h4>
+                  <h4>
+                    {{ selectedAircraftChecklistSummary.completed }}/{{
+                      selectedAircraftChecklistSummary.total
+                    }}
+                    completos
+                  </h4>
                 </div>
-                <span :class="['chip', `chip-${checklistStateMeta(selectedAircraftChecklistSummary.status).tone}`]">
+                <span
+                  :class="[
+                    'chip',
+                    `chip-${checklistStateMeta(selectedAircraftChecklistSummary.status).tone}`,
+                  ]"
+                >
                   {{ selectedAircraftChecklistSummary.percent }}%
                 </span>
               </div>
 
               <div class="checklist-progress-track">
-                <span class="checklist-progress-fill" :style="{ width: `${selectedAircraftChecklistSummary.percent}%` }"></span>
+                <span
+                  class="checklist-progress-fill"
+                  :style="{ width: `${selectedAircraftChecklistSummary.percent}%` }"
+                ></span>
               </div>
 
-              <p v-if="checklistLoading" class="documents-empty">Cargando checklist administrativo...</p>
+              <p v-if="checklistLoading" class="documents-empty">
+                Cargando checklist administrativo...
+              </p>
               <p v-else-if="checklistError" class="document-error">{{ checklistError }}</p>
               <p v-else-if="checklistUnsupported" class="documents-empty">
                 El backend todavia no expone la persistencia del checklist para esta aeronave.
               </p>
 
               <div class="checklist-toolbar">
-                <button type="button" class="admin-button admin-button--primary admin-button--save" :disabled="checklistSaving || checklistLoading || checklistUnsupported" @click="saveChecklist">
+                <button
+                  type="button"
+                  class="admin-button admin-button--primary admin-button--save"
+                  :disabled="checklistSaving || checklistLoading || checklistUnsupported"
+                  @click="saveChecklist"
+                >
                   <span v-if="checklistSaving" class="button-spinner" aria-hidden="true"></span>
                   <span v-else class="admin-button__icon" aria-hidden="true">💾</span>
                   <span>{{ checklistSaving ? 'Guardando cambios...' : 'Guardar cambios' }}</span>
                 </button>
-                <button type="button" class="admin-button admin-button--neutral" :disabled="checklistLoading" @click="resetChecklistDraft">
+                <button
+                  type="button"
+                  class="admin-button admin-button--neutral"
+                  :disabled="checklistLoading"
+                  @click="resetChecklistDraft"
+                >
                   <span class="admin-button__icon" aria-hidden="true">↺</span>
                   <span>Restablecer</span>
                 </button>
@@ -2781,13 +3370,21 @@ watch(
 
               <div class="compact-checklist-list">
                 <article
-                  v-for="item in selectedAircraftChecklistSections.find((section) => section.id === 'documents')?.items || []"
+                  v-for="item in selectedAircraftChecklistSections.find(
+                    (section) => section.id === 'documents',
+                  )?.items || []"
                   :key="item.id"
                   :class="['compact-checklist-item', `tone-${checklistStateMeta(item.state).tone}`]"
                 >
                   <div class="compact-checklist-item-head">
                     <span class="compact-checklist-icon">
-                      {{ item.state === 'approved' || item.state === 'not_applicable' ? '✔' : item.state === 'rejected' ? '✕' : '⚠' }}
+                      {{
+                        item.state === 'approved' || item.state === 'not_applicable'
+                          ? '✔'
+                          : item.state === 'rejected'
+                            ? '✕'
+                            : '⚠'
+                      }}
                     </span>
                     <div>
                       <strong>{{ item.label }}</strong>
@@ -2796,7 +3393,10 @@ watch(
                   </div>
                   <label class="checklist-state-select">
                     <span>Estado</span>
-                    <select :value="item.state" @change="updateChecklistItemState(item.id, $event.target.value)">
+                    <select
+                      :value="item.state"
+                      @change="updateChecklistItemState(item.id, $event.target.value)"
+                    >
                       <option value="pending">Pendiente</option>
                       <option value="approved">Aprobado</option>
                       <option value="rejected">Rechazado</option>
@@ -2816,18 +3416,28 @@ watch(
               </div>
 
               <div v-if="selectedAircraftDocuments.length" class="document-card-grid">
-                <article v-for="document in selectedAircraftDocuments" :key="getAircraftDocumentKey(document)" class="document-card">
+                <article
+                  v-for="document in selectedAircraftDocuments"
+                  :key="getAircraftDocumentKey(document)"
+                  class="document-card"
+                >
                   <div class="document-card-head document-card-head--toolbar">
                     <div class="document-card-head-copy">
                       <strong>{{ document.name }}</strong>
                       <small>{{ documentTypeLabel(document.type) }}</small>
                     </div>
-                    <span :class="['chip', `chip-${documentStatusMeta(document).tone}`]">{{ documentStatusMeta(document).label }}</span>
+                    <span :class="['chip', `chip-${documentStatusMeta(document).tone}`]">{{
+                      documentStatusMeta(document).label
+                    }}</span>
                   </div>
                   <div class="document-card-body">
                     <div class="document-card-meta">
-                      <span class="document-card-meta-item">Fecha: {{ formatDate(document.expiresAt) }}</span>
-                      <span v-if="document.updatedAt" class="document-card-meta-item">Actualizado: {{ formatDate(document.updatedAt) }}</span>
+                      <span class="document-card-meta-item"
+                        >Fecha: {{ formatDate(document.expiresAt) }}</span
+                      >
+                      <span v-if="document.updatedAt" class="document-card-meta-item"
+                        >Actualizado: {{ formatDate(document.updatedAt) }}</span
+                      >
                     </div>
                     <p v-if="document.notes" class="document-card-note">{{ document.notes }}</p>
                   </div>
@@ -2839,15 +3449,26 @@ watch(
                       :disabled="downloadingDocumentId === document.id"
                       @click="openAircraftDocument(document)"
                     >
-                      <span v-if="downloadingDocumentId === document.id" class="button-spinner" aria-hidden="true"></span>
+                      <span
+                        v-if="downloadingDocumentId === document.id"
+                        class="button-spinner"
+                        aria-hidden="true"
+                      ></span>
                       <span v-else class="admin-button__icon" aria-hidden="true">📄</span>
-                      <span>{{ downloadingDocumentId === document.id ? 'Abriendo...' : 'Abrir' }}</span>
+                      <span>{{
+                        downloadingDocumentId === document.id ? 'Abriendo...' : 'Abrir'
+                      }}</span>
                     </button>
                     <button
                       v-if="canApproveAircraftDocument(document)"
                       type="button"
                       class="admin-button admin-button--approve"
-                      @click="$emit('approve-aircraft-document', { aircraftId: selectedAircraft.id, document })"
+                      @click="
+                        $emit('approve-aircraft-document', {
+                          aircraftId: selectedAircraft.id,
+                          document,
+                        })
+                      "
                     >
                       <span class="admin-button__icon" aria-hidden="true">✔</span>
                       <span>Aprobar</span>
@@ -2856,21 +3477,40 @@ watch(
                       v-if="canRejectAircraftDocument(document)"
                       type="button"
                       class="admin-button admin-button--reject"
-                      @click="$emit('reject-aircraft-document', { aircraftId: selectedAircraft.id, document })"
+                      @click="
+                        $emit('reject-aircraft-document', {
+                          aircraftId: selectedAircraft.id,
+                          document,
+                        })
+                      "
                     >
                       <span class="admin-button__icon" aria-hidden="true">✕</span>
                       <span>Rechazar</span>
                     </button>
-                    <button v-else type="button" class="admin-button admin-button--neutral admin-button--compact" disabled>
+                    <button
+                      v-else
+                      type="button"
+                      class="admin-button admin-button--neutral admin-button--compact"
+                      disabled
+                    >
                       <span class="admin-button__icon" aria-hidden="true">🕘</span>
                       <span>Historial</span>
                     </button>
-                    <button type="button" class="admin-button admin-button--icon admin-button--neutral document-card-menu-button" disabled aria-label="Mas acciones">⋯</button>
+                    <button
+                      type="button"
+                      class="admin-button admin-button--icon admin-button--neutral document-card-menu-button"
+                      disabled
+                      aria-label="Mas acciones"
+                    >
+                      ⋯
+                    </button>
                   </div>
                 </article>
               </div>
               <p v-if="documentDownloadError" class="document-error">{{ documentDownloadError }}</p>
-              <p v-if="!selectedAircraftDocuments.length" class="documents-empty">No hay documentos cargados para esta aeronave.</p>
+              <p v-if="!selectedAircraftDocuments.length" class="documents-empty">
+                No hay documentos cargados para esta aeronave.
+              </p>
             </article>
 
             <article class="detail-panel detail-panel-operations" data-detail-section="operations">
@@ -2882,14 +3522,22 @@ watch(
               </div>
 
               <div class="settings-list">
-                <div v-for="row in detailOperationRows(selectedAircraft)" :key="row.label" class="settings-row">
+                <div
+                  v-for="row in detailOperationRows(selectedAircraft)"
+                  :key="row.label"
+                  class="settings-row"
+                >
                   <span>{{ row.label }}</span>
                   <strong :class="row.tone ? `text-${row.tone}` : ''">{{ row.value }}</strong>
                 </div>
               </div>
 
               <div class="timeline-list">
-                <div v-for="row in detailHistoryRows(selectedAircraft)" :key="row.label" class="timeline-item">
+                <div
+                  v-for="row in detailHistoryRows(selectedAircraft)"
+                  :key="row.label"
+                  class="timeline-item"
+                >
                   <strong>{{ row.label }}</strong>
                   <small>{{ row.value }}</small>
                 </div>
@@ -2907,7 +3555,11 @@ watch(
               </div>
 
               <div class="pricing-card-grid">
-                <article v-for="card in detailPricingCards(selectedAircraft)" :key="card.label" class="pricing-info-card">
+                <article
+                  v-for="card in detailPricingCards(selectedAircraft)"
+                  :key="card.label"
+                  class="pricing-info-card"
+                >
                   <span>{{ card.label }}</span>
                   <strong>{{ card.value }}</strong>
                 </article>
@@ -2932,14 +3584,21 @@ watch(
                   class="detail-media-masonry-item"
                   @click="previewMediaAsset(asset)"
                 >
-                  <img v-if="asset.kind === 'image'" :src="asset.url" :alt="asset.title" loading="lazy" />
+                  <img
+                    v-if="asset.kind === 'image'"
+                    :src="asset.url"
+                    :alt="asset.title"
+                    loading="lazy"
+                  />
                   <div v-else class="detail-media-masonry-placeholder">
                     <strong>{{ asset.kind === 'video' ? 'Video' : 'PDF' }}</strong>
                     <small>{{ asset.title }}</small>
                   </div>
                 </button>
               </div>
-              <p v-else class="documents-empty">No hay imagenes, videos o PDFs disponibles para esta aeronave.</p>
+              <p v-else class="documents-empty">
+                No hay imagenes, videos o PDFs disponibles para esta aeronave.
+              </p>
             </article>
           </section>
         </div>
@@ -2947,14 +3606,22 @@ watch(
         <footer class="detail-footer">
           <div class="detail-footer-copy">
             <small>{{ providerName(selectedAircraft) }} · {{ baseLabel(selectedAircraft) }}</small>
-            <small>Actualizacion: {{ formatDate(selectedAircraft.updated_at || selectedAircraft.created_at) }}</small>
+            <small
+              >Actualizacion:
+              {{ formatDate(selectedAircraft.updated_at || selectedAircraft.created_at) }}</small
+            >
           </div>
           <div class="detail-footer-actions">
             <button
               v-if="primaryAdminAction(selectedAircraft) === 'approve_provider'"
               class="admin-button admin-button--approve detail-footer-button"
               type="button"
-              @click="$emit('approve-provider', selectedAircraft.provider?.id || selectedAircraft.provider_id)"
+              @click="
+                $emit(
+                  'approve-provider',
+                  selectedAircraft.provider?.id || selectedAircraft.provider_id,
+                )
+              "
             >
               <span class="admin-button__icon" aria-hidden="true">✔</span>
               <span>Aprobar proveedor</span>
@@ -2981,30 +3648,56 @@ watch(
               v-else
               class="admin-button admin-button--approve detail-footer-button"
               type="button"
-              :disabled="activationRequirements(selectedAircraft).length > 0 || props.activatingAircraftId === Number(selectedAircraft.id)"
+              :disabled="
+                activationRequirements(selectedAircraft).length > 0 ||
+                props.activatingAircraftId === Number(selectedAircraft.id)
+              "
               :title="activationRequirementsLabel(selectedAircraft)"
               :aria-busy="props.activatingAircraftId === Number(selectedAircraft.id)"
               @click="$emit('activate-aircraft', selectedAircraft.id)"
             >
-              <span v-if="props.activatingAircraftId === Number(selectedAircraft.id)" class="button-spinner" aria-hidden="true"></span>
+              <span
+                v-if="props.activatingAircraftId === Number(selectedAircraft.id)"
+                class="button-spinner"
+                aria-hidden="true"
+              ></span>
               <span v-else class="admin-button__icon" aria-hidden="true">✔</span>
-              <span>{{ props.activatingAircraftId === Number(selectedAircraft.id) ? 'Activando aeronave...' : 'Activar aeronave' }}</span>
+              <span>{{
+                props.activatingAircraftId === Number(selectedAircraft.id)
+                  ? 'Activando aeronave...'
+                  : 'Activar aeronave'
+              }}</span>
             </button>
-            <button class="admin-button admin-button--reject detail-footer-button" type="button" @click="$emit('reject-aircraft', selectedAircraft.id)">
+            <button
+              class="admin-button admin-button--reject detail-footer-button"
+              type="button"
+              @click="$emit('reject-aircraft', selectedAircraft.id)"
+            >
               <span class="admin-button__icon" aria-hidden="true">✕</span>
               <span>Rechazar</span>
             </button>
-            <button class="admin-button admin-button--suspend detail-footer-button" type="button" @click="$emit('suspend-aircraft', selectedAircraft.id)">
+            <button
+              class="admin-button admin-button--suspend detail-footer-button"
+              type="button"
+              @click="$emit('suspend-aircraft', selectedAircraft.id)"
+            >
               <span class="admin-button__icon" aria-hidden="true">⛔</span>
               <span>Suspender</span>
             </button>
-            <button type="button" class="admin-button admin-button--download detail-footer-button" @click="downloadSelectedAircraftSummary">
+            <button
+              type="button"
+              class="admin-button admin-button--download detail-footer-button"
+              @click="downloadSelectedAircraftSummary"
+            >
               <span class="admin-button__icon" aria-hidden="true">⬇</span>
               <span>Descargar resumen</span>
             </button>
           </div>
           <p
-            v-if="primaryAdminAction(selectedAircraft) === 'activate_aircraft' && activationRequirements(selectedAircraft).length"
+            v-if="
+              primaryAdminAction(selectedAircraft) === 'activate_aircraft' &&
+              activationRequirements(selectedAircraft).length
+            "
             class="detail-footer-note"
           >
             {{ activationRequirementsLabel(selectedAircraft) }}
@@ -3018,19 +3711,44 @@ watch(
     </Transition>
 
     <Transition name="drawer-fade">
-      <div v-if="previewDocument" class="document-preview-scrim" @click="closeDocumentPreview"></div>
+      <div
+        v-if="previewDocument"
+        class="document-preview-scrim"
+        @click="closeDocumentPreview"
+      ></div>
     </Transition>
     <Transition name="drawer-slide">
-      <section v-if="previewDocument" class="document-preview" aria-label="Vista previa de documento">
+      <section
+        v-if="previewDocument"
+        class="document-preview"
+        aria-label="Vista previa de documento"
+      >
         <header>
           <div>
-            <span class="mini-label">{{ previewDocument.type === 'image' ? 'Imagen' : previewDocument.type === 'video' ? 'Video' : documentTypeLabel(previewDocument.type) }}</span>
+            <span class="mini-label">{{
+              previewDocument.type === 'image'
+                ? 'Imagen'
+                : previewDocument.type === 'video'
+                  ? 'Video'
+                  : documentTypeLabel(previewDocument.type)
+            }}</span>
             <h3>{{ previewDocument.name }}</h3>
           </div>
           <button type="button" @click="closeDocumentPreview">Cerrar</button>
         </header>
-        <img v-if="previewDocument.type === 'image'" :src="previewDocument.url" :alt="previewDocument.name" class="document-preview-image" />
-        <video v-else-if="previewDocument.type === 'video'" :src="previewDocument.url" class="document-preview-video" controls autoplay></video>
+        <img
+          v-if="previewDocument.type === 'image'"
+          :src="previewDocument.url"
+          :alt="previewDocument.name"
+          class="document-preview-image"
+        />
+        <video
+          v-else-if="previewDocument.type === 'video'"
+          :src="previewDocument.url"
+          class="document-preview-video"
+          controls
+          autoplay
+        ></video>
         <iframe v-else :src="previewDocument.url" :title="previewDocument.name"></iframe>
       </section>
     </Transition>
@@ -3650,8 +4368,7 @@ watch(
   border: 1px solid #e5e7eb;
   border-radius: 18px;
   background:
-    linear-gradient(135deg, rgba(248, 250, 252, 0.98), rgba(255, 255, 255, 0.98)),
-    #ffffff;
+    linear-gradient(135deg, rgba(248, 250, 252, 0.98), rgba(255, 255, 255, 0.98)), #ffffff;
   padding: 0.95rem 1rem;
   text-align: left;
   cursor: pointer;
@@ -4185,9 +4902,7 @@ watch(
   overflow: hidden;
   border-radius: 24px;
   border: 0;
-  background:
-    linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(15, 118, 110, 0.1)),
-    #f8fafc;
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(15, 118, 110, 0.1)), #f8fafc;
   cursor: pointer;
 }
 

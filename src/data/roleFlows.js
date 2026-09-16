@@ -188,6 +188,9 @@ export function resolveSection(role, section) {
       agenda: 'asignaciones',
       pagos: 'perfil',
     },
+    operator: {
+      aeronave: 'aeronaves',
+    },
   }
   const sections = roleSections[role] || []
   const fallback = role === 'client' ? 'reservar' : sections[0]?.id || 'dashboard'

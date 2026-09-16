@@ -14,12 +14,14 @@ export function resolveAircraftOperationalStatus(item = {}) {
           ? item.aircraftState.activation
           : null
 
-  const statusCandidates = [
+  const baseStatus = normalizeAircraftStatusToken(
+    item?.status ?? item?.aircraft_status ?? item?.aircraftStatus ?? item?.state ?? '',
+  )
+  const fallbackCandidates = [
     item?.operationalStatus,
     item?.operational_status,
     activationState?.operational_status,
     activationState?.status,
-    item?.status,
     item?.availability,
     item?.availability_status,
   ]
@@ -35,43 +37,57 @@ export function resolveAircraftOperationalStatus(item = {}) {
       item?.approval_status,
   )
   const commercialStatus = normalizeAircraftStatusToken(
-    item?.commercialStatus ||
-      item?.commercial_status ||
-      activationState?.commercial_status,
+    item?.commercialStatus || item?.commercial_status || activationState?.commercial_status,
   )
-  const isExplicitlyActive =
-    item?.isActive === true ||
-    item?.is_active === true ||
-    activationState?.is_active === true
-  const isCommerciallyEnabled =
-    commercialStatus === 'active' ||
-    item?.ready_to_book === true ||
-    item?.readyToBook === true ||
-    item?.ready_to_quote === true ||
-    item?.readyToQuote === true ||
-    item?.is_reservable === true ||
-    item?.isReservable === true ||
-    item?.is_quotable === true ||
-    item?.isQuotable === true
-
-  if (isExplicitlyActive || isCommerciallyEnabled) return 'active'
-  if (statusCandidates.some((status) => status === 'hidden' || status === 'archived')) return 'hidden'
   if (
-    [reviewStatus, commercialStatus, ...statusCandidates].some((status) =>
+    [
+      'active',
+      'activa',
+      'activo',
+      'trial_active',
+      'approved',
+      'aprobada',
+      'available',
+      'disponible',
+    ].includes(baseStatus)
+  )
+    return 'active'
+  if (baseStatus === 'hidden' || baseStatus === 'archived') return 'hidden'
+  if (
+    baseStatus.includes('block') ||
+    baseStatus.includes('suspend') ||
+    ['bloqueada', 'bloqueado', 'suspendida', 'suspendido'].includes(baseStatus)
+  )
+    return 'blocked'
+  if (['maintenance', 'mantenimiento'].includes(baseStatus)) return 'maintenance'
+  if (
+    ['inactive', 'inactiva', 'inactivo', 'disabled', 'deshabilitada', 'deshabilitado'].includes(
+      baseStatus,
+    )
+  )
+    return 'inactive'
+
+  if (fallbackCandidates.some((status) => status === 'hidden' || status === 'archived'))
+    return 'hidden'
+  if (
+    [reviewStatus, commercialStatus, ...fallbackCandidates].some((status) =>
       ['under_review', 'pending_review', 'draft', 'submitted', 'review'].includes(status),
     )
   ) {
     return 'under_review'
   }
   if (
-    [commercialStatus, ...statusCandidates].some((status) =>
-      status.includes('block') || status.includes('suspend'),
+    [commercialStatus, ...fallbackCandidates].some(
+      (status) => status.includes('block') || status.includes('suspend'),
     )
   ) {
-    return 'inactive'
+    return 'blocked'
   }
 
-  return statusCandidates[0] || ''
+  if (fallbackCandidates.some((status) => ['active', 'activa', 'activo'].includes(status)))
+    return 'active'
+
+  return baseStatus || fallbackCandidates[0] || ''
 }
 
 export function obtenerEstadoOperativoAeronave(item = {}) {
@@ -79,7 +95,10 @@ export function obtenerEstadoOperativoAeronave(item = {}) {
 
   if (status === 'active' || status === 'activa') return 'active'
   if (status === 'hidden' || status === 'archived') return 'hidden'
-  if (['under_review', 'pending_review', 'draft', 'submitted', 'review'].includes(status)) return 'under_review'
+  if (status === 'blocked') return 'blocked'
+  if (status === 'maintenance') return 'maintenance'
+  if (['under_review', 'pending_review', 'draft', 'submitted', 'review'].includes(status))
+    return 'under_review'
   return 'inactive'
 }
 
@@ -88,6 +107,8 @@ export function getAircraftOperationalStatusMeta(item = {}) {
 
   if (code === 'active') return { code, label: 'Activa', tone: 'success' }
   if (code === 'hidden') return { code, label: 'Oculta', tone: 'info' }
+  if (code === 'blocked') return { code, label: 'Bloqueada', tone: 'danger' }
+  if (code === 'maintenance') return { code, label: 'Mantenimiento', tone: 'warning' }
   if (code === 'under_review') return { code, label: 'En revision', tone: 'warning' }
   return { code: 'inactive', label: 'Inactiva', tone: 'warning' }
 }
@@ -100,12 +121,18 @@ export function getAircraftOperationalTabKey(item = {}) {
   const code = obtenerEstadoOperativoAeronave(item)
 
   if (code === 'under_review') return 'review'
+  if (code === 'blocked' || code === 'maintenance') return 'inactive'
   return code
 }
 
 export function aircraftMatchesOperationalTab(item = {}, tabId = 'all') {
   if (tabId === 'all') return true
-  return getAircraftOperationalTabKey(item) === String(tabId || '').trim().toLowerCase()
+  return (
+    getAircraftOperationalTabKey(item) ===
+    String(tabId || '')
+      .trim()
+      .toLowerCase()
+  )
 }
 
 export function countAircraftByOperationalTab(collection = [], tabId = 'all') {

@@ -40,18 +40,51 @@ export function isAdminAircraftApproved(aircraft = {}) {
 }
 
 export function isAdminAircraftActive(aircraft = {}) {
+  const baseStatus = normalizeAdminAircraftStatus(
+    aircraft?.status ?? aircraft?.aircraft_status ?? aircraft?.state ?? '',
+  )
+
+  if (
+    [
+      'active',
+      'activa',
+      'activo',
+      'trial_active',
+      'approved',
+      'aprobada',
+      'available',
+      'disponible',
+    ].includes(baseStatus)
+  ) {
+    return true
+  }
+
+  if (
+    baseStatus.includes('block') ||
+    baseStatus.includes('suspend') ||
+    [
+      'inactive',
+      'inactiva',
+      'inactivo',
+      'disabled',
+      'deshabilitada',
+      'deshabilitado',
+      'maintenance',
+      'mantenimiento',
+    ].includes(baseStatus)
+  ) {
+    return false
+  }
+
   if (aircraft?.operational?.is_active === true) return true
   if (aircraft?.activation?.is_active === true) return true
   if (aircraft?.is_active === true) return true
 
   const status = normalizeAdminAircraftStatus(
-    aircraft?.operational?.status ??
-      aircraft?.operational_status ??
-      aircraft?.status ??
-      '',
+    aircraft?.operational?.status ?? aircraft?.operational_status ?? '',
   )
 
-  return ['active', 'activa'].includes(status)
+  return ['active', 'activa', 'activo'].includes(status)
 }
 
 export function resolvePrimaryAdminAircraftAction(aircraft = {}) {

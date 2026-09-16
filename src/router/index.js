@@ -167,7 +167,7 @@ const router = createRouter({
     },
     {
       path: '/operador/:section?',
-      alias: ['/operator/:section?'],
+      alias: ['/operator/:section?', '/renta/operador/:section?'],
       name: 'operador',
       component: RoleView,
       meta: buildAuthenticatedMeta('operator', { hideTopbar: true }),

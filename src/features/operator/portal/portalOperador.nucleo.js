@@ -2388,7 +2388,7 @@ const aircraftCatalogCategoryOptions = computed(() => [
 ])
 
 function getAircraftCatalogStatusKey(item = {}) {
-  return getAircraftPortalState(item).tab || getAircraftOperationalTabKey(item)
+  return getAircraftOperationalTabKey(item)
 }
 
 const aircraftCatalogStatusTabs = computed(() => {
@@ -4682,16 +4682,51 @@ function mergeAircraftCollection(collection = []) {
 }
 
 async function fetchAircraftListPayload(timeoutMs = OPERATOR_SECTION_TIMEOUT_MS) {
-  return requestWithCandidates(
+  const perPage = 24
+  const buildCandidates = (page = 1) =>
     AIRCRAFT_LIST_ROUTE_CANDIDATES.map((path) => ({
       method: 'get',
       path,
       timeoutMs,
-      query: { per_page: 24 },
+      query: { per_page: perPage, page },
       redirectOnForbidden: false,
       retryOnStatuses: [403],
-    })),
-  )
+    }))
+
+  const firstPagePayload = await requestWithCandidates(buildCandidates(1))
+  const firstPageCollection = pickCollection(firstPagePayload, AIRCRAFT_COLLECTION_RESPONSE_KEYS)
+  const meta = firstPagePayload?.meta && typeof firstPagePayload.meta === 'object' ? firstPagePayload.meta : {}
+  const lastPage = Math.max(Number(meta.last_page || meta.lastPage || 1), 1)
+
+  if (lastPage <= 1) return firstPagePayload
+
+  const recordsById = new Map()
+  const appendRecords = (records = []) => {
+    records.forEach((record) => {
+      const id = record?.id
+      if (id == null) return
+      recordsById.set(String(id), record)
+    })
+  }
+
+  appendRecords(firstPageCollection)
+
+  for (let page = 2; page <= lastPage; page += 1) {
+    const pagePayload = await requestWithCandidates(buildCandidates(page))
+    appendRecords(pickCollection(pagePayload, AIRCRAFT_COLLECTION_RESPONSE_KEYS))
+  }
+
+  return {
+    ...firstPagePayload,
+    aircraft: [...recordsById.values()],
+    meta: {
+      ...meta,
+      current_page: 1,
+      per_page: perPage,
+      loaded_pages: lastPage,
+      loaded_total: recordsById.size,
+    },
+  }
 }
 
 async function fetchCrewPayload(timeoutMs = OPERATOR_SECTION_TIMEOUT_MS) {
@@ -8620,7 +8655,7 @@ function getAircraftCommercialState(item = {}, provider = companyStatusMeta.valu
   }
   if (normalizedAvailability.includes('bloque') || normalizedAvailability.includes('suspend')) {
     reasons.push('Aeronave suspendida o bloqueada manualmente')
-    return { code: 'aircraft_blocked', label: 'Inactiva', tone: 'danger', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
+    return { code: 'aircraft_blocked', label: 'Bloqueada', tone: 'danger', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
   }
   if (!providerApproved) {
     reasons.push('Proveedor pendiente de aprobacion administrativa')
@@ -8632,15 +8667,15 @@ function getAircraftCommercialState(item = {}, provider = companyStatusMeta.valu
   }
   if (!documentHealth.approved) {
     reasons.push(documentHealth.detail === 'Faltan documentos obligatorios para aprobar la aeronave.' ? 'Documentacion incompleta' : documentHealth.detail)
-    return { code: 'documents_pending', label: 'Inactiva', tone: 'warning', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
+    return { code: 'documents_pending', label: 'No lista', tone: 'warning', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
   }
   if (!hasRange) {
     reasons.push('Rango pendiente')
-    return { code: 'missing_range', label: 'Inactiva', tone: 'warning', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
+    return { code: 'missing_range', label: 'No lista', tone: 'warning', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
   }
   if (!hasValidPrice) {
     reasons.push('Sin tarifa')
-    return { code: 'missing_price', label: 'Inactiva', tone: 'warning', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
+    return { code: 'missing_price', label: 'No lista', tone: 'warning', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
   }
   if (!billingReady) {
     reasons.push(resolvedBillingMeta?.reasonMessage || 'Disponible despues de la aprobacion administrativa')
@@ -8662,7 +8697,7 @@ function getAircraftCommercialState(item = {}, provider = companyStatusMeta.valu
   }
   if (!matchingEnabled) {
     reasons.push('Matching no habilitado')
-    return { code: 'matching_disabled', label: 'Inactiva', tone: 'warning', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
+    return { code: 'matching_disabled', label: 'No lista', tone: 'warning', isAvailable: false, isActive: false, canQuote: false, canReserve: false, canMatch: false, reasons }
   }
   if (normalizedAvailability.includes('mantenimiento') || normalizedAvailability.includes('maintenance')) {
     reasons.push('Aeronave en mantenimiento')
