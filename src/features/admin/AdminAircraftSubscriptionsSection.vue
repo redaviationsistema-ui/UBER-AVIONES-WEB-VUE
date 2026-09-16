@@ -4445,6 +4445,8 @@ watch(
 .aircraft-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  align-items: stretch;
   gap: 24px;
 }
 
@@ -4452,14 +4454,14 @@ watch(
   position: relative;
   display: grid;
   grid-template-columns: 1fr;
-  grid-template-rows: 90px minmax(0, 1fr);
+  grid-template-rows: 90px auto;
   width: 100%;
   max-width: 330px;
   min-height: 250px;
-  height: 250px;
+  height: auto;
   align-items: stretch;
   gap: 0;
-  overflow: hidden;
+  overflow: visible;
   border-radius: 20px;
   padding: 0;
   cursor: pointer;
@@ -4482,7 +4484,7 @@ watch(
   max-height: 90px;
   overflow: hidden;
   place-items: center;
-  border-radius: 12px 12px 0 0;
+  border-radius: 20px 20px 0 0;
   background: #e2e8f0;
 }
 
@@ -4508,7 +4510,7 @@ watch(
 
 .aircraft-card-body {
   display: grid;
-  grid-template-rows: auto auto auto 1fr auto auto;
+  grid-auto-rows: auto;
   align-content: start;
   gap: 0.45rem;
   min-width: 0;
@@ -4550,11 +4552,26 @@ watch(
 }
 
 .aircraft-facts p {
-  overflow: hidden;
+  overflow: visible;
   color: #475569;
   font-size: 0.79rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-overflow: unset;
+  white-space: normal;
+}
+
+.aircraft-title,
+.aircraft-facts,
+.aircraft-readiness-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aircraft-readiness-copy p,
+.aircraft-readiness-copy small {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  -webkit-line-clamp: unset;
 }
 
 .aircraft-state-line {
