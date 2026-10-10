@@ -1,5 +1,8 @@
 <script setup>
 import { reactive, ref } from 'vue'
+import BrandLogo from '../components/BrandLogo.vue'
+import SiteFooter from '../components/SiteFooter.vue'
+import { PremiumButton, PublicContainer, PublicLayout, PublicSection } from '../components/public'
 
 const submitted = ref(false)
 const form = reactive({
@@ -21,260 +24,321 @@ function submitContactForm() {
 </script>
 
 <template>
-  <main class="contact-page">
-    <header class="simple-header">
-      <RouterLink to="/" class="brand">Sky Group Business</RouterLink>
+  <div class="contact-page">
+    <PublicLayout>
+      <header class="contact-header">
+        <RouterLink to="/" class="brand" aria-label="Sky Group">
+          <BrandLogo variant="light" :width="150" />
+        </RouterLink>
+        <RouterLink to="/login" class="login-pill">Inicia sesión en el panel</RouterLink>
+      </header>
 
-      <RouterLink to="/login" class="login-pill"> Inicia sesión en el panel </RouterLink>
-    </header>
+      <PublicSection>
+        <PublicContainer>
+          <section class="contact-layout">
+            <div class="contact-copy">
+              <p class="public-eyebrow">Asesoría personalizada</p>
+              <h1>Hablemos de su próxima experiencia de vuelo.</h1>
+              <p>
+                Solicite orientación acerca de las membresías y servicios disponibles. Nuestro
+                equipo revisará la información para dar seguimiento comercial a su necesidad.
+              </p>
 
-    <section class="contact-layout">
-      <form class="contact-card" @submit.prevent="submitContactForm">
-        <h1>Contáctanos</h1>
-        <p>Recibe atención personalizada para membresías corporativas y vuelos privados.</p>
+              <div class="benefits-list">
+                <article>
+                  <span></span>
+                  <p>Centralice vuelos privados, membresías y necesidades comerciales.</p>
+                </article>
+                <article>
+                  <span></span>
+                  <p>Comparta información sobre empresa, frecuencia e interés principal.</p>
+                </article>
+                <article>
+                  <span></span>
+                  <p>Reciba seguimiento para explorar alternativas adecuadas.</p>
+                </article>
+              </div>
+            </div>
 
-        <div class="two-cols">
-          <input v-model="form.nombre" placeholder="Nombre" />
-          <input v-model="form.apellido" placeholder="Apellido" />
-        </div>
+            <form class="contact-card" aria-describedby="contact-description" @submit.prevent="submitContactForm">
+              <h2>Solicitar información</h2>
+              <p id="contact-description">
+                Complete los campos y envíe su solicitud para seguimiento comercial.
+              </p>
 
-        <input v-model="form.correo" placeholder="Correo electrónico de trabajo" />
-        <input v-model="form.telefono" placeholder="Número de teléfono" />
+              <div class="two-cols">
+                <label>
+                  <span>Nombre</span>
+                  <input v-model="form.nombre" autocomplete="given-name" />
+                </label>
+                <label>
+                  <span>Apellido</span>
+                  <input v-model="form.apellido" autocomplete="family-name" />
+                </label>
+              </div>
 
-        <div class="two-cols">
-          <input v-model="form.empresa" placeholder="Nombre de la empresa" />
+              <label>
+                <span>Correo electrónico de trabajo</span>
+                <input v-model="form.correo" type="email" autocomplete="email" />
+              </label>
 
-          <select v-model="form.pais">
-            <option>País</option>
-            <option>México</option>
-            <option>Estados Unidos</option>
-          </select>
-        </div>
+              <label>
+                <span>Número de teléfono</span>
+                <input v-model="form.telefono" type="tel" autocomplete="tel" />
+              </label>
 
-        <select v-model="form.cliente">
-          <option>Tipo de cliente</option>
-          <option>Empresa</option>
-          <option>Cliente privado</option>
-          <option>Operador aéreo</option>
-        </select>
+              <div class="two-cols">
+                <label>
+                  <span>Nombre de la empresa</span>
+                  <input v-model="form.empresa" autocomplete="organization" />
+                </label>
 
-        <select v-model="form.frecuencia">
-          <option>Frecuencia de vuelos</option>
-          <option>Ocasional</option>
-          <option>Mensual</option>
-          <option>Semanal</option>
-        </select>
+                <label>
+                  <span>País</span>
+                  <select v-model="form.pais">
+                    <option>País</option>
+                    <option>México</option>
+                    <option>Estados Unidos</option>
+                  </select>
+                </label>
+              </div>
 
-        <select v-model="form.interes">
-          <option>Interés principal</option>
-          <option>Membresía corporativa</option>
-          <option>Vuelos privados</option>
-          <option>Renta de aeronaves</option>
-        </select>
+              <label>
+                <span>Tipo de cliente</span>
+                <select v-model="form.cliente">
+                  <option>Tipo de cliente</option>
+                  <option>Empresa</option>
+                  <option>Cliente privado</option>
+                  <option>Operador aéreo</option>
+                </select>
+              </label>
 
-        <textarea v-model="form.mensaje" placeholder="¿Cómo podemos ayudarte?"></textarea>
+              <label>
+                <span>Frecuencia de vuelos</span>
+                <select v-model="form.frecuencia">
+                  <option>Frecuencia de vuelos</option>
+                  <option>Ocasional</option>
+                  <option>Mensual</option>
+                  <option>Semanal</option>
+                </select>
+              </label>
 
-        <button type="submit">Enviar</button>
-        <p v-if="submitted" class="success-message">Tu solicitud ya quedó registrada para seguimiento comercial.</p>
-      </form>
+              <label>
+                <span>Interés principal</span>
+                <select v-model="form.interes">
+                  <option>Interés principal</option>
+                  <option>Membresía corporativa</option>
+                  <option>Vuelos privados</option>
+                  <option>Renta de aeronaves</option>
+                </select>
+              </label>
 
-      <section class="benefits">
-        <h2>Todas las ventajas de Sky Group, adaptadas a tu movilidad aérea.</h2>
+              <label>
+                <span>¿Cómo podemos ayudarle?</span>
+                <textarea v-model="form.mensaje"></textarea>
+              </label>
 
-        <article>
-          <span>✈</span>
-          <p>
-            Centraliza vuelos privados, paquetes, usuarios y reservas desde una sola plataforma.
-          </p>
-        </article>
+              <PremiumButton type="submit" variant="premium">Enviar solicitud</PremiumButton>
+              <p v-if="submitted" class="success-message" role="status">
+                Tu solicitud ya quedó registrada para seguimiento comercial.
+              </p>
+            </form>
+          </section>
+        </PublicContainer>
+      </PublicSection>
+    </PublicLayout>
 
-        <article>
-          <span>▣</span>
-          <p>Reduce fricción operativa con membresías, rutas preferentes y soporte premium.</p>
-        </article>
-
-        <article>
-          <span>★</span>
-          <p>
-            Brinda una experiencia exclusiva para directivos, clientes VIP y equipos ejecutivos.
-          </p>
-        </article>
-
-        <h3>
-          Únete a empresas y clientes que buscan movilidad aérea privada con control, seguridad y
-          experiencia premium.
-        </h3>
-
-        <div class="logos">
-          <strong>Empresas</strong>
-          <strong>VIP</strong>
-          <strong>Operadores</strong>
-        </div>
-      </section>
-    </section>
-  </main>
+    <SiteFooter />
+  </div>
 </template>
 
 <style scoped>
 .contact-page {
   min-height: 100vh;
-  background: #fff;
-  color: #000;
+  background: var(--public-navy, #07090d);
+  color: var(--public-cream, #f6f1e8);
 }
 
-.simple-header {
-  height: 76px;
+.contact-header {
   display: flex;
+  min-height: 5rem;
   align-items: center;
   justify-content: space-between;
-  padding: 0 7%;
-  background: #000;
+  gap: 1rem;
+  padding: 0 clamp(1.2rem, 5vw, 4.5rem);
+  border-bottom: 1px solid rgba(242, 216, 141, 0.14);
+  background: rgba(8, 19, 33, 0.96);
 }
 
 .brand {
-  color: #fff;
-  font-size: 1.4rem;
-  font-weight: 800;
-  text-decoration: none;
+  display: inline-flex;
 }
 
 .login-pill {
-  padding: 0.8rem 1.2rem;
-  border-radius: 999px;
-  background: #fff;
-  color: #000;
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(246, 241, 232, 0.16);
+  border-radius: 10px;
+  padding: 0 1rem;
+  color: var(--public-cream);
   font-weight: 800;
   text-decoration: none;
 }
 
 .contact-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4rem;
-  max-width: 1250px;
-  margin: auto;
-  padding: 3rem 1.5rem;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(1.5rem, 5vw, 4rem);
+  align-items: start;
+}
+
+.contact-copy {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1rem;
+}
+
+.contact-copy h1 {
+  max-width: 12ch;
+  margin: 0;
+  color: var(--public-white);
+  font-family: var(--public-font-heading);
+  font-size: clamp(3rem, 6vw, 5rem);
+  line-height: 0.96;
+}
+
+.contact-copy > p:not(.public-eyebrow) {
+  max-width: 58ch;
+  color: rgba(246, 241, 232, 0.74);
+  line-height: 1.75;
+}
+
+.benefits-list {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+
+.benefits-list article {
+  display: flex;
+  gap: 0.8rem;
+  align-items: flex-start;
+  border: 1px solid rgba(242, 216, 141, 0.12);
+  border-radius: 12px;
+  padding: 0.9rem;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.benefits-list span {
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-top: 0.45rem;
+  border-radius: 999px;
+  background: var(--public-gold);
+  flex: 0 0 auto;
+}
+
+.benefits-list p {
+  margin: 0;
+  color: rgba(246, 241, 232, 0.76);
+  line-height: 1.55;
 }
 
 .contact-card {
-  padding: 2.4rem;
-  border-radius: 4px;
-  background: #fff;
-  box-shadow: 0 0 28px rgba(0, 0, 0, 0.18);
+  display: grid;
+  gap: 1rem;
+  border: 1px solid rgba(242, 216, 141, 0.16);
+  border-radius: var(--public-radius);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  background: var(--public-white);
+  box-shadow: var(--public-shadow);
 }
 
-.contact-card h1 {
-  margin: 0 0 1rem;
-  font-size: 2rem;
+.contact-card h2 {
+  margin: 0;
+  color: var(--public-ink);
+  font-family: var(--public-font-heading);
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
 }
 
 .contact-card p {
-  color: #0645d8;
-  margin-bottom: 1.5rem;
+  margin: 0;
+  color: var(--public-muted-dark);
+  line-height: 1.6;
 }
 
 .two-cols {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.9rem;
+}
+
+label {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--public-ink);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 input,
 select,
 textarea {
   width: 100%;
-  min-height: 44px;
-  margin-bottom: 1rem;
-  padding: 0 0.8rem;
-  border: 1.5px solid #222;
-  border-radius: 4px;
-  font-size: 0.95rem;
-}
-
-.success-message {
-  margin: 0;
-  color: #0b6b46;
+  min-height: 3.05rem;
+  border: 1px solid rgba(20, 24, 32, 0.12);
+  border-radius: 10px;
+  padding: 0 0.9rem;
+  color: var(--public-ink);
+  background: rgba(246, 241, 232, 0.64);
+  font: inherit;
   font-weight: 700;
+  text-transform: none;
 }
 
 textarea {
-  min-height: 80px;
+  min-height: 7rem;
   padding-top: 0.8rem;
   resize: vertical;
 }
 
-.contact-card button {
-  display: block;
-  min-width: 90px;
-  height: 52px;
-  margin: auto;
-  border: 0;
+input:focus,
+select:focus,
+textarea:focus,
+.login-pill:focus-visible {
+  outline: 3px solid rgba(191, 143, 46, 0.26);
+  outline-offset: 2px;
+}
+
+.success-message {
+  border: 1px solid rgba(10, 143, 91, 0.24);
   border-radius: 10px;
-  background: #000;
-  color: #fff;
+  padding: 0.8rem 0.9rem;
+  color: #0a5f43 !important;
+  background: rgba(10, 143, 91, 0.1);
   font-weight: 800;
-  cursor: pointer;
 }
 
-.benefits {
-  padding: 2rem 0;
-}
-
-.benefits h2 {
-  max-width: 620px;
-  font-size: clamp(2rem, 4vw, 3rem);
-  line-height: 1.05;
-  margin-bottom: 2rem;
-}
-
-.benefits article {
-  display: grid;
-  grid-template-columns: 54px 1fr;
-  gap: 1rem;
-  align-items: start;
-  margin-bottom: 2rem;
-}
-
-.benefits span {
-  font-size: 2rem;
-}
-
-.benefits p {
-  font-size: 1.1rem;
-  line-height: 1.5;
-}
-
-.benefits h3 {
-  max-width: 650px;
-  margin-top: 3rem;
-  font-size: 2rem;
-  line-height: 1.15;
-}
-
-.logos {
-  display: flex;
-  gap: 3rem;
-  flex-wrap: wrap;
-  margin-top: 2rem;
-  color: #0b57d0;
-  font-size: 2rem;
-}
-
-@media (max-width: 900px) {
-  .contact-layout {
-    grid-template-columns: 1fr;
-  }
-
+@media (max-width: 920px) {
+  .contact-layout,
   .two-cols {
     grid-template-columns: 1fr;
   }
 
-  .simple-header {
-    padding: 0 1rem;
+  .contact-copy h1 {
+    max-width: 100%;
   }
+}
 
-  .login-pill {
-    font-size: 0.8rem;
+@media (max-width: 640px) {
+  .contact-header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-block: 1rem;
   }
 }
 </style>

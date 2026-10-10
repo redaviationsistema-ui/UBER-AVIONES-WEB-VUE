@@ -1,475 +1,377 @@
+<script setup>
+import SiteFooter from '../components/SiteFooter.vue'
+import {
+  PremiumButton,
+  PremiumHero,
+  PublicContainer,
+  PublicCTA,
+  PublicImageSection,
+  PublicLayout,
+  PublicSection,
+  PublicSectionTitle,
+  PublicServiceCard,
+} from '../components/public'
+
+const heroImage =
+  'https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=1800&q=82'
+const introImage =
+  'https://images.unsplash.com/photo-1556388158-158ea5ccacbd?auto=format&fit=crop&w=1400&q=82'
+const reserveImage =
+  'https://images.unsplash.com/photo-1521727857535-28d2047314ac?auto=format&fit=crop&w=1400&q=82'
+
+const membershipOptions = [
+  {
+    eyebrow: 'Acceso inicial',
+    title: 'Reserva libre',
+    description:
+      'Para clientes que desean cotizar y solicitar vuelos privados sin una membresía obligatoria de entrada.',
+    benefits: ['Cotización guiada', 'Solicitud de vuelo privado', 'Seguimiento comercial'],
+    cta: 'Reservar renta',
+    link: '/renta-aeronaves',
+  },
+  {
+    eyebrow: 'Sky Access',
+    title: 'Membresía opcional',
+    description:
+      'Una capa de beneficios para clientes frecuentes o empresas que requieren una experiencia más acompañada.',
+    benefits: ['Prioridad informativa', 'Concierge', 'Preferencias de cuenta'],
+    cta: 'Comenzar solicitud',
+    link: '/membresias/comenzar',
+  },
+  {
+    eyebrow: 'Corporativo',
+    title: 'Solución empresarial',
+    description:
+      'Orientada a empresas que buscan centralizar usuarios, viajes y necesidades comerciales de aviación privada.',
+    benefits: ['Usuarios empresariales', 'Atención comercial', 'Coordinación de necesidades'],
+    cta: 'Solicitar asesoría',
+    link: '/membresias/contacto',
+  },
+]
+
+const benefits = [
+  'Reserva libre desde el inicio.',
+  'Membresía que agrega valor cuando el volumen lo justifica.',
+  'Seguimiento comercial y experiencia digital desde plataforma.',
+  'Orientación para clientes privados, empresas y operadores.',
+]
+
+const steps = [
+  'Explore las opciones disponibles.',
+  'Solicite información personalizada.',
+  'Continúe con el proceso correspondiente.',
+]
+</script>
+
 <template>
-  <main class="memberships-page">
-    <section class="hero">
-      <span class="eyebrow">Sky Access</span>
-      <h1>Primero reserva. Después pertenece.</h1>
-      <p>
-        Cualquier cliente puede cotizar y reservar vuelos privados. La membresia aparece como una
-        mejora opcional para ahorrar, obtener prioridad y sumar concierge cuando ya existe
-        confianza.
-      </p>
-    </section>
+  <div class="memberships-page">
+    <PublicLayout>
+      <PremiumHero
+        eyebrow="Membresías Sky Group"
+        title="Una experiencia de aviación diseñada para usted."
+        description="Descubra las opciones de membresía y los servicios de aviación privada que pueden adaptarse a sus necesidades de viaje."
+        :image="heroImage"
+        image-alt="Aeronave ejecutiva al atardecer"
+      >
+        <template #actions>
+          <PremiumButton href="#modalidades" variant="premium">Explorar membresías</PremiumButton>
+          <PremiumButton to="/membresias/contacto" variant="secondary">Solicitar asesoría</PremiumButton>
+        </template>
+      </PremiumHero>
 
-    <section class="benefits-section">
-      <h2>El modelo recomendado para escalar con menos friccion</h2>
+      <PublicSection>
+        <PublicContainer>
+          <PublicImageSection :image="introImage" image-alt="Interior ejecutivo de aeronave privada">
+            <p class="public-eyebrow">Sky Access</p>
+            <h2>La libertad de volar con una experiencia personalizada.</h2>
+            <p>
+              Las membresías existen como una mejora opcional para clientes que ya identifican valor
+              en una experiencia más acompañada. La reserva libre se mantiene como punto de entrada,
+              mientras Sky Access y las soluciones empresariales permiten avanzar con mayor
+              estructura comercial.
+            </p>
+            <PremiumButton to="/membresias/comenzar" variant="tertiary">
+              Ver cómo comenzar
+            </PremiumButton>
+          </PublicImageSection>
+        </PublicContainer>
+      </PublicSection>
 
-      <div class="benefits-grid">
-        <article class="benefit-card">
-          <div class="icon">▣</div>
-          <h3>Reserva libre desde el inicio</h3>
-          <p>
-            El cliente entra a buscar, cotizar y reservar sin pagar por entrar. Eso reduce abandono
-            y acelera la primera conversion.
-          </p>
-        </article>
+      <PublicSection id="modalidades" class="plans-section">
+        <PublicContainer>
+          <PublicSectionTitle
+            eyebrow="Modalidades"
+            title="Opciones para diferentes formas de volar."
+            description="Presentamos las modalidades públicas existentes sin alterar precios, procesos internos ni condiciones comerciales."
+          />
 
-        <article class="benefit-card">
-          <div class="icon">✦</div>
-          <h3>Membresia que agrega valor</h3>
-          <p>
-            Sky Access mejora tarifa, prioridad, empty legs y concierge, pero nunca bloquea el
-            primer vuelo del usuario.
-          </p>
-        </article>
+          <div class="plans-grid">
+            <article v-for="option in membershipOptions" :key="option.title" class="plan-block">
+              <span>{{ option.eyebrow }}</span>
+              <h3>{{ option.title }}</h3>
+              <p>{{ option.description }}</p>
+              <ul>
+                <li v-for="benefit in option.benefits" :key="benefit">{{ benefit }}</li>
+              </ul>
+              <PremiumButton :to="option.link" variant="primary">{{ option.cta }}</PremiumButton>
+            </article>
+          </div>
+        </PublicContainer>
+      </PublicSection>
 
-        <article class="benefit-card">
-          <div class="icon">◈</div>
-          <h3>Proveedor como motor SaaS</h3>
-          <p>
-            Mientras el cliente entra facil, el proveedor monetiza con suscripcion por aeronave y
-            Captura margen por vuelo.
-          </p>
-        </article>
-      </div>
-    </section>
+      <PublicSection>
+        <PublicContainer>
+          <div class="benefits-panel">
+            <div class="benefits-copy">
+              <p class="public-eyebrow">Beneficios</p>
+              <h2>Beneficios que acompañan cada experiencia.</h2>
+              <p>
+                La propuesta combina reserva abierta, seguimiento comercial y una membresía que
+                puede sumar valor cuando el cliente o la empresa ya tiene una necesidad recurrente.
+              </p>
+            </div>
+            <div class="benefits-list">
+              <article v-for="benefit in benefits" :key="benefit">
+                <span></span>
+                <strong>{{ benefit }}</strong>
+              </article>
+            </div>
+          </div>
+        </PublicContainer>
+      </PublicSection>
 
-    <section class="faq-section">
-      <h2>Preguntas frecuentes</h2>
+      <PublicSection class="reserve-section">
+        <PublicContainer>
+          <PublicImageSection :image="reserveImage" image-alt="Aeronave ejecutiva en plataforma" reverse>
+            <p class="public-eyebrow">Sky Group Reserve</p>
+            <h2>Planifique con anticipación. Viaje con confianza.</h2>
+            <p>
+              Sky Group Reserve presenta una forma pública de planificar solicitudes anticipadas,
+              organizar detalles del itinerario y comenzar el proceso de atención personalizada sin
+              modificar el flujo funcional de reservación.
+            </p>
+            <PremiumButton to="/renta-aeronaves" variant="premium">Planificar vuelo</PremiumButton>
+          </PublicImageSection>
+        </PublicContainer>
+      </PublicSection>
 
-      <div class="faq-list">
-        <details open>
-          <summary>¿Necesito membresia para reservar?</summary>
-          <p>
-            No. El modelo recomendado deja que cualquier cliente cotice y reserve primero. La
-            membresia solo mejora precio, prioridad y experiencia.
-          </p>
-        </details>
+      <PublicSection>
+        <PublicContainer>
+          <div class="steps-panel">
+            <PublicSectionTitle
+              eyebrow="Cómo funciona"
+              title="Un proceso claro para avanzar con la opción adecuada."
+            />
+            <div class="steps-grid">
+              <article v-for="(step, index) in steps" :key="step">
+                <span>0{{ index + 1 }}</span>
+                <p>{{ step }}</p>
+              </article>
+            </div>
+          </div>
+        </PublicContainer>
+      </PublicSection>
 
-        <details>
-          <summary>¿Cuando conviene activar Sky Access?</summary>
-          <p>
-            Despues de uno o varios vuelos, cuando el ahorro por tarifa, la prioridad y el concierge
-            ya te generen valor real.
-          </p>
-        </details>
+      <PublicSection class="final-section">
+        <PublicContainer>
+          <PublicCTA>
+            <template #copy>
+              <p class="public-eyebrow">Membresías Sky Group</p>
+              <h2>Descubra una nueva manera de experimentar la aviación privada.</h2>
+              <p>
+                Explore la modalidad que mejor se alinea con sus necesidades y solicite orientación
+                personalizada para continuar.
+              </p>
+            </template>
+            <template #actions>
+              <PremiumButton to="/membresias/comenzar" variant="premium">Comenzar</PremiumButton>
+              <PremiumButton to="/membresias/contacto" variant="secondary">Solicitar asesoría</PremiumButton>
+            </template>
+          </PublicCTA>
+        </PublicContainer>
+      </PublicSection>
+    </PublicLayout>
 
-        <details>
-          <summary>¿Que monetiza primero al negocio?</summary>
-          <p>
-            Principalmente proveedor + margen por vuelo. Eso deja al cliente entrar facil y permite
-            vender membresia despues, con mas confianza.
-          </p>
-        </details>
-
-        <details>
-          <summary>¿Existe una opcion corporativa?</summary>
-          <p>
-            Si. Empresas pueden centralizar credito, usuarios, viajes y facturacion en un mismo
-            flujo.
-          </p>
-        </details>
-      </div>
-    </section>
-
-    <section class="cta-section">
-      <h2>La mejor UX empieza con una reserva, no con una barrera.</h2>
-      <p>Cotiza ahora y deja la membresia para el momento en que realmente agregue valor.</p>
-      <RouterLink to="/renta-aeronaves" class="cta-button"> Reservar renta </RouterLink>
-    </section>
-  </main>
+    <SiteFooter />
+  </div>
 </template>
 
 <style scoped>
-.cta-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 260px;
-  min-height: 52px;
-  border-radius: 12px;
-  background: white;
-  color: black;
-  font-weight: 900;
-  text-decoration: none;
-}
 .memberships-page {
   min-height: 100vh;
-  background: #f8f8f8;
-  color: #111;
+  background: var(--public-navy, #07090d);
+  color: var(--public-cream, #f6f1e8);
 }
 
-/* HERO */
-.hero {
-  padding: 7rem 2rem 5rem;
-  text-align: center;
-  max-width: 1000px;
-  margin: auto;
-}
-
-.eyebrow {
-  display: inline-block;
-  margin-bottom: 1rem;
-  color: #666;
-  font-weight: 800;
-}
-
-.hero h1 {
+.public-image-section h2,
+.benefits-copy h2,
+.steps-panel :deep(.public-title),
+.final-section h2 {
   margin: 0;
-  font-size: clamp(3rem, 6vw, 5.5rem);
-  line-height: 0.95;
-  letter-spacing: -0.05em;
+  font-family: var(--public-font-heading);
+  font-size: clamp(2rem, 4vw, 3.35rem);
+  line-height: 1;
 }
 
-.hero p {
-  max-width: 700px;
-  margin: 1.4rem auto 0;
-  color: #555;
-  font-size: 1.05rem;
-  line-height: 1.7;
+.public-image-section h2 {
+  color: var(--public-white);
 }
 
-/* BENEFITS */
-.benefits-section,
+.public-image-section p:not(.public-eyebrow),
+.benefits-copy p,
+.final-section p:not(.public-eyebrow) {
+  color: var(--public-muted-dark);
+  line-height: 1.75;
+}
+
+.public-image-section p:not(.public-eyebrow) {
+  color: rgba(246, 241, 232, 0.78);
+}
+
 .plans-section,
-.faq-section,
-.cta-section {
-  padding: 5rem 2rem;
-  max-width: 1400px;
-  margin: auto;
+.reserve-section {
+  background: linear-gradient(180deg, rgba(13, 18, 27, 0.68), rgba(5, 7, 11, 0.44));
 }
 
-.benefits-section h2,
-.plans-section h2,
-.faq-section h2,
-.cta-section h2 {
-  max-width: 800px;
-  margin: 0 0 3rem;
-  font-size: clamp(2rem, 4vw, 3.2rem);
-  line-height: 1.05;
-}
-
-.benefits-grid {
+.plans-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: clamp(1.8rem, 4vw, 3rem);
 }
 
-.benefit-card {
-  padding: 2rem;
-  border-radius: 24px;
-  background: white;
-}
-
-.icon {
-  width: 60px;
-  height: 60px;
+.plan-block {
   display: grid;
-  place-items: center;
-  margin-bottom: 1rem;
-  border-radius: 16px;
-  background: #eef2ff;
-  font-size: 1.5rem;
-  font-weight: 900;
+  gap: 1rem;
+  align-content: start;
+  border: 1px solid rgba(242, 216, 141, 0.14);
+  border-radius: var(--public-radius);
+  padding: clamp(1.25rem, 2.5vw, 2rem);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.025)),
+    rgba(13, 18, 27, 0.78);
+  box-shadow: var(--public-shadow);
 }
 
-.benefit-card p {
-  color: #555;
-  line-height: 1.7;
-}
-
-/* PLANS */
-.plans {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2rem;
-}
-
-.plan-card {
-  padding: 2.2rem;
-  border-radius: 28px;
-  background: white;
-  border: 1px solid #ececec;
-}
-
-.plan-badge {
-  display: inline-block;
-  margin-bottom: 1rem;
-  color: #666;
+.plan-block span,
+.steps-grid span {
+  color: var(--public-gold);
   font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
-.plan-card h3 {
+.plan-block h3 {
   margin: 0;
-  font-size: 2rem;
+  color: var(--public-white);
+  font-family: var(--public-font-heading);
+  font-size: 1.65rem;
+  line-height: 1.1;
 }
 
-.plan-card p {
-  margin: 0.8rem 0 1.4rem;
-  color: #555;
+.plan-block p,
+.plan-block li {
+  color: rgba(246, 241, 232, 0.72);
+  line-height: 1.65;
 }
 
-.plan-card ul {
-  padding: 0;
-  margin: 0 0 2rem;
-  list-style: none;
-}
-
-.plan-card li {
-  padding: 0.5rem 0;
-  border-bottom: 1px solid #eee;
-}
-
-.plan-card button,
-.cta-section button {
-  width: 100%;
-  min-height: 52px;
-  border: 0;
-  border-radius: 12px;
-  background: #000;
-  color: white;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.featured {
-  background: #050505;
-  color: white;
-}
-
-.featured p,
-.featured .plan-badge {
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.featured li {
-  border-bottom-color: rgba(255, 255, 255, 0.12);
-}
-
-.featured button {
-  background: white;
-  color: black;
-}
-
-/* FAQ */
-.faq-list {
+.plan-block ul {
   display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.benefits-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(1.5rem, 4vw, 3rem);
+  align-items: start;
+  border: 1px solid rgba(242, 216, 141, 0.16);
+  border-radius: var(--public-radius);
+  padding: clamp(1.4rem, 4vw, 3rem);
+  background: var(--public-white);
+  box-shadow: var(--public-shadow);
+}
+
+.benefits-copy h2 {
+  color: var(--public-ink);
+}
+
+.benefits-list {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.benefits-list article {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+  border: 1px solid rgba(20, 24, 32, 0.08);
+  border-radius: 12px;
+  padding: 1rem;
+  background: rgba(246, 241, 232, 0.58);
+}
+
+.benefits-list span {
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 999px;
+  background: var(--public-gold-deep);
+  flex: 0 0 auto;
+}
+
+.benefits-list strong,
+.steps-grid p {
+  color: var(--public-ink);
+}
+
+.steps-panel {
+  display: grid;
+  gap: clamp(1.5rem, 3vw, 2.5rem);
+}
+
+.steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
 }
 
-details {
-  padding: 1.3rem 1.4rem;
-  border-radius: 18px;
-  background: white;
-}
-
-summary {
-  cursor: pointer;
-  font-weight: 800;
-}
-
-details p {
-  margin: 1rem 0 0;
-  color: #555;
-  line-height: 1.7;
-}
-
-/* CTA */
-.cta-section {
-  text-align: center;
-  background: #082e66;
-  color: white;
-  border-radius: 32px 32px 0 0;
-}
-
-.cta-section h2 {
-  margin-inline: auto;
-}
-
-.cta-section p {
-  color: rgba(255, 255, 255, 0.72);
-  margin-bottom: 2rem;
-}
-
-.cta-section button {
-  max-width: 260px;
-  background: white;
-  color: black;
-  margin: auto;
-}
-.section-kicker {
-  display: inline-flex;
-  margin-bottom: 1rem;
-  padding: 0.45rem 0.8rem;
-  border-radius: 999px;
-  background: #eef2ff;
-  color: #0b3a7a;
-  font-size: 0.82rem;
-  font-weight: 900;
-}
-
-.plans {
+.steps-grid article {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.4rem;
-  align-items: stretch;
+  gap: 0.8rem;
+  border: 1px solid rgba(242, 216, 141, 0.14);
+  border-radius: var(--public-radius);
+  padding: 1.25rem;
+  background: var(--public-white);
 }
 
-.plan-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 2rem;
-  border-radius: 28px;
-  background: white;
-  border: 1px solid #e7e7e7;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.06);
-}
-
-.plan-card.featured {
-  background: #050505;
-  color: white;
-  transform: translateY(-14px);
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.22);
-}
-
-.popular-label {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  padding: 0.45rem 0.75rem;
-  border-radius: 999px;
-  background: white;
-  color: black;
-  font-size: 0.78rem;
-  font-weight: 900;
-}
-
-.plan-badge {
-  display: inline-block;
-  margin-bottom: 1rem;
-  color: #666;
-  font-weight: 900;
-}
-
-.featured .plan-badge {
-  color: rgba(255, 255, 255, 0.72);
-}
-
-.plan-card h3 {
+.steps-grid p {
   margin: 0;
-  font-size: 2.5rem;
-  letter-spacing: -0.04em;
+  font-weight: 800;
+  line-height: 1.5;
 }
 
-.plan-card p {
-  margin: 0.8rem 0 0;
-  color: #555;
-  line-height: 1.6;
+.final-section {
+  padding-bottom: clamp(5rem, 9vw, 8rem);
 }
 
-.featured p {
-  color: rgba(255, 255, 255, 0.72);
+.final-section :deep(.public-cta) {
+  background:
+    radial-gradient(circle at top right, rgba(242, 216, 141, 0.16), transparent 18rem),
+    linear-gradient(135deg, var(--public-blue), var(--public-navy-deep));
 }
 
-.plan-price {
-  display: grid;
-  gap: 0.2rem;
-  margin: 1.6rem 0;
-  padding: 1rem;
-  border-radius: 18px;
-  background: #f5f5f5;
+.final-section h2,
+.final-section p:not(.public-eyebrow) {
+  color: var(--public-white);
 }
 
-.featured .plan-price {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.plan-price strong {
-  font-size: 1.1rem;
-}
-
-.plan-price span {
-  color: #666;
-  font-size: 0.9rem;
-}
-
-.featured .plan-price span {
-  color: rgba(255, 255, 255, 0.65);
-}
-
-.plan-card ul {
-  flex: 1;
-  padding: 0;
-  margin: 0 0 2rem;
-  list-style: none;
-}
-
-.plan-card li {
-  position: relative;
-  padding: 0.7rem 0 0.7rem 1.8rem;
-  border-bottom: 1px solid #eee;
-  color: #333;
-}
-
-.plan-card li::before {
-  content: '✓';
-  position: absolute;
-  left: 0;
-  font-weight: 900;
-}
-
-.featured li {
-  color: rgba(255, 255, 255, 0.86);
-  border-bottom-color: rgba(255, 255, 255, 0.12);
-}
-
-.plan-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 52px;
-  border-radius: 14px;
-  background: #000;
-  color: white;
-  font-weight: 900;
-  text-decoration: none;
-}
-
-.featured .plan-button {
-  background: white;
-  color: black;
-}
-
-@media (max-width: 980px) {
-  .plans {
+@media (max-width: 920px) {
+  .plans-grid,
+  .benefits-panel,
+  .steps-grid {
     grid-template-columns: 1fr;
-  }
-
-  .plan-card.featured {
-    transform: none;
-  }
-
-  .benefits-grid,
-  .plans {
-    grid-template-columns: 1fr;
-  }
-
-  .hero,
-  .benefits-section,
-  .plans-section,
-  .faq-section,
-  .cta-section {
-    padding-inline: 1.2rem;
   }
 }
 </style>

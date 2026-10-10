@@ -1,37 +1,51 @@
 .register-page {
+  --register-navy: #0e1a2b;
+  --register-steel: #1e3148;
+  --register-soft: #eef2f5;
+  --register-white: #ffffff;
+  --register-ink: #16202a;
+  --register-muted: #667281;
+  --register-accent: #b89a5e;
   min-height: 100vh;
   padding: clamp(1.2rem, 4vw, 2rem);
-  background: #ffffff;
-  color: #111111;
+  background:
+    radial-gradient(circle at top left, rgba(30, 49, 72, 0.08), transparent 26rem),
+    linear-gradient(180deg, #f7f9fb 0%, var(--register-soft) 100%);
+  color: var(--register-ink);
 }
 
 .register-page .register-shell {
   display: grid;
-  grid-template-columns: minmax(320px, 0.9fr) minmax(320px, 1fr);
+  grid-template-columns: minmax(320px, 0.82fr) minmax(320px, 1.18fr);
   gap: 1.5rem;
   min-height: calc(100vh - 4rem);
 }
 
 .register-page .register-aside,
 .register-page .register-panel {
-  border: 1px solid rgba(224, 215, 197, 0.92);
-  border-radius: 32px;
+  border: 1px solid rgba(14, 26, 43, 0.1);
+  border-radius: 22px;
   padding: clamp(1.4rem, 4vw, 2rem);
-  background: #ffffff;
-  box-shadow: none;
+  background: var(--register-white);
+  box-shadow: 0 22px 60px rgba(14, 26, 43, 0.08);
 }
 
 .register-page .register-aside {
   display: grid;
-  align-content: start;
-  gap: 1.6rem;
+  align-content: space-between;
+  gap: 1.8rem;
+  color: #ffffff;
+  background:
+    linear-gradient(145deg, rgba(14, 26, 43, 0.94), rgba(30, 49, 72, 0.96)),
+    var(--register-navy);
+  overflow: hidden;
 }
 
 .register-page .brand {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   width: 100%;
-  color: #111111;
+  color: #ffffff;
   font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
   font-size: 1.35rem;
   font-weight: 800;
@@ -40,10 +54,10 @@
 
 .register-page .eyebrow {
   margin: 0 0 0.65rem;
-  color: #8c6a1f;
-  font-size: 0.8rem;
+  color: var(--register-accent);
+  font-size: 0.74rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
@@ -55,21 +69,28 @@
 }
 
 .register-page .aside-copy h1 {
-  max-width: 12ch;
-  font-size: clamp(2.4rem, 5vw, 4rem);
-  line-height: 0.95;
+  max-width: 13ch;
+  color: #ffffff;
+  font-size: clamp(2.25rem, 4.6vw, 3.6rem);
+  line-height: 1;
 }
 
 .register-page .aside-copy p,
 .register-page .register-links span,
 .register-page .panel-copy {
-  color: #4f4f4f;
+  color: var(--register-muted);
   line-height: 1.7;
+}
+
+.register-page .aside-copy > p:last-child {
+  max-width: 34rem;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .register-page .register-panel {
   display: grid;
   align-content: center;
+  background: rgba(255, 255, 255, 0.98);
 }
 
 .register-page .panel-head {
@@ -77,8 +98,9 @@
 }
 
 .register-page .panel-head h2 {
-  font-size: clamp(2rem, 4vw, 2.8rem);
-  line-height: 0.98;
+  color: var(--register-ink);
+  font-size: clamp(1.9rem, 3.2vw, 2.65rem);
+  line-height: 1.04;
 }
 
 .register-page .register-progress {
@@ -87,11 +109,12 @@
 }
 
 .register-page .progress-dot {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.75rem;
   align-items: center;
-  color: #6b6254;
+  color: rgba(255, 255, 255, 0.68);
   font-weight: 800;
 }
 
@@ -100,15 +123,21 @@
   width: 2rem;
   height: 2rem;
   place-items: center;
-  border: 1px solid #e2d8c7;
-  border-radius: 999px;
-  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.78);
 }
 
 .register-page .progress-dot.active small,
 .register-page .progress-dot.complete small {
-  border-color: #162746;
-  background: #162746;
+  border-color: rgba(184, 154, 94, 0.7);
+  background: rgba(184, 154, 94, 0.18);
+  color: #ffffff;
+}
+
+.register-page .progress-dot.active strong,
+.register-page .progress-dot.complete strong {
   color: #ffffff;
 }
 
@@ -122,14 +151,14 @@
 .register-page .step-fields label {
   display: grid;
   gap: 0.45rem;
-  color: #111111;
+  color: var(--register-ink);
   font-size: 0.92rem;
   font-weight: 700;
 }
 
 .register-page .register-form label small,
 .register-page .step-fields label small {
-  color: #6b6254;
+  color: var(--register-muted);
   font-size: 0.78rem;
   font-weight: 700;
   line-height: 1.35;
@@ -139,12 +168,19 @@
 .register-page .register-form select {
   min-height: 3.4rem;
   width: 100%;
-  border: 1px solid rgba(16, 17, 20, 0.12);
-  border-radius: 14px;
+  border: 1px solid rgba(14, 26, 43, 0.14);
+  border-radius: 10px;
   padding: 0 1rem;
-  color: #111111;
+  color: var(--register-ink);
   background: #ffffff;
   font: inherit;
+}
+
+.register-page .register-form input:focus,
+.register-page .register-form select:focus {
+  border-color: rgba(30, 49, 72, 0.58);
+  box-shadow: 0 0 0 3px rgba(30, 49, 72, 0.1);
+  outline: 0;
 }
 
 .register-page .register-form label.has-error input,
@@ -172,7 +208,7 @@
 
 .register-page .form-note {
   margin: 0;
-  color: #6b5a3b;
+  color: var(--register-steel);
   font-weight: 800;
   line-height: 1.45;
 }
@@ -184,7 +220,7 @@
 
 .register-page .block-copy {
   margin: 0;
-  color: #5d5347;
+  color: var(--register-muted);
   font-weight: 700;
   line-height: 1.5;
 }
@@ -192,8 +228,8 @@
 .register-page .register-block {
   display: grid;
   gap: 1rem;
-  border: 1px solid rgba(16, 17, 20, 0.08);
-  border-radius: 26px;
+  border: 1px solid rgba(14, 26, 43, 0.1);
+  border-radius: 16px;
   padding: 1.15rem;
   background: #ffffff;
 }
@@ -478,7 +514,7 @@
 .register-page .text-button {
   border: 0;
   background: transparent;
-  color: #8c6a1f;
+  color: var(--register-steel);
   font-weight: 900;
   cursor: pointer;
 }
@@ -515,22 +551,35 @@
 .register-page .file-card {
   display: grid;
   gap: 0.45rem;
-  min-height: 8rem;
-  border: 1px solid #e3dacb;
-  border-radius: 16px;
+  min-height: 7.1rem;
+  border: 1px solid rgba(14, 26, 43, 0.12);
+  border-radius: 12px;
   padding: 1rem;
   background: #ffffff;
-  color: #495057;
+  color: var(--register-ink);
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 8px 22px rgba(58, 45, 21, 0.04);
+  box-shadow: 0 8px 22px rgba(14, 26, 43, 0.04);
+  transition:
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.register-page .role-option:hover {
+  border-color: rgba(30, 49, 72, 0.28);
+  background: #f8fafc;
+  transform: translateY(-1px);
 }
 
 .register-page .role-option.selected {
-  border-color: #162746;
-  background: linear-gradient(180deg, #1a1f28 0%, #111111 100%);
+  border-color: var(--register-accent);
+  background:
+    linear-gradient(90deg, rgba(184, 154, 94, 0.2) 0 4px, transparent 4px),
+    linear-gradient(180deg, var(--register-steel), var(--register-navy));
   color: #ffffff;
-  box-shadow: 0 18px 36px rgba(17, 17, 17, 0.16);
+  box-shadow: 0 18px 36px rgba(14, 26, 43, 0.16);
 }
 
 .register-page .role-option span,
@@ -559,9 +608,9 @@
 .register-page .scan-button {
   min-height: 3.45rem;
   padding: 0 1.25rem;
-  border: 1px solid #162746;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #162746, #304668);
+  border: 1px solid var(--register-navy);
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--register-navy), var(--register-steel));
   color: #ffffff;
   font-weight: 900;
   cursor: pointer;
@@ -573,30 +622,39 @@
 }
 
 .register-page .scan-button-secondary {
-  border-color: #d2c2a3;
-  background: #fff8eb;
-  color: #6b4d12;
+  border-color: rgba(14, 26, 43, 0.14);
+  background: var(--register-soft);
+  color: var(--register-steel);
 }
 
 .register-page .primary-button,
 .register-page .secondary-button {
-  min-height: 4rem;
-  border-radius: 18px;
+  min-height: 3.35rem;
+  border-radius: 10px;
   font-size: 0.95rem;
   font-weight: 900;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    transform 180ms ease;
 }
 
 .register-page .primary-button {
-  border: 1px solid #d9ad39;
-  background: linear-gradient(180deg, #efbf49 0%, #d9a12e 100%);
-  color: #141414;
-  box-shadow: 0 16px 34px rgba(217, 161, 46, 0.22);
+  border: 1px solid var(--register-navy);
+  background: linear-gradient(180deg, var(--register-steel) 0%, var(--register-navy) 100%);
+  color: #ffffff;
+  box-shadow: 0 16px 34px rgba(14, 26, 43, 0.18);
+}
+
+.register-page .primary-button:hover,
+.register-page .secondary-button:hover {
+  transform: translateY(-1px);
 }
 
 .register-page .secondary-button {
-  border: 1px solid #e3dacb;
+  border: 1px solid rgba(14, 26, 43, 0.14);
   background: #ffffff;
-  color: #6f675b;
+  color: var(--register-steel);
   box-shadow: none;
 }
 
@@ -1072,10 +1130,10 @@
 .register-page .client-preview {
   display: grid;
   gap: 0.65rem;
-  border: 1px solid rgba(140, 106, 31, 0.2);
-  border-radius: 8px;
+  border: 1px solid rgba(14, 26, 43, 0.12);
+  border-radius: 10px;
   padding: 1rem;
-  background: #fff8e5;
+  background: #f8fafc;
 }
 
 .register-page .client-preview h3,
@@ -1093,20 +1151,20 @@
 .register-page .primary-button,
 .register-page .secondary-button {
   min-height: 3.45rem;
-  border: 0;
-  border-radius: 14px;
+  border-radius: 10px;
   font-weight: 800;
   cursor: pointer;
 }
 
 .register-page .primary-button {
-  color: #101318;
-  background: linear-gradient(135deg, #f0c75c, #c8922d);
+  border: 1px solid var(--register-navy);
+  color: #ffffff;
+  background: linear-gradient(180deg, var(--register-steel), var(--register-navy));
 }
 
 .register-page .secondary-button {
-  border: 1px solid #ded5c6;
-  color: #111111;
+  border: 1px solid rgba(14, 26, 43, 0.14);
+  color: var(--register-steel);
   background: #ffffff;
 }
 
@@ -1150,7 +1208,7 @@
 }
 
 .register-page .register-links a {
-  color: #9a7422;
+  color: var(--register-steel);
   font-weight: 900;
   text-decoration: none;
 }
@@ -1163,16 +1221,29 @@
   .register-page .register-shell {
     grid-template-columns: 1fr;
   }
+
+  .register-page .register-panel {
+    order: 1;
+  }
+
+  .register-page .register-aside {
+    order: 2;
+    align-content: start;
+  }
+
+  .register-page .aside-copy h1 {
+    max-width: 18ch;
+  }
 }
 
 @media (max-width: 760px) {
   .register-page {
-    padding: 0.9rem;
+    padding: 0.75rem;
   }
 
   .register-page .register-aside,
   .register-page .register-panel {
-    border-radius: 24px;
+    border-radius: 16px;
     padding: 1.2rem;
   }
 
@@ -1185,10 +1256,27 @@
   .register-page .license-upload-row {
     grid-template-columns: 1fr;
   }
+
+  .register-page .brand {
+    justify-content: flex-start;
+  }
+
+  .register-page .aside-copy h1,
+  .register-page .panel-head h2 {
+    font-size: clamp(1.7rem, 9vw, 2.3rem);
+  }
+
+  .register-page .register-aside {
+    gap: 1rem;
+  }
+
+  .register-page .progress-dot {
+    font-size: 0.9rem;
+  }
 }
 
 .register-page .register-links a {
-  color: #8c6a1f;
+  color: var(--register-steel);
   font-weight: 800;
   text-decoration: none;
 }

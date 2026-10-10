@@ -1,5 +1,13 @@
 <template>
-  <main :class="['app-shell', { 'app-shell-light': usesLightShell }]">
+  <main
+    :class="[
+      'app-shell',
+      {
+        'app-shell-light': usesLightShell,
+        'public-visual-shell': usesPublicVisualShell,
+      },
+    ]"
+  >
     <div v-if="shouldHoldInitialRender" class="app-boot-guard" aria-live="polite">
       <div class="app-boot-card">
         <div class="app-boot-mark">
@@ -13,7 +21,12 @@
     </div>
     <template v-else>
       <TopNav v-if="showsTopNav" />
-      <RouterView />
+      <RouterView v-slot="{ Component, route: routedView }">
+        <Transition v-if="usesPublicVisualShell" name="public-route" mode="out-in">
+          <component :is="Component" :key="routedView.fullPath" />
+        </Transition>
+        <component v-else :is="Component" />
+      </RouterView>
     </template>
     <ToastStack />
   </main>
@@ -31,10 +44,28 @@ import { useAuthStore } from './stores/auth'
 const route = useRoute()
 const auth = useAuthStore()
 const showsTopNav = computed(() => !route.meta.hideTopbar)
+const publicVisualRouteNames = new Set([
+  'home',
+  'servicios',
+  'plataforma',
+  'membresias',
+  'cobertura',
+  'ayuda',
+  'renta-aeronaves',
+  'membresias-comenzar',
+  'membresias-contacto',
+  'idioma',
+])
+
 const usesLightShell = computed(() =>
   ['servicios', 'plataforma', 'cliente', 'cliente-detalle', 'cliente-subdetalle', 'operador', 'crew'].includes(
     String(route.name || ''),
   ),
+)
+const usesPublicVisualShell = computed(() =>
+  publicVisualRouteNames.has(String(route.name || '')) &&
+  String(route.meta.access || '') === 'public' &&
+  !route.meta.requiresAuth,
 )
 const shouldHoldInitialRender = computed(
   () =>
@@ -121,6 +152,7 @@ watchEffect(() => {
 
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import './styles/public-system.css';
 
 :root {
   --bg-base: #07090d;
@@ -189,6 +221,32 @@ p {
 
 .app-shell-light {
   background: #ffffff;
+}
+
+.public-route-enter-active,
+.public-route-leave-active {
+  transition:
+    opacity 220ms ease,
+    transform 220ms ease;
+}
+
+.public-route-enter-from,
+.public-route-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-route-enter-active,
+  .public-route-leave-active {
+    transition: none;
+  }
+
+  .public-route-enter-from,
+  .public-route-leave-to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .app-boot-guard {

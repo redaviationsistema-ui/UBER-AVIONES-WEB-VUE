@@ -135,7 +135,7 @@ async function searchRental() {
     </nav>
 
     <section class="hero-shell">
-      <aside class="booking-card">
+      <aside v-public-reveal class="booking-card">
         <span class="section-kicker">Operación privada</span>
         <h1>Renta aeronaves con una experiencia más clara y premium.</h1>
         <p class="booking-copy">
@@ -207,7 +207,7 @@ async function searchRental() {
         <p class="summary">{{ rentalSummary }}</p>
       </aside>
 
-      <main class="hero-stage">
+      <main v-public-reveal.scale class="hero-stage">
         <div class="hero-panel">
           <div class="hero-backdrop"></div>
           <div class="orb orb-one"></div>
@@ -262,7 +262,7 @@ async function searchRental() {
       </main>
     </section>
 
-    <section class="insights-section">
+    <section v-public-reveal class="insights-section">
       <article class="insight-card">
         <span class="section-kicker">Ventaja operativa</span>
         <h3>Lo importante aparece primero.</h3>
@@ -286,7 +286,7 @@ async function searchRental() {
       </article>
     </section>
 
-    <section class="fleet-section">
+    <section v-public-reveal class="fleet-section">
       <div class="section-heading">
         <div>
           <span class="section-kicker">Flota destacada</span>
@@ -988,6 +988,78 @@ async function searchRental() {
     width: 50px;
     height: 50px;
     font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .flight-tabs {
+    min-height: 60px;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .flight-tab {
+    min-height: 60px;
+    font-size: 0.88rem;
+  }
+
+  .hero-shell,
+  .insights-section,
+  .fleet-section {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .hero-shell {
+    padding-top: 1rem;
+  }
+
+  .booking-card,
+  .hero-panel,
+  .insight-card,
+  .aircraft-card {
+    padding: 1rem;
+    border-radius: 18px;
+  }
+
+  .booking-card h1 {
+    font-size: clamp(1.85rem, 10vw, 2.45rem);
+  }
+
+  .input-box,
+  .select-box,
+  .primary-btn {
+    min-height: 50px;
+    border-radius: 13px;
+  }
+
+  .hero-copy {
+    margin-top: 1.8rem;
+  }
+
+  .hero-copy h2 {
+    font-size: clamp(1.95rem, 11vw, 2.85rem);
+  }
+
+  .hero-metrics article,
+  .aircraft-stats div {
+    padding: 0.85rem;
+    border-radius: 14px;
+  }
+
+  .map-card {
+    height: 280px;
+    border-radius: 18px;
+  }
+
+  .map-label {
+    max-width: calc(100% - 2rem);
+  }
+
+  .aircraft-code-row,
+  .aircraft-stats {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 </style>

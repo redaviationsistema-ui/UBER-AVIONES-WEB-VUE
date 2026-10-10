@@ -4,7 +4,7 @@ import SiteFooter from '../components/SiteFooter.vue'
 
 <template>
   <main class="platform-page">
-    <section class="hero">
+    <section v-public-reveal class="hero">
       <div class="hero-copy">
         <span class="eyebrow">Plataforma cliente</span>
         <h1>La plataforma privada para cotizar, reservar y seguir cada vuelo con claridad.</h1>
@@ -19,7 +19,7 @@ import SiteFooter from '../components/SiteFooter.vue'
         </div>
       </div>
 
-      <div class="hero-visual">
+      <div v-public-reveal.scale class="hero-visual">
         <div class="app-card main-card">
           <small>Solicitud activa</small>
           <strong>Toluca a Cancun</strong>
@@ -33,7 +33,7 @@ import SiteFooter from '../components/SiteFooter.vue'
       </div>
     </section>
 
-    <section class="stats-section">
+    <section v-public-reveal class="stats-section">
       <h2>Una plataforma pensada para clientes que necesitan visibilidad y control</h2>
 
       <div class="stats-grid">
@@ -63,7 +63,7 @@ import SiteFooter from '../components/SiteFooter.vue'
       </div>
     </section>
 
-    <section class="use-section">
+    <section v-public-reveal class="use-section">
       <h2>Todo lo importante para tu experiencia cliente vive aqui</h2>
 
       <div class="use-grid">
@@ -87,7 +87,7 @@ import SiteFooter from '../components/SiteFooter.vue'
       </div>
     </section>
 
-    <section class="steps-section">
+    <section v-public-reveal class="steps-section">
       <div class="steps-media"></div>
 
       <div class="steps-content">
@@ -119,7 +119,7 @@ import SiteFooter from '../components/SiteFooter.vue'
       </div>
     </section>
 
-    <section class="trust-section">
+    <section v-public-reveal class="trust-section">
       <h2>Una plataforma lista para clientes, familias y equipos ejecutivos</h2>
 
       <div class="trust-logos">
@@ -129,7 +129,7 @@ import SiteFooter from '../components/SiteFooter.vue'
       </div>
     </section>
 
-    <section class="cta-section">
+    <section v-public-reveal.scale class="cta-section">
       <h2>Centraliza tu experiencia aerea privada en una sola plataforma</h2>
       <RouterLink to="/login-cliente" class="cta-btn">Comenzar</RouterLink>
     </section>
@@ -428,6 +428,62 @@ import SiteFooter from '../components/SiteFooter.vue'
   .trust-section,
   .cta-section {
     padding: 4rem 1.4rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .hero {
+    gap: 2rem;
+    padding: 3.5rem 1rem;
+  }
+
+  .hero h1 {
+    max-width: 12ch;
+    font-size: clamp(2.35rem, 13vw, 3.4rem);
+  }
+
+  .hero-actions {
+    flex-direction: column;
+  }
+
+  .primary-btn,
+  .secondary-btn,
+  .cta-btn {
+    width: 100%;
+  }
+
+  .hero-visual,
+  .steps-media {
+    min-height: 300px;
+    border-radius: 18px;
+  }
+
+  .main-card,
+  .floating-card {
+    left: 1rem;
+    right: 1rem;
+    min-width: 0;
+  }
+
+  .floating-card {
+    top: 1rem;
+  }
+
+  .main-card {
+    bottom: 1rem;
+  }
+
+  .stats-section,
+  .use-section,
+  .steps-section,
+  .trust-section,
+  .cta-section {
+    padding: 3.25rem 1rem;
+  }
+
+  .trust-logos {
+    gap: 1.2rem;
+    font-size: clamp(1.35rem, 10vw, 2rem);
   }
 }
 </style>

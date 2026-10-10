@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BrandLogo from './BrandLogo.vue'
 import { buildMenuGroups, resolveRoleSectionPath, roleSections } from '../data/roleFlows'
@@ -13,16 +13,21 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const publicLinks = [
+  { label: 'Inicio', icon: 'jet', to: '/' },
   //{ label: 'Renta', icon: '', to: '/renta-aeronaves' },
   { label: 'Servicios', icon: 'service', to: '/servicios' },
   { label: 'Plataforma', icon: 'grid', to: '/plataforma' },
-  { label: 'Membresias', icon: 'membership', to: '/membresias' },
+  { label: 'Membresías', icon: 'membership', to: '/membresias' },
   { label: 'Cobertura', icon: 'globe', to: '/cobertura' },
 ]
 
 const utilityLinks = [
-  { label: 'ES', icon: 'globe', to: '/idioma' },
   { label: 'Ayuda', icon: 'help', to: '/ayuda' },
+]
+
+const languageLinks = [
+  { label: 'ES', to: { path: '/idioma', query: { lang: 'es' } } },
+  { label: 'EN', to: { path: '/idioma', query: { lang: 'en' } } },
 ]
 
 const publicMenuGroups = [
@@ -105,7 +110,9 @@ const usesMobileDrawer = computed(() => {
   return isMobile.value && ['client', 'operator', 'crew', 'admin'].includes(activeRole.value)
 })
 const usesPublicMobileDrawer = computed(() => !isRoleView.value)
+const publicLogoVariant = computed(() => 'light')
 const workspaceMenuOpen = ref(false)
+const publicDrawerCloseButton = ref(null)
 const workspaceMenuGroups = computed(() => buildMenuGroups(activeRole.value, currentRoleMenu.value))
 const isAdminWorkspace = computed(() => activeRole.value === 'admin')
 const adminLauncherKey = ref('')
@@ -121,6 +128,12 @@ let crewStatusRefreshTimer = null
 
 function isWorkspaceItemActive(item) {
   return route.params.section === item.id
+}
+
+function isPublicRouteActive(link) {
+  const targetPath = typeof link.to === 'string' ? link.to : link.to?.path || ''
+  if (targetPath === '/') return route.path === '/'
+  return route.path === targetPath || route.path.startsWith(`${targetPath}/`)
 }
 
 function toggleMenu(targetName, label) {
@@ -210,6 +223,12 @@ watch(
     adminLauncherKey.value = ''
   },
 )
+
+watch(workspaceMenuOpen, async (isOpen) => {
+  if (!isOpen || !usesPublicMobileDrawer.value) return
+  await nextTick()
+  publicDrawerCloseButton.value?.focus?.()
+})
 
 watch([activeRole, () => auth.isAuthenticated], () => {
   startCrewStatusRefresh()
@@ -357,12 +376,16 @@ onBeforeUnmount(() => {
         </button>
 
         <RouterLink to="/" class="brand-wordmark brand-wordmark--logo" aria-label="Sky Group">
-          <BrandLogo variant="dark" :width="132" />
+          <BrandLogo :variant="publicLogoVariant" :width="132" />
         </RouterLink>
 
         <ul class="main-links">
           <li v-for="link in publicLinks" :key="link.label">
-            <RouterLink :to="link.to" class="main-link">
+            <RouterLink
+              :to="link.to"
+              class="main-link"
+              :aria-current="isPublicRouteActive(link) ? 'page' : undefined"
+            >
               <svg
                 v-if="link.icon === 'jet'"
                 class="link-icon nav-link-icon"
@@ -425,9 +448,25 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="actions-cluster">
+        <div class="language-switcher" aria-label="Seleccionar idioma">
+          <RouterLink
+            v-for="language in languageLinks"
+            :key="language.label"
+            :to="language.to"
+            class="language-switcher__link"
+            :aria-current="route.path === '/idioma' && route.query.lang === language.to.query.lang ? 'page' : undefined"
+          >
+            {{ language.label }}
+          </RouterLink>
+        </div>
+
         <ul class="utility-links">
           <li v-for="link in utilityLinks" :key="link.label">
-            <RouterLink :to="link.to" class="utility-link">
+            <RouterLink
+              :to="link.to"
+              class="utility-link"
+              :aria-current="isPublicRouteActive(link) ? 'page' : undefined"
+            >
               <svg
                 v-if="link.icon === 'globe'"
                 class="link-icon"
@@ -455,14 +494,20 @@ onBeforeUnmount(() => {
           </li>
         </ul>
 
-        <RouterLink v-if="!auth.isAuthenticated" to="/login-cliente" class="signin-link">
+        <RouterLink
+          v-if="!auth.isAuthenticated"
+          to="/login-cliente"
+          class="signin-link signin-link--compact"
+          aria-label="Inicia sesion"
+          title="Inicia sesion"
+        >
           <svg class="link-icon auth-link-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path
               fill="currentColor"
               d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-3.3 0-6 1.8-6 4v1h12v-1c0-2.2-2.7-4-6-4Z"
             />
           </svg>
-          Inicia sesion
+          <span class="signin-link__label">Inicia sesion</span>
         </RouterLink>
 
         <button v-else type="button" class="signin-link button-reset" @click="handleLogout">
@@ -500,10 +545,11 @@ onBeforeUnmount(() => {
         >
           <div class="workspace-drawer-header">
             <RouterLink to="/" class="brand-wordmark brand-wordmark--logo" aria-label="Sky Group">
-              <BrandLogo variant="dark" :width="94" />
+              <BrandLogo :variant="publicLogoVariant" :width="94" />
             </RouterLink>
 
             <button
+              ref="publicDrawerCloseButton"
               type="button"
               class="workspace-drawer-close button-reset"
               aria-label="Cerrar menu principal"
@@ -515,8 +561,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="workspace-drawer-copy">
-            <strong>Sky Group</strong>
-            <p>Navega vuelos, servicios, plataforma y acceso cliente desde una sola entrada.</p>
+            <p>Aviación privada diseñada alrededor de su experiencia.</p>
           </div>
 
           <div class="workspace-drawer-groups">
@@ -525,10 +570,13 @@ onBeforeUnmount(() => {
               :key="group.label"
               class="workspace-drawer-group"
             >
-              <span class="workspace-drawer-group-label">{{ group.label }}</span>
               <ul class="workspace-drawer-list">
                 <li v-for="item in group.items" :key="item.label">
-                  <RouterLink :to="item.to" class="workspace-drawer-link">
+                  <RouterLink
+                    :to="item.to"
+                    class="workspace-drawer-link"
+                    :aria-current="isPublicRouteActive(item) ? 'page' : undefined"
+                  >
                     <svg
                       v-if="item.icon"
                       class="workspace-link-icon"
@@ -542,24 +590,38 @@ onBeforeUnmount(() => {
                 </li>
               </ul>
             </section>
+
+            <section class="workspace-drawer-group workspace-drawer-language">
+              <div class="workspace-drawer-language-options" aria-label="Seleccionar idioma">
+                <RouterLink
+                  v-for="language in languageLinks"
+                  :key="language.label"
+                  :to="language.to"
+                  class="workspace-drawer-language-link"
+                  :aria-current="route.path === '/idioma' && route.query.lang === language.to.query.lang ? 'page' : undefined"
+                >
+                  {{ language.label }}
+                </RouterLink>
+              </div>
+            </section>
           </div>
 
           <div class="workspace-drawer-footer workspace-drawer-footer-stack">
             <RouterLink
               v-if="!auth.isAuthenticated"
               to="/login-cliente"
-              class="workspace-drawer-link workspace-drawer-link-cta"
+              class="workspace-drawer-link workspace-drawer-link-cta workspace-drawer-link-cta--secondary"
             >
               <svg class="workspace-link-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="currentColor" :d="resolveIcon('account')" />
               </svg>
-              <span>Inicia sesion</span>
+              <span>Inicia sesión</span>
             </RouterLink>
 
             <RouterLink
               v-if="!auth.isAuthenticated"
               to="/registro"
-              class="workspace-drawer-link workspace-drawer-link-cta"
+              class="workspace-drawer-link workspace-drawer-link-cta workspace-drawer-link-cta--primary"
             >
               <svg class="workspace-link-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -567,7 +629,7 @@ onBeforeUnmount(() => {
                   d="M12 5a3.5 3.5 0 1 0 3.5 3.5A3.5 3.5 0 0 0 12 5Zm0 9c-3 0-5.5 1.6-5.5 3.8V19h11v-1.2C17.5 15.6 15 14 12 14Zm6.5-5.5V6.75h-1.75V5h-1.5v1.75H13.5v1.5h1.75V10h1.5V8.25h1.75Z"
                 />
               </svg>
-              <span>Registrate</span>
+              <span>Regístrate</span>
             </RouterLink>
 
             <button
@@ -900,9 +962,14 @@ onBeforeUnmount(() => {
 }
 
 .public-topbar {
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid rgba(17, 17, 17, 0.08);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.05);
+  display: grid;
+  grid-template-columns: minmax(150px, 0.72fr) minmax(430px, 1.5fr) minmax(150px, 0.58fr);
+  min-height: clamp(4.75rem, 6vw, 5.5rem);
+  padding-inline: clamp(1.25rem, 3vw, 2.75rem);
+  background:
+    linear-gradient(180deg, rgba(8, 19, 33, 0.97), rgba(7, 9, 13, 0.94));
+  border-bottom: 1px solid color-mix(in srgb, var(--public-gold, #f2d88d) 18%, transparent);
+  box-shadow: 0 16px 42px rgba(2, 7, 14, 0.24);
 }
 
 .workspace-topbar {
@@ -966,6 +1033,15 @@ onBeforeUnmount(() => {
   gap: 1rem;
 }
 
+.public-topbar .brand-cluster {
+  display: contents;
+}
+
+.public-topbar .actions-cluster {
+  justify-content: flex-end;
+  gap: 0.55rem;
+}
+
 .brand-wordmark {
   display: inline-flex;
   align-items: center;
@@ -981,6 +1057,14 @@ onBeforeUnmount(() => {
 
 .brand-wordmark--logo {
   gap: 0;
+}
+
+.public-topbar .brand-wordmark--logo {
+  justify-self: start;
+}
+
+.public-mobile-toggle {
+  display: none;
 }
 
 .menu-masters {
@@ -1113,6 +1197,11 @@ onBeforeUnmount(() => {
   padding: 0;
 }
 
+.public-topbar .main-links {
+  justify-content: center;
+  gap: clamp(0.2rem, 0.7vw, 0.6rem);
+}
+
 .main-link,
 .utility-link,
 .signin-link,
@@ -1132,6 +1221,95 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+.public-topbar .brand-wordmark,
+.public-topbar .main-link,
+.public-topbar .signin-link {
+  color: var(--public-cream, #f6f1e8);
+}
+
+.public-topbar .utility-link {
+  color: rgba(246, 241, 232, 0.72);
+}
+
+.public-topbar .main-link,
+.public-topbar .utility-link,
+.public-topbar .signin-link {
+  border-radius: 10px;
+}
+
+.public-topbar .main-link {
+  position: relative;
+  min-height: 2.75rem;
+  padding-inline: 0.78rem;
+  font-size: 0.88rem;
+  letter-spacing: 0.01em;
+}
+
+.public-topbar .main-link .nav-link-icon {
+  display: none;
+}
+
+.public-topbar .main-link:hover,
+.public-topbar .utility-link:hover,
+.public-topbar .signin-link:hover {
+  color: #ffffff;
+  background: rgba(242, 216, 141, 0.1);
+}
+
+.public-topbar .main-link.router-link-active,
+.public-topbar .main-link[aria-current='page'] {
+  color: var(--public-gold, #f2d88d);
+  background: rgba(242, 216, 141, 0.08);
+}
+
+.public-topbar .main-link[aria-current='page']::after {
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.32rem;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--public-gold, #f2d88d), transparent);
+  content: '';
+}
+
+.public-topbar a:focus-visible,
+.public-topbar button:focus-visible,
+.workspace-drawer-public a:focus-visible,
+.workspace-drawer-public button:focus-visible {
+  outline: 3px solid rgba(242, 216, 141, 0.42);
+  outline-offset: 3px;
+}
+
+.language-switcher {
+  display: none;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.22rem;
+  border: 1px solid rgba(246, 241, 232, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.language-switcher__link {
+  display: inline-flex;
+  min-width: 2.25rem;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: rgba(246, 241, 232, 0.68);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.language-switcher__link:hover,
+.language-switcher__link[aria-current='page'] {
+  color: #111318;
+  background: linear-gradient(135deg, var(--public-gold, #f2d88d), var(--public-gold-deep, #bf8f2e));
+}
+
 .link-icon {
   width: 0.95rem;
   height: 0.95rem;
@@ -1148,6 +1326,7 @@ onBeforeUnmount(() => {
 .auth-link-icon {
   width: 0.9rem;
   height: 0.9rem;
+  margin-right: 0;
 }
 
 .main-link:hover,
@@ -1167,11 +1346,11 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.65rem;
-  padding: 0 1.15rem;
-  border-radius: 999px;
-  background: white;
-  color: #111;
+  min-height: 2.55rem;
+  padding: 0 1rem;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--public-gold, #f2d88d), var(--public-gold-deep, #bf8f2e));
+  color: #111318;
   font-size: 0.92rem;
   font-weight: 800;
   text-decoration: none;
@@ -1192,6 +1371,30 @@ onBeforeUnmount(() => {
 .workspace-user,
 .workspace-label small {
   color: #5d5d5d;
+}
+
+.public-topbar .utility-links {
+  display: none;
+}
+
+.public-topbar .signin-link {
+  border: 1px solid rgba(246, 241, 232, 0.14);
+}
+
+.public-topbar .signin-link--compact {
+  width: 2.55rem;
+  min-width: 2.55rem;
+  min-height: 2.55rem;
+  padding: 0;
+}
+
+.public-topbar .signin-link__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .workspace-topbar .workspace-link,
@@ -1506,7 +1709,14 @@ onBeforeUnmount(() => {
 }
 
 .workspace-drawer.workspace-drawer-public {
-  background: #ffffff;
+  color: #f6f1e8;
+  background:
+    radial-gradient(circle at top right, rgba(242, 216, 141, 0.12), transparent 12rem),
+    linear-gradient(180deg, #081321, #05070b);
+  border-right-color: rgba(242, 216, 141, 0.14);
+  width: min(88vw, 330px);
+  height: 100dvh;
+  padding: calc(0.95rem + env(safe-area-inset-top)) 1rem calc(0.85rem + env(safe-area-inset-bottom));
 }
 
 .workspace-drawer.workspace-topbar--operator {
@@ -1529,6 +1739,15 @@ onBeforeUnmount(() => {
   gap: 0.55rem;
 }
 
+.workspace-drawer-public .workspace-drawer-header {
+  align-items: flex-start;
+  padding: 0.15rem 0 0.45rem;
+}
+
+.workspace-drawer-public .brand-wordmark--logo {
+  padding-top: 0.1rem;
+}
+
 .workspace-drawer-main {
   min-height: 0;
   overflow-y: auto;
@@ -1549,6 +1768,12 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 0.12rem;
   margin: 0.2rem 0 0.35rem;
+}
+
+.workspace-drawer-public .workspace-drawer-copy {
+  margin: 0 0 0.75rem;
+  padding: 0 0 0.85rem;
+  border-bottom: 1px solid rgba(242, 216, 141, 0.12);
 }
 
 .workspace-drawer-role-badge {
@@ -1640,6 +1865,14 @@ onBeforeUnmount(() => {
   padding-top: 0.05rem;
 }
 
+.workspace-drawer-public .workspace-drawer-groups {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.1rem 0.1rem 1rem 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(242, 216, 141, 0.34) transparent;
+}
+
 .workspace-drawer-group {
   display: block;
   padding: 0.06rem 0;
@@ -1707,6 +1940,14 @@ onBeforeUnmount(() => {
   text-transform: uppercase;
 }
 
+.workspace-drawer-public .workspace-drawer-group-label {
+  display: block;
+  margin: 0.45rem 0 0.2rem;
+  color: rgba(246, 241, 232, 0.44);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+}
+
 .workspace-drawer-list {
   display: flex;
   flex-direction: column;
@@ -1729,7 +1970,9 @@ onBeforeUnmount(() => {
   text-decoration: none;
   border-radius: 12px;
   transition:
+    color 180ms ease,
     background 180ms ease,
+    border-color 180ms ease,
     transform 180ms ease;
 }
 
@@ -1769,6 +2012,11 @@ onBeforeUnmount(() => {
   box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.06);
 }
 
+.workspace-drawer-public .workspace-drawer-footer {
+  position: static;
+  margin-top: 0.35rem;
+}
+
 .workspace-drawer-user,
 .workspace-drawer-exit {
   display: inline-flex;
@@ -1800,6 +2048,167 @@ onBeforeUnmount(() => {
 .workspace-drawer-link-cta {
   justify-content: flex-start;
   background: #f5f7fa;
+}
+
+.workspace-drawer-language {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.55rem 0 0.25rem;
+}
+
+.workspace-drawer-language-options {
+  display: inline-flex;
+  width: fit-content;
+  gap: 0.22rem;
+  padding: 0.2rem;
+  border: 1px solid rgba(17, 17, 17, 0.08);
+  border-radius: 999px;
+}
+
+.workspace-drawer-language-link {
+  display: inline-flex;
+  min-width: 2.35rem;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(17, 17, 17, 0.08);
+  border-radius: 999px;
+  color: #1f2937;
+  font-size: 0.86rem;
+  font-weight: 800;
+  text-decoration: none;
+  background: #f8f9fc;
+  transition:
+    color 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.workspace-drawer-language-link[aria-current='page'],
+.workspace-drawer-language-link:hover {
+  color: #111318;
+  border-color: rgba(191, 143, 46, 0.28);
+  background: linear-gradient(135deg, #f2d88d, #bf8f2e);
+}
+
+.workspace-drawer-public .workspace-drawer-copy strong,
+.workspace-drawer-public .workspace-drawer-group-label,
+.workspace-drawer-public .workspace-drawer-link,
+.workspace-drawer-public .workspace-drawer-language-link {
+  color: #f6f1e8;
+}
+
+.workspace-drawer-public .workspace-drawer-copy p {
+  max-width: 22ch;
+  color: rgba(246, 241, 232, 0.66);
+  font-size: 0.86rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.workspace-drawer-public .workspace-drawer-link {
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border-radius: 0;
+  border-bottom: 1px solid rgba(242, 216, 141, 0.1);
+  color: rgba(246, 241, 232, 0.86);
+  background: transparent;
+}
+
+.workspace-drawer-public .workspace-drawer-list li,
+.workspace-drawer-public .workspace-drawer-language,
+.workspace-drawer-public .workspace-drawer-footer {
+  animation: publicDrawerItemIn 260ms ease both;
+}
+
+.workspace-drawer-public .workspace-drawer-list li:nth-child(2) {
+  animation-delay: 35ms;
+}
+
+.workspace-drawer-public .workspace-drawer-list li:nth-child(3) {
+  animation-delay: 70ms;
+}
+
+.workspace-drawer-public .workspace-drawer-list li:nth-child(4) {
+  animation-delay: 105ms;
+}
+
+.workspace-drawer-public .workspace-drawer-list li:nth-child(5) {
+  animation-delay: 140ms;
+}
+
+.workspace-drawer-public .workspace-drawer-language {
+  animation-delay: 165ms;
+}
+
+.workspace-drawer-public .workspace-drawer-footer {
+  animation-delay: 190ms;
+}
+
+.workspace-drawer-public .workspace-drawer-language-options {
+  border-color: rgba(242, 216, 141, 0.14);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.workspace-drawer-public .workspace-drawer-language-link {
+  border-color: transparent;
+  color: rgba(246, 241, 232, 0.74);
+  background: transparent;
+}
+
+.workspace-drawer-public .workspace-drawer-link:hover,
+.workspace-drawer-public .workspace-drawer-link.router-link-active {
+  color: #f2d88d;
+  background: rgba(242, 216, 141, 0.055);
+  box-shadow: inset 2px 0 0 rgba(242, 216, 141, 0.82);
+}
+
+.workspace-drawer-public .workspace-drawer-language-link:hover,
+.workspace-drawer-public .workspace-drawer-language-link[aria-current='page'] {
+  color: #f2d88d;
+  background: rgba(242, 216, 141, 0.08);
+}
+
+.workspace-drawer-public .workspace-drawer-footer {
+  border-top-color: rgba(242, 216, 141, 0.14);
+  background: rgba(8, 19, 33, 0.58);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.workspace-drawer-public .workspace-drawer-link-cta {
+  min-height: 2.6rem;
+  justify-content: center;
+  border: 1px solid rgba(242, 216, 141, 0.16);
+  border-radius: 10px;
+}
+
+.workspace-drawer-public .workspace-drawer-link-cta--secondary {
+  color: rgba(246, 241, 232, 0.86);
+  background: transparent;
+}
+
+.workspace-drawer-public .workspace-drawer-link-cta--primary {
+  color: #111318;
+  background: linear-gradient(135deg, #f2d88d, #bf8f2e);
+  border-color: transparent;
+}
+
+.workspace-drawer-public .workspace-drawer-close {
+  color: #f6f1e8;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(242, 216, 141, 0.18);
+}
+
+@keyframes publicDrawerItemIn {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .workspace-drawer .menu-master-caret {
@@ -1875,6 +2284,28 @@ onBeforeUnmount(() => {
 .workspace-drawer-slide-leave-to {
   opacity: 0;
   transform: translateX(-18px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-drawer-fade-enter-active,
+  .workspace-drawer-fade-leave-active,
+  .workspace-drawer-slide-enter-active,
+  .workspace-drawer-slide-leave-active,
+  .workspace-drawer-public .workspace-drawer-link,
+  .workspace-drawer-public .workspace-drawer-language-link,
+  .workspace-drawer-public .workspace-drawer-list li,
+  .workspace-drawer-public .workspace-drawer-language,
+  .workspace-drawer-public .workspace-drawer-footer {
+    animation: none;
+    transition: none;
+  }
+
+  .workspace-drawer-slide-enter-from,
+  .workspace-drawer-slide-leave-to,
+  .workspace-drawer-public .workspace-drawer-link:hover {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .crew-menu-enter-active,
@@ -2030,7 +2461,7 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1024px) {
   .brand-cluster,
   .actions-cluster,
   .workspace-brand,
@@ -2149,18 +2580,22 @@ onBeforeUnmount(() => {
   }
 
   .public-topbar {
+    grid-template-columns: 1fr;
+    min-height: 4.75rem;
     padding: 0.9rem 0.85rem 1rem;
   }
 
-  .public-mobile-head {
+  .public-topbar .brand-cluster.public-mobile-head {
     display: grid;
     grid-template-columns: auto 1fr auto;
     width: 100%;
     align-items: center;
+    gap: 0.75rem;
   }
 
   .public-mobile-toggle {
-    color: #111111;
+    display: inline-grid;
+    color: #f6f1e8;
   }
 
   .public-mobile-head .brand-wordmark,
@@ -2173,6 +2608,7 @@ onBeforeUnmount(() => {
 
   .public-topbar .main-links,
   .public-topbar .utility-links,
+  .public-topbar .language-switcher,
   .public-topbar .actions-cluster {
     display: none;
   }

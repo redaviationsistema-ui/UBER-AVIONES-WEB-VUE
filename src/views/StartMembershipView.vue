@@ -1,217 +1,210 @@
+<script setup>
+import SiteFooter from '../components/SiteFooter.vue'
+import {
+  PremiumButton,
+  PremiumHero,
+  PublicContainer,
+  PublicLayout,
+  PublicSection,
+  PublicSectionTitle,
+} from '../components/public'
+
+const heroImage =
+  'https://images.unsplash.com/photo-1569154941061-e231b4725ef1?auto=format&fit=crop&w=1800&q=82'
+
+const options = [
+  {
+    eyebrow: 'Opción 1',
+    title: 'Reserva libre para comenzar de inmediato',
+    description:
+      'Ideal para clientes ocasionales o primeras reservas que desean cotizar y solicitar un vuelo sin membresía obligatoria.',
+    items: [
+      'Cotiza, elige aeronave y solicita tu vuelo sin membresía obligatoria.',
+      'Seguimiento comercial, historial y experiencia digital desde plataforma.',
+      'Perfecto para probar el producto antes de comprometerte.',
+    ],
+    cta: 'Cotizar renta',
+    link: '/renta-aeronaves',
+  },
+  {
+    eyebrow: 'Opción 2',
+    title: 'Una experiencia premium para clientes frecuentes y empresas',
+    description:
+      'Para cuentas que necesitan prioridad comercial, usuarios, rutas, preferencias o una relación más acompañada.',
+    items: [
+      'Gestión de múltiples usuarios, rutas, preferencias y aprobaciones.',
+      'Concierge y control operativo reforzado cuando la operación lo justifique.',
+      'Ideal para movilidad aérea corporativa y clientes premium recurrentes.',
+    ],
+    cta: 'Comunícate con ventas',
+    link: '/membresias/contacto',
+  },
+]
+
+const resources = [
+  {
+    title: 'Guía Sky Access',
+    description: 'Conoce cuándo conviene subir de nivel y qué beneficios se activan después de reservar.',
+    link: '/membresias',
+    cta: 'Ver beneficios',
+  },
+  {
+    title: 'Prioriza viajes ejecutivos',
+    description: 'Organiza vuelos para directivos, equipos comerciales o clientes importantes.',
+    link: '/renta-aeronaves',
+    cta: 'Cotizar renta',
+  },
+  {
+    title: 'Movilidad aérea premium',
+    description: 'Crea una experiencia más eficiente con soporte, concierge y cobertura avanzada.',
+    link: '/plataforma',
+    cta: 'Conoce la plataforma',
+  },
+]
+</script>
+
 <template>
-  <main class="start-page">
-    <section class="hero">
-      <h1>Hay 2 maneras de crecer con Sky Group</h1>
-      <p>
-        Puedes reservar desde ahora sin suscripcion, o activar una capa premium cuando tu volumen,
-        tus ahorros o tu operacion ya lo justifiquen.
-      </p>
-    </section>
+  <div class="start-page">
+    <PublicLayout>
+      <PremiumHero
+        eyebrow="Comenzar membresía"
+        title="Elija la forma adecuada de avanzar con Sky Group."
+        description="Puede reservar desde ahora sin suscripción, o solicitar una capa premium cuando su volumen, sus necesidades o su operación lo justifiquen."
+        :image="heroImage"
+        image-alt="Cabina ejecutiva de aeronave privada"
+      >
+        <template #actions>
+          <PremiumButton to="/renta-aeronaves" variant="premium">Cotizar renta</PremiumButton>
+          <PremiumButton to="/membresias/contacto" variant="secondary">Comunícate con ventas</PremiumButton>
+        </template>
+      </PremiumHero>
 
-    <section class="options-grid">
-      <article class="option-card">
-        <div class="visual visual-one"></div>
+      <PublicSection>
+        <PublicContainer>
+          <div class="options-grid">
+            <article v-for="option in options" :key="option.title" class="option-card">
+              <span>{{ option.eyebrow }}</span>
+              <h2>{{ option.title }}</h2>
+              <p>{{ option.description }}</p>
+              <ul>
+                <li v-for="item in option.items" :key="item">{{ item }}</li>
+              </ul>
+              <PremiumButton :to="option.link" variant="primary">{{ option.cta }}</PremiumButton>
+            </article>
+          </div>
+        </PublicContainer>
+      </PublicSection>
 
-        <h2>Reserva libre para comenzar de inmediato</h2>
+      <PublicSection class="resources-section">
+        <PublicContainer>
+          <PublicSectionTitle
+            eyebrow="Recursos"
+            title="¿Necesita más tiempo para comenzar?"
+            description="Consulte estos recursos para entender cómo Sky Group combina reserva libre, membresía opcional y operación aérea premium."
+          />
 
-        <ul>
-          <li>Ideal para clientes ocasionales o primeras reservas.</li>
-          <li>Cotiza, elige aeronave y solicita tu vuelo sin membresia obligatoria.</li>
-          <li>Seguimiento comercial, historial y experiencia digital desde plataforma.</li>
-          <li>Perfecto para probar el producto antes de comprometerte.</li>
-        </ul>
+          <div class="resources-grid">
+            <article v-for="resource in resources" :key="resource.title" class="resource-card">
+              <h3>{{ resource.title }}</h3>
+              <p>{{ resource.description }}</p>
+              <PremiumButton :to="resource.link" variant="tertiary">{{ resource.cta }}</PremiumButton>
+            </article>
+          </div>
+        </PublicContainer>
+      </PublicSection>
+    </PublicLayout>
 
-        <RouterLink to="/renta-aeronaves" class="primary-btn"> Cotizar renta </RouterLink>
-      </article>
-
-      <article class="option-card">
-        <div class="visual visual-two"></div>
-
-        <h2>Una experiencia premium para clientes frecuentes y empresas</h2>
-
-        <ul>
-          <li>Para cuentas que necesitan prioridad, credito o facturacion centralizada.</li>
-          <li>Gestion de multiples usuarios, rutas, preferencias y aprobaciones.</li>
-          <li>Mejor tarifa, menor fee, concierge y control operativo reforzado.</li>
-          <li>Ideal para movilidad aerea corporativa y clientes premium recurrentes.</li>
-        </ul>
-
-        <RouterLink to="/membresias/contacto" class="primary-btn">
-          Comunícate con ventas
-        </RouterLink>
-      </article>
-    </section>
-
-    <section class="resources">
-      <h2>¿Necesitas más tiempo para comenzar?</h2>
-      <p>
-        Consulta estos recursos para entender como Sky Group combina reserva libre, membresia
-        opcional y operacion aerea premium.
-      </p>
-
-      <div class="resources-grid">
-        <article>
-          <span>▣</span>
-          <h3>Guia Sky Access</h3>
-          <p>
-            Conoce cuando conviene subir de nivel y que beneficios se activan despues de reservar.
-          </p>
-          <RouterLink to="/membresias">Ver beneficios</RouterLink>
-        </article>
-
-        <article>
-          <span>✈</span>
-          <h3>Prioriza viajes ejecutivos</h3>
-          <p>Organiza vuelos para directivos, equipos comerciales o clientes importantes.</p>
-          <RouterLink to="/renta-aeronaves">Cotizar renta</RouterLink>
-        </article>
-
-        <article>
-          <span>★</span>
-          <h3>Movilidad aérea premium</h3>
-          <p>Crea una experiencia más eficiente con soporte, concierge y cobertura avanzada.</p>
-          <RouterLink to="/plataforma">Conoce la plataforma</RouterLink>
-        </article>
-      </div>
-    </section>
-  </main>
+    <SiteFooter />
+  </div>
 </template>
 
 <style scoped>
 .start-page {
   min-height: 100vh;
-  background: #f4f7ff;
-  color: #111;
+  background: var(--public-navy, #07090d);
+  color: var(--public-cream, #f6f1e8);
 }
 
-.hero {
-  max-width: 900px;
-  margin: auto;
-  padding: 5rem 1.5rem 3rem;
-  text-align: center;
-}
-
-.hero h1 {
-  margin: 0;
-  font-size: clamp(2.8rem, 6vw, 5rem);
-  line-height: 1;
-  letter-spacing: -0.05em;
-}
-
-.hero p {
-  max-width: 680px;
-  margin: 1.4rem auto 0;
-  color: #445;
-  font-size: 1.1rem;
-  line-height: 1.7;
-}
-
-.options-grid {
+.options-grid,
+.resources-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 3rem;
-  max-width: 1250px;
-  margin: auto;
-  padding: 2rem 1.5rem 5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.option-card,
+.resource-card {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  border: 1px solid rgba(242, 216, 141, 0.14);
+  border-radius: var(--public-radius);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  box-shadow: var(--public-shadow);
 }
 
 .option-card {
-  padding: 2rem;
-  border-radius: 28px;
-  background: white;
+  background: var(--public-white);
 }
 
-.visual {
-  height: 260px;
-  margin-bottom: 2rem;
-  border-radius: 22px;
-  background: #dbe7ff;
+.option-card span {
+  color: var(--public-gold-deep);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
-.visual-one {
-  background:
-    radial-gradient(circle at 70% 40%, #ffd37a 0 12%, transparent 13%),
-    linear-gradient(135deg, #dbe7ff, #a9c7ff);
-}
-
-.visual-two {
-  background:
-    radial-gradient(circle at 60% 35%, #ffffff 0 10%, transparent 11%),
-    linear-gradient(135deg, #cfe0ff, #7aa4ff);
-}
-
-.option-card h2 {
-  margin: 0 0 1.4rem;
-  font-size: clamp(1.8rem, 3vw, 2.8rem);
+.option-card h2,
+.resource-card h3 {
+  margin: 0;
+  font-family: var(--public-font-heading);
   line-height: 1.08;
 }
 
+.option-card h2 {
+  color: var(--public-ink);
+  font-size: clamp(1.8rem, 3vw, 2.8rem);
+}
+
+.option-card p,
+.option-card li {
+  color: var(--public-muted-dark);
+  line-height: 1.7;
+}
+
 .option-card ul {
-  margin: 0 0 2rem;
-  padding-left: 1.2rem;
-  color: #333;
-  line-height: 1.7;
-}
-
-.primary-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 48px;
-  padding: 0 1.4rem;
-  border-radius: 10px;
-  background: #000;
-  color: white;
-  font-weight: 900;
-  text-decoration: none;
-}
-
-.resources {
-  padding: 5rem 1.5rem;
-  background: white;
-}
-
-.resources > h2,
-.resources > p,
-.resources-grid {
-  max-width: 1250px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.resources h2 {
-  font-size: clamp(2rem, 4vw, 3rem);
-  margin-bottom: 1rem;
-}
-
-.resources > p {
-  color: #555;
-  max-width: 720px;
-  margin-bottom: 3rem;
-  line-height: 1.7;
-}
-
-.resources-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3rem;
+  gap: 0.65rem;
+  margin: 0;
+  padding-left: 1.2rem;
 }
 
-.resources-grid span {
-  font-size: 2rem;
+.resources-section {
+  background: linear-gradient(180deg, rgba(13, 18, 27, 0.68), rgba(5, 7, 11, 0.44));
 }
 
-.resources-grid p {
-  color: #555;
+.resources-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: clamp(1.8rem, 4vw, 3rem);
+}
+
+.resource-card {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.025)),
+    rgba(13, 18, 27, 0.78);
+}
+
+.resource-card h3 {
+  color: var(--public-white);
+  font-size: 1.35rem;
+}
+
+.resource-card p {
+  color: rgba(246, 241, 232, 0.72);
   line-height: 1.7;
 }
 
-.resources-grid a {
-  color: #000;
-  font-weight: 800;
-}
-
-@media (max-width: 900px) {
+@media (max-width: 920px) {
   .options-grid,
   .resources-grid {
     grid-template-columns: 1fr;

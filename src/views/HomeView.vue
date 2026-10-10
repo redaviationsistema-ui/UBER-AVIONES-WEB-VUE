@@ -17,8 +17,8 @@ const shouldRenderPublicHome = computed(() => auth.initialized && !auth.isAuthen
 
 <style scoped>
 .home-page {
-  background: #ffffff;
-  color: #111111;
+  background: var(--public-navy, #07090d);
+  color: var(--public-cream, #f6f1e8);
 }
 
 .role-entry {

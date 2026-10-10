@@ -1084,8 +1084,11 @@ onBeforeUnmount(() => {
     <template v-if="isCrewRole">
       <section class="register-block">
         <div class="block-head">
-          <p class="eyebrow">Licencia de sobrecargo</p>
-          <p class="block-copy">Sube la licencia y escaneala para completar automaticamente los datos del documento.</p>
+          <span class="block-index">03</span>
+          <div>
+            <p class="eyebrow">Identificación oficial</p>
+            <p class="block-copy">Sube la licencia y escanéala para completar los datos del documento.</p>
+          </div>
         </div>
 
         <div class="license-upload-row">
@@ -1231,10 +1234,13 @@ onBeforeUnmount(() => {
     <template v-else>
       <section class="register-block">
         <div class="block-head">
-          <p class="eyebrow">Identificación oficial</p>
-          <p class="block-copy">
-            Captura los datos manualmente, sube frente y reverso, y guarda un solo PDF antes de continuar.
-          </p>
+          <span class="block-index">03</span>
+          <div>
+            <p class="eyebrow">Identificación oficial</p>
+            <p class="block-copy">
+              Captura los datos manualmente, sube frente y reverso, y guarda un solo PDF antes de continuar.
+            </p>
+          </div>
         </div>
 
         <div class="form-grid">
@@ -1458,7 +1464,9 @@ onBeforeUnmount(() => {
     <section v-if="showBiometricPanel" class="verification-panel">
       <div class="verification-head">
         <div>
-          <p class="eyebrow">Registro biometrico</p>
+          <span class="block-index">04</span>
+          <p class="eyebrow">Verificación y estado documental</p>
+          <p class="block-copy">Validación biométrica y seguimiento de identidad.</p>
         </div>
         <strong
           class="verification-badge"

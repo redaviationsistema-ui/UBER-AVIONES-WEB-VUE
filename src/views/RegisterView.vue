@@ -128,11 +128,7 @@ const selectedRoleLabel = computed(() => roleLabels[form.role] || 'Cliente')
 const isLastStep = computed(() => currentStep.value === wizardSteps.value.length - 1)
 const isProviderRole = computed(() => form.role === 'provider')
 const registerIntroCopy = computed(() =>
-  form.role === 'sobrecargo'
-    ? 'Define primero el rol de acceso, completa los datos del usuario, registra la licencia de sobrecargo y al final crea el correo y la contrasena.'
-    : isProviderRole.value
-      ? 'Define primero el rol de acceso, captura la empresa y su representante legal, registra la documentacion y al final crea el correo y la contrasena.'
-      : 'Define primero el rol de acceso, completa los datos del usuario, registra la selfie biometrica y al final crea el correo y la contrasena. Si el rol es cliente, entrara primero a una cotizacion gratis y despues podra activar la membresia mensual de USD $115.',
+  'Registre su perfil para acceder a los servicios, herramientas y experiencia digital de Sky Group Aviation.',
 )
 const loginRoute = computed(() =>
   form.role === 'client'
@@ -805,12 +801,12 @@ async function submit() {
     <section class="register-shell">
       <aside class="register-aside">
         <RouterLink to="/" class="brand" aria-label="Sky Group">
-          <BrandLogo variant="dark" :width="280" />
+          <BrandLogo variant="light" :width="220" />
         </RouterLink>
 
         <div class="aside-copy">
           <p class="eyebrow">Nuevo usuario</p>
-          <h1>Crea una cuenta por pasos.</h1>
+          <h1>Cree su acceso a la plataforma</h1>
           <p>{{ registerIntroCopy }}</p>
         </div>
 

@@ -21,10 +21,10 @@ defineProps({
       <small>
         {{
           role === 'client'
-            ? 'Registrarse, cotizar gratis y luego activar membresia'
+            ? 'Solicite vuelos, acceda a sus servicios y gestione su experiencia.'
             : role === 'provider'
-              ? 'Gestionar operacion y flota'
-              : 'Acceso de tripulacion'
+              ? 'Administre operación, disponibilidad y colaboración comercial.'
+              : 'Acceso asignado para funciones y operación de tripulación.'
         }}
       </small>
     </button>

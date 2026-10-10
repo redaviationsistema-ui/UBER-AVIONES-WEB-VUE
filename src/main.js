@@ -4,10 +4,12 @@ import App from './App.vue'
 import router from './router'
 import { pinia } from './stores'
 import { useAuthStore } from './stores/auth'
+import { publicReveal } from './directives/publicReveal'
 
 //console.log('[Bootstrap] main.js iniciado')
 
 const app = createApp(App)
+app.directive('public-reveal', publicReveal)
 
 try {
   app.use(pinia)

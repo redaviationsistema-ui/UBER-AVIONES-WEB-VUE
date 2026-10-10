@@ -14,7 +14,8 @@ import BrandLogo from './BrandLogo.vue'
           seguimiento centralizado.
         </p>
 
-        <div class="store-links" aria-label="Aplicaciones moviles disponibles proximamente">
+        <div class="store-links" aria-label="Descarga la aplicacion movil">
+          <!-- Google Play queda preparado para habilitarse cuando la app Android este disponible.
           <span class="store-badge" aria-label="Google Play disponible proximamente">
             <span class="store-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" role="img">
@@ -35,8 +36,15 @@ import BrandLogo from './BrandLogo.vue'
               <strong>Google Play</strong>
             </span>
           </span>
+          -->
 
-          <span class="store-badge" aria-label="App Store disponible proximamente">
+          <a
+            class="store-badge"
+            href="https://apps.apple.com/mx/app/sky-group/id6774318417"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Descargar Sky Group en App Store"
+          >
             <span class="store-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" role="img">
                 <path
@@ -49,7 +57,7 @@ import BrandLogo from './BrandLogo.vue'
               <small>Consiguelo en</small>
               <strong>App Store</strong>
             </span>
-          </span>
+          </a>
         </div>
       </div>
 

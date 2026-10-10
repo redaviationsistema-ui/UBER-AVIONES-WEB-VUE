@@ -27,7 +27,7 @@ function setLanguage(language) {
       </nav>
     </header>
 
-    <section class="language-content">
+    <section v-public-reveal class="language-content">
       <RouterLink to="/membresias" class="close-btn">×</RouterLink>
 
       <h1>Seleccionar mi idioma preferido</h1>
@@ -156,6 +156,27 @@ function setLanguage(language) {
   .language-options {
     grid-template-columns: 1fr;
     gap: 2rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .language-header {
+    height: 68px;
+  }
+
+  .language-content {
+    min-height: calc(100vh - 68px);
+    padding: 4rem 1rem;
+  }
+
+  .language-content h1 {
+    margin-bottom: 3.5rem;
+    font-size: clamp(2rem, 11vw, 2.8rem);
+  }
+
+  .language-options button {
+    min-height: 54px;
+    font-size: 1.15rem;
   }
 }
 </style>

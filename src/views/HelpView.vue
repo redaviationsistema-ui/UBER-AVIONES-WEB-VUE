@@ -1,11 +1,11 @@
 <template>
   <main class="help-page">
-    <section class="hero">
+    <section v-public-reveal class="hero">
       <h1>Centro de ayuda</h1>
       <p>Asistencia, preguntas frecuentes y soporte operativo.</p>
     </section>
 
-    <section class="faq-list">
+    <section v-public-reveal class="faq-list">
       <div class="faq-card">
         <h2>¿Cómo cotizo?</h2>
         <p>Selecciona base, fechas y categoría desde Renta de aeronaves.</p>
@@ -48,5 +48,25 @@
   padding: 2rem;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.04);
+}
+
+@media (max-width: 720px) {
+  .help-page {
+    padding: 4.5rem 1rem;
+  }
+
+  .hero {
+    margin-bottom: 2.5rem;
+  }
+
+  .hero h1 {
+    font-size: clamp(2.1rem, 11vw, 3.1rem);
+    line-height: 1;
+  }
+
+  .faq-card {
+    padding: 1.25rem;
+    border-radius: 14px;
+  }
 }
 </style>
