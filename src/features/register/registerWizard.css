@@ -1,11 +1,11 @@
 .register-page {
-  --register-navy: #0e1a2b;
-  --register-steel: #1e3148;
-  --register-soft: #eef2f5;
+  --register-navy: #142237;
+  --register-steel: #203149;
+  --register-soft: #f3f5f7;
   --register-white: #ffffff;
   --register-ink: #16202a;
-  --register-muted: #667281;
-  --register-accent: #b89a5e;
+  --register-muted: #667085;
+  --register-accent: #b79a64;
   min-height: 100vh;
   padding: clamp(1.2rem, 4vw, 2rem);
   background:
@@ -95,6 +95,10 @@
 
 .register-page .panel-head {
   margin-bottom: 1.4rem;
+}
+
+.register-page .mobile-register-head {
+  display: none;
 }
 
 .register-page .panel-head h2 {
@@ -218,6 +222,63 @@
   gap: 0.3rem;
 }
 
+.register-page .register-accordion {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.register-page .register-accordion-trigger {
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  border: 0;
+  padding: 1rem;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.register-page .register-accordion-trigger:focus-visible {
+  outline: 3px solid rgba(197, 164, 113, 0.34);
+  outline-offset: -3px;
+}
+
+.register-page .register-accordion-body {
+  display: grid;
+  gap: 0.95rem;
+  padding: 0 1rem 1rem;
+  animation: registerAccordionIn 220ms ease both;
+}
+
+.register-page .section-state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 5.2rem;
+  min-height: 1.8rem;
+  border-radius: 999px;
+  padding: 0 0.7rem;
+  color: var(--register-muted);
+  background: #f2f4f7;
+  font-size: 0.72rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.register-page .section-state.complete {
+  color: #075e43;
+  background: #e7f5ee;
+}
+
+.register-page .section-state.error {
+  color: #b42318;
+  background: #fff0ed;
+}
+
 .register-page .block-copy {
   margin: 0;
   color: var(--register-muted);
@@ -232,6 +293,40 @@
   border-radius: 16px;
   padding: 1.15rem;
   background: #ffffff;
+}
+
+.register-page .register-block--identity {
+  border-color: rgba(197, 164, 113, 0.22);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.99), rgba(248, 250, 252, 0.99));
+}
+
+.register-page .kyc-intro-card {
+  display: grid;
+  gap: 0.3rem;
+  border: 1px solid rgba(197, 164, 113, 0.22);
+  border-radius: 14px;
+  padding: 1rem;
+  background: linear-gradient(135deg, rgba(16, 29, 48, 0.04), rgba(197, 164, 113, 0.08));
+}
+
+.register-page .kyc-intro-card span {
+  color: var(--register-accent);
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.register-page .kyc-intro-card strong {
+  color: var(--register-navy);
+  font-size: 1rem;
+}
+
+.register-page .kyc-intro-card p {
+  margin: 0;
+  color: var(--register-muted);
+  line-height: 1.5;
 }
 
 .register-page .field-action-row {
@@ -567,6 +662,13 @@
     transform 180ms ease;
 }
 
+.register-page .role-option {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: auto;
+  padding: 0.95rem;
+}
+
 .register-page .role-option:hover {
   border-color: rgba(30, 49, 72, 0.28);
   background: #f8fafc;
@@ -575,18 +677,73 @@
 
 .register-page .role-option.selected {
   border-color: var(--register-accent);
-  background:
-    linear-gradient(90deg, rgba(184, 154, 94, 0.2) 0 4px, transparent 4px),
-    linear-gradient(180deg, var(--register-steel), var(--register-navy));
+  background: linear-gradient(180deg, var(--register-steel), var(--register-navy));
   color: #ffffff;
   box-shadow: 0 18px 36px rgba(14, 26, 43, 0.16);
 }
 
-.register-page .role-option span,
+.register-page .role-option-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.65rem;
+  height: 2.65rem;
+  border-radius: 12px;
+  color: var(--register-steel);
+  background: #f1f4f7;
+  transition:
+    color 200ms ease,
+    background 200ms ease,
+    transform 200ms ease;
+}
+
+.register-page .role-option.selected .role-option-icon {
+  color: #ffffff;
+  background: rgba(183, 154, 100, 0.22);
+  transform: scale(1.03);
+}
+
+.register-page .role-option-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.register-page .role-option-copy {
+  display: grid;
+  gap: 0.16rem;
+  min-width: 0;
+}
+
+.register-page .role-option-title,
 .register-page .file-card strong,
 .register-page .client-preview strong {
   font-size: 1rem;
   font-weight: 900;
+}
+
+.register-page .role-option-check {
+  display: inline-grid;
+  place-items: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border: 1px solid rgba(14, 26, 43, 0.16);
+  border-radius: 999px;
+  color: transparent;
+  background: #ffffff;
+  transition:
+    border-color 200ms ease,
+    background 200ms ease,
+    color 200ms ease;
+}
+
+.register-page .role-option.selected .role-option-check {
+  border-color: var(--register-accent);
+  color: var(--register-navy);
+  background: var(--register-accent);
+}
+
+.register-page .role-option-check svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 .register-page .role-option small,
@@ -1238,40 +1395,147 @@
 
 @media (max-width: 760px) {
   .register-page {
-    padding: 0.75rem;
+    padding: 0;
+    background: var(--register-soft);
   }
 
-  .register-page .register-aside,
+  .register-page .register-shell {
+    min-height: 100vh;
+    gap: 0;
+  }
+
+  .register-page .register-aside {
+    display: none;
+  }
+
   .register-page .register-panel {
-    border-radius: 16px;
-    padding: 1.2rem;
+    min-height: 100vh;
+    align-content: start;
+    border: 0;
+    border-radius: 0;
+    padding: 1rem;
+    box-shadow: none;
+  }
+
+  .register-page .mobile-register-head {
+    display: grid;
+    gap: 0.55rem;
+    margin-bottom: 1rem;
+    border-radius: 18px;
+    padding: 1rem;
+    color: #ffffff;
+    background:
+      radial-gradient(circle at top right, rgba(197, 164, 113, 0.2), transparent 42%),
+      linear-gradient(145deg, #101d30, #203149);
+    box-shadow: 0 18px 40px rgba(16, 29, 48, 0.16);
+    animation: registerStepIn 280ms ease both;
+  }
+
+  .register-page .mobile-register-brand {
+    display: inline-flex;
+    justify-self: center;
+    margin-bottom: 0.35rem;
+    color: #ffffff;
+    text-decoration: none;
+  }
+
+  .register-page .mobile-step-count {
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.82rem;
+    font-weight: 800;
+  }
+
+  .register-page .mobile-progress-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .register-page .mobile-progress-bar span {
+    height: 0.28rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+  }
+
+  .register-page .mobile-progress-bar span.active {
+    background: var(--register-accent);
+  }
+
+  .register-page .mobile-register-head .eyebrow {
+    margin: 0.35rem 0 0;
+  }
+
+  .register-page .mobile-register-head h2 {
+    margin: 0;
+    color: #ffffff;
+    font-size: clamp(1.55rem, 8vw, 2rem);
+    line-height: 1.05;
+  }
+
+  .register-page .mobile-register-head p:not(.eyebrow) {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.76);
+    line-height: 1.45;
+  }
+
+  .register-page .mobile-register-head .eyebrow {
+    color: var(--register-accent);
+  }
+
+  .register-page .panel-head {
+    display: none;
+  }
+
+  .register-page .register-form {
+    gap: 0.95rem;
+    animation: registerStepIn 300ms ease both;
   }
 
   .register-page .role-grid,
   .register-page .file-grid,
   .register-page .form-grid {
     grid-template-columns: 1fr;
+    gap: 0.7rem;
   }
 
   .register-page .license-upload-row {
     grid-template-columns: 1fr;
   }
 
-  .register-page .brand {
-    justify-content: flex-start;
+  .register-page .role-option {
+    min-height: 4.55rem;
+    border-radius: 14px;
+    padding: 0.8rem;
   }
 
-  .register-page .aside-copy h1,
-  .register-page .panel-head h2 {
-    font-size: clamp(1.7rem, 9vw, 2.3rem);
+  .register-page .role-option-icon {
+    width: 2.4rem;
+    height: 2.4rem;
   }
 
-  .register-page .register-aside {
-    gap: 1rem;
+  .register-page .role-option-title {
+    font-size: 0.98rem;
   }
 
-  .register-page .progress-dot {
-    font-size: 0.9rem;
+  .register-page .role-option small {
+    font-size: 0.86rem;
+    line-height: 1.32;
+  }
+
+  .register-page .register-accordion-trigger {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0.9rem;
+  }
+
+  .register-page .section-state {
+    grid-column: 2;
+    justify-self: start;
+    min-height: 1.55rem;
+    min-width: auto;
+  }
+
+  .register-page .register-accordion-body {
+    padding: 0 0.9rem 0.9rem;
   }
 }
 
@@ -1306,20 +1570,69 @@
 
 @media (max-width: 620px) {
   .register-page {
-    padding: 0.75rem;
+    padding: 0;
   }
 
-  .register-page .register-aside,
   .register-page .register-panel {
-    border-radius: 18px;
+    padding: 1rem;
   }
 
   .register-page .wizard-actions {
     grid-template-columns: 1fr;
+    gap: 0.65rem;
   }
 
   .register-page .wizard-actions .primary-button {
+    order: 1;
     justify-self: stretch;
     min-width: 0;
+    min-height: 48px;
+  }
+
+  .register-page .wizard-actions .secondary-button {
+    order: 2;
+    min-height: auto;
+    border: 0;
+    color: var(--register-muted);
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .register-page .register-links {
+    justify-content: center;
+    gap: 0.35rem;
+    font-size: 0.92rem;
+  }
+}
+
+@keyframes registerStepIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes registerAccordionIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .register-page *,
+  .register-page *::before,
+  .register-page *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -66,7 +66,6 @@ import BrandLogo from './BrandLogo.vue'
           <h3>Plataforma</h3>
           <RouterLink to="/servicios">Servicios</RouterLink>
           <RouterLink to="/plataforma">Vista general</RouterLink>
-          <RouterLink to="/membresias">Membresias</RouterLink>
           <RouterLink to="/cobertura">Cobertura</RouterLink>
         </section>
 

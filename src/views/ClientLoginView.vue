@@ -75,6 +75,15 @@ function backToIdentifier() {
   showPassword.value = false
 }
 
+function goBack() {
+  if (window.history.length > 1) {
+    router.back()
+    return
+  }
+
+  router.push({ name: 'renta-aeronaves' })
+}
+
 async function submit() {
   errorMessage.value = ''
 
@@ -141,6 +150,16 @@ async function submit() {
 
       <section class="login-panel">
         <div class="login-card">
+          <button type="button" class="back-button" aria-label="Regresar" @click="goBack">
+            <svg class="back-button__icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M11.67 4.22 13.08 5.64 7.72 11H20v2H7.72l5.36 5.36-1.41 1.42L3.88 12l7.79-7.78Z"
+              />
+            </svg>
+            <span>Regresar</span>
+          </button>
+
           <RouterLink to="/" class="brand" aria-label="Sky Group">
             <BrandLogo variant="dark" :width="220" />
           </RouterLink>
@@ -466,6 +485,38 @@ async function submit() {
     0 8px 22px rgba(10, 18, 28, 0.06);
 }
 
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  margin-bottom: 1rem;
+  border: 1px solid #d9e0e7;
+  border-radius: 999px;
+  padding: 0 0.95rem 0 0.75rem;
+  color: #27313d;
+  background: #f8fafb;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    transform 0.18s ease,
+    background 0.18s ease;
+}
+
+.back-button:hover {
+  border-color: #b9c4cf;
+  background: #eef2f5;
+  transform: translateY(-1px);
+}
+
+.back-button__icon {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
 .brand {
   display: flex;
   width: 100%;
@@ -712,28 +763,25 @@ async function submit() {
 
 @media (max-width: 720px) {
   .client-login-page {
-    background: linear-gradient(180deg, #0c1622 0%, #142131 24%, #f4f1ea 24%, #f7f7f6 100%);
+    background: linear-gradient(180deg, #f4f1ea 0%, #f7f7f6 100%);
   }
 
   .login-visual-panel {
-    min-height: auto;
-  }
-
-  .visual-content {
-    gap: 1.5rem;
-  }
-
-  .metrics-grid {
-    grid-template-columns: 1fr;
+    display: none;
   }
 
   .login-panel {
+    min-height: 100vh;
     padding: 1rem;
   }
 
   .login-card {
     padding: 1.4rem;
     border-radius: 22px;
+  }
+
+  .back-button {
+    margin-bottom: 0.85rem;
   }
 
   .login-copy h2 {

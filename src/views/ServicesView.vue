@@ -31,17 +31,6 @@ const serviceBlocks = [
       'https://images.unsplash.com/photo-1540962351504-03099e0a754b?auto=format&fit=crop&w=1400&q=82',
   },
   {
-    eyebrow: 'Programas',
-    title: 'Membresías',
-    description:
-      'Explore programas para clientes frecuentes, empresas y perfiles que buscan beneficios informativos y una experiencia más acompañada.',
-    items: ['Cuenta cliente', 'Beneficios premium', 'Seguimiento comercial'],
-    cta: 'Conocer membresías',
-    link: '/membresias',
-    image:
-      'https://images.unsplash.com/photo-1489515217757-5fd1be406fef?auto=format&fit=crop&w=1400&q=82',
-  },
-  {
     eyebrow: 'Planeación anticipada',
     title: 'Sky Group Reserve',
     description:
@@ -59,7 +48,7 @@ const serviceBlocks = [
       'Alternativas aeronáuticas para vuelos ejecutivos, coordinación comercial y necesidades empresariales específicas.',
     items: ['Vuelos ejecutivos', 'Coordinación comercial', 'Alternativas aeronáuticas'],
     cta: 'Contactar a Sky Group',
-    link: '/membresias/contacto',
+    link: '/servicios',
     image:
       'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1400&q=82',
   },
@@ -125,7 +114,7 @@ const requestSteps = [
               presentamos alternativas que responden a las necesidades de pasajeros, empresas y
               participantes del sector aeronáutico.
             </p>
-            <PremiumButton to="/membresias/contacto" variant="tertiary">
+            <PremiumButton to="/renta-aeronaves" variant="tertiary">
               Conversar con un asesor
             </PremiumButton>
           </PublicImageSection>
@@ -218,7 +207,7 @@ const requestSteps = [
             </template>
             <template #actions>
               <PremiumButton to="/renta-aeronaves" variant="premium">Solicitar cotización</PremiumButton>
-              <PremiumButton to="/membresias/contacto" variant="secondary">
+              <PremiumButton to="/renta-aeronaves" variant="secondary">
                 Contactar a Sky Group Aviation
               </PremiumButton>
             </template>

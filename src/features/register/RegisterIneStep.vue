@@ -19,9 +19,10 @@ import { DOCUMENT_TYPE_OPTIONS, normalizeDocumentType } from './documentScannerC
 const props = defineProps({
   form: { type: Object, required: true },
   errors: { type: Object, default: () => ({}) },
+  activeSection: { type: String, default: '' },
 })
 
-const emit = defineEmits(['file-selected', 'update-field', 'merge-fields'])
+const emit = defineEmits(['file-selected', 'update-field', 'merge-fields', 'set-section'])
 
 const cameraLoading = ref(false)
 const capturing = ref(false)
@@ -188,6 +189,25 @@ const responseState = computed(() => {
     tone: 'searching',
   }
 })
+
+const providerIdentityFields = ['documentType', 'documentNumber', 'documentExpiration', 'nationality', 'ineCurp', 'ineFront', 'ineBack', 'identificationUpload']
+const identitySectionHasError = computed(() => providerIdentityFields.some((field) => Boolean(fieldError(field))))
+const identitySectionComplete = computed(() =>
+  Boolean(props.form.documentNumber && props.form.ineFront && props.form.ineBack && props.form.identificationDocumentUrl),
+)
+const identitySectionState = computed(() => {
+  if (identitySectionHasError.value) return 'Con errores'
+  if (identitySectionComplete.value) return 'Completo'
+  return isProviderRole.value && props.activeSection === 'identity' ? 'En curso' : 'Pendiente'
+})
+
+function isIdentitySectionOpen() {
+  return !isProviderRole.value || props.activeSection === 'identity'
+}
+
+function setProviderSection(section) {
+  emit('set-section', section)
+}
 
 function updateField(field, value) {
   const normalizedValue = field === 'name' ? String(value || '').toUpperCase() : value
@@ -1232,8 +1252,29 @@ onBeforeUnmount(() => {
     </template>
 
     <template v-else>
-      <section class="register-block">
-        <div class="block-head">
+      <section class="register-block register-accordion register-block--identity" :class="{ open: isIdentitySectionOpen() }">
+        <button
+          v-if="isProviderRole"
+          type="button"
+          class="block-head register-accordion-trigger"
+          @click="setProviderSection('identity')"
+        >
+          <span class="block-index">03</span>
+          <div>
+            <p class="eyebrow">Verificación de identidad</p>
+            <p class="block-copy">
+              Proceso KYC documental para habilitar el alta del operador.
+            </p>
+          </div>
+          <strong
+            class="section-state"
+            :class="{ complete: identitySectionComplete, error: identitySectionHasError }"
+          >
+            {{ identitySectionState }}
+          </strong>
+        </button>
+
+        <div v-else class="block-head">
           <span class="block-index">03</span>
           <div>
             <p class="eyebrow">Identificación oficial</p>
@@ -1241,6 +1282,13 @@ onBeforeUnmount(() => {
               Captura los datos manualmente, sube frente y reverso, y guarda un solo PDF antes de continuar.
             </p>
           </div>
+        </div>
+
+        <div v-show="isIdentitySectionOpen()" class="register-accordion-body">
+        <div v-if="isProviderRole" class="kyc-intro-card">
+          <span>KYC corporativo</span>
+          <strong>Documento oficial del representante legal</strong>
+          <p>La información se conserva como pendiente hasta que el sistema confirme el PDF guardado y los estados reales del backend.</p>
         </div>
 
         <div class="form-grid">
@@ -1458,6 +1506,7 @@ onBeforeUnmount(() => {
         <small v-if="fieldError('identificationUpload')" class="field-error">
           {{ fieldError('identificationUpload') }}
         </small>
+        </div>
       </section>
     </template>
 

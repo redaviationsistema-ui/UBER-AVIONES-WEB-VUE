@@ -45,14 +45,6 @@ const services = [
     cta: 'Solicitar cotización',
   },
   {
-    eyebrow: 'Programas',
-    title: 'Membresías Sky Access',
-    description:
-      'Beneficios informativos para clientes frecuentes que buscan una experiencia más eficiente y acompañada.',
-    link: '/membresias',
-    cta: 'Ver membresías',
-  },
-  {
     eyebrow: 'Operación',
     title: 'Plataforma de operadores',
     description:
@@ -87,23 +79,6 @@ const destinations = [
     region: 'Destino premium',
     image:
       'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=78',
-  },
-]
-
-const membershipBlocks = [
-  {
-    title: 'Membresías',
-    description:
-      'Explore programas diseñados para clientes que buscan beneficios, prioridad informativa y una experiencia más acompañada.',
-    link: '/membresias',
-    cta: 'Explorar membresías',
-  },
-  {
-    title: 'Sky Group Reserve',
-    description:
-      'Planee con anticipación vuelos privados para agendas ejecutivas, viajes familiares o movimientos estratégicos.',
-    link: '/renta-aeronaves',
-    cta: 'Planificar vuelo',
   },
 ]
 
@@ -359,19 +334,6 @@ function openAvailability() {
 
     <PublicSection>
       <PublicContainer>
-        <div class="membership-grid">
-          <article v-for="block in membershipBlocks" :key="block.title" class="membership-block">
-            <span>{{ block.title }}</span>
-            <h2>Más beneficios. Una experiencia diseñada para usted.</h2>
-            <p>{{ block.description }}</p>
-            <PremiumButton :to="block.link" variant="premium">{{ block.cta }}</PremiumButton>
-          </article>
-        </div>
-      </PublicContainer>
-    </PublicSection>
-
-    <PublicSection>
-      <PublicContainer>
         <PublicImageSection :image="enterpriseImage" image-alt="Aeronave ejecutiva en operación" reverse>
           <p class="public-eyebrow">Empresas y operadores</p>
           <h2>Soluciones aeronáuticas que impulsan sus operaciones.</h2>
@@ -380,7 +342,7 @@ function openAvailability() {
             operadores desde una plataforma pública orientada a oportunidades reales.
           </p>
           <div class="inline-actions">
-            <PremiumButton to="/membresias/contacto" variant="primary">Contacto empresarial</PremiumButton>
+            <PremiumButton to="/servicios" variant="primary">Contacto empresarial</PremiumButton>
             <PremiumButton to="/plataforma" variant="tertiary">Información para operadores</PremiumButton>
           </div>
         </PublicImageSection>
@@ -400,7 +362,7 @@ function openAvailability() {
           </template>
           <template #actions>
             <PremiumButton to="/renta-aeronaves" variant="premium">Reservar vuelo privado</PremiumButton>
-            <PremiumButton to="/membresias/contacto" variant="secondary">
+            <PremiumButton to="/servicios" variant="secondary">
               Contactar a Sky Group Aviation
             </PremiumButton>
           </template>

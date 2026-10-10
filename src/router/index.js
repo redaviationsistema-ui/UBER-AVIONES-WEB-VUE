@@ -7,7 +7,6 @@ import { useAuthStore } from '../stores/auth'
 const HomeView = () => import('../views/HomeView.vue')
 const ServicesView = () => import('../views/ServicesView.vue')
 const PlatformView = () => import('../views/PlatformView.vue')
-const MembershipsView = () => import('../views/MembershipsView.vue')
 const CoverageView = () => import('../views/CoverageView.vue')
 const HelpView = () => import('../views/HelpView.vue')
 const ClientLoginView = () => import('../views/ClientLoginView.vue')
@@ -18,9 +17,6 @@ const RoleView = () => import('../views/RoleView.vue')
 const DisponibilidadSobrecargoView = () => import('../views/DisponibilidadSobrecargoView.vue')
 const DisponibilidadSobrecargosAdminView = () => import('../views/DisponibilidadSobrecargosAdminView.vue')
 const AircraftRentView = () => import('../views/AircraftRentView.vue')
-const StartMembershipView = () => import('../views/StartMembershipView.vue')
-const BusinessRegisterView = () => import('../views/BusinessRegisterView.vue')
-const BusinessContactView = () => import('../views/BusinessContactView.vue')
 const LanguageView = () => import('../views/LanguageView.vue')
 const AccessDeniedView = () => import('../views/AccessDeniedView.vue')
 
@@ -94,7 +90,7 @@ const router = createRouter({
     {
       path: '/membresias',
       name: 'membresias',
-      component: MembershipsView,
+      redirect: '/renta-aeronaves',
       meta: { access: PUBLIC_ACCESS, redirectAuthenticated: true },
     },
     {
@@ -262,19 +258,19 @@ const router = createRouter({
     {
       path: '/membresias/comenzar',
       name: 'membresias-comenzar',
-      component: StartMembershipView,
+      redirect: '/renta-aeronaves',
       meta: { access: PUBLIC_ACCESS },
     },
     {
       path: '/membresias/registro',
       name: 'membresias-registro',
-      component: BusinessRegisterView,
+      redirect: '/registro',
       meta: { access: PUBLIC_ACCESS, hideTopbar: true },
     },
     {
       path: '/membresias/contacto',
       name: 'membresias-contacto',
-      component: BusinessContactView,
+      redirect: '/servicios',
       meta: { access: PUBLIC_ACCESS, hideTopbar: true },
     },
     {

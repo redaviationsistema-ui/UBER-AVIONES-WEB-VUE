@@ -6,7 +6,6 @@ import RegisterProgress from '../features/register/RegisterProgress.vue'
 import {
   allowedRoles,
   buildRegistrationSteps,
-  roleLabels,
 } from '../features/register/registrationSteps'
 import {
   validateProviderProfileStep,
@@ -33,6 +32,7 @@ const route = useRoute()
 const auth = useAuthStore()
 
 const currentStep = ref(0)
+const activeProviderProfileSection = ref('company')
 const errorMessage = ref('')
 const successMessage = ref('')
 const errorModalOpen = ref(false)
@@ -124,7 +124,6 @@ const form = reactive({
 
 const wizardSteps = computed(() => buildRegistrationSteps(form.role))
 const selectedStep = computed(() => wizardSteps.value[currentStep.value] || wizardSteps.value[0])
-const selectedRoleLabel = computed(() => roleLabels[form.role] || 'Cliente')
 const isLastStep = computed(() => currentStep.value === wizardSteps.value.length - 1)
 const isProviderRole = computed(() => form.role === 'provider')
 const registerIntroCopy = computed(() =>
@@ -142,6 +141,21 @@ const backRoute = computed(() =>
 )
 
 const currentStepId = computed(() => selectedStep.value?.id || wizardSteps.value[0]?.id || '')
+const mobileStepTitle = computed(() => {
+  if (currentStepId.value === 'rol') return 'Seleccione su perfil'
+  if (currentStepId.value === 'perfil' && form.role === 'provider') return 'Registro de operador'
+  return selectedStep.value.title
+})
+const mobileStepDescription = computed(() => {
+  if (currentStepId.value === 'rol') return 'Elija cómo utilizará los servicios de Sky Group Aviation'
+  if (currentStepId.value === 'perfil' && form.role === 'provider') {
+    return 'Complete la información corporativa, representante legal y verificación documental.'
+  }
+  return selectedStep.value.description
+})
+const mobileStepEyebrow = computed(() =>
+  currentStepId.value === 'perfil' && form.role === 'provider' ? 'Registro de operador' : 'Registro de cuenta',
+)
 const isCrewRole = computed(() => form.role === 'sobrecargo')
 
 function documentTypeForRole(role) {
@@ -814,6 +828,23 @@ async function submit() {
       </aside>
 
       <section class="register-panel">
+        <div class="mobile-register-head">
+          <RouterLink to="/" class="mobile-register-brand" aria-label="Sky Group">
+            <BrandLogo variant="light" :width="132" />
+          </RouterLink>
+          <span class="mobile-step-count">Paso {{ currentStep + 1 }} de {{ wizardSteps.length }}</span>
+          <div class="mobile-progress-bar" aria-hidden="true">
+            <span
+              v-for="(step, index) in wizardSteps"
+              :key="step.id"
+              :class="{ active: index <= currentStep }"
+            ></span>
+          </div>
+          <p class="eyebrow">{{ mobileStepEyebrow }}</p>
+          <h2>{{ mobileStepTitle }}</h2>
+          <p>{{ mobileStepDescription }}</p>
+        </div>
+
         <div class="panel-head">
           <p class="eyebrow">{{ selectedStep.eyebrow }} - Alta de cuenta</p>
           <h2>{{ selectedStep.title }}</h2>
@@ -823,10 +854,18 @@ async function submit() {
         <form class="register-form" @submit.prevent="submit">
           <RegisterRoleStep v-if="currentStepId === 'rol'" :form="form" />
           <div v-else-if="currentStepId === 'perfil'" class="step-fields">
-            <RegisterClientStep :form="form" :errors="formErrors" @update-field="setFormField" />
+            <RegisterClientStep
+              :form="form"
+              :errors="formErrors"
+              :active-section="activeProviderProfileSection"
+              @set-section="activeProviderProfileSection = $event"
+              @update-field="setFormField"
+            />
             <RegisterIneStep
               :form="form"
               :errors="formErrors"
+              :active-section="activeProviderProfileSection"
+              @set-section="activeProviderProfileSection = $event"
               @file-selected="setFile"
               @update-field="setFormField"
               @merge-fields="mergeFormFields"
@@ -859,13 +898,12 @@ async function submit() {
               class="primary-button"
               @click="nextStep"
             >
-              Continuar
+              Continuar →
             </button>
           </div>
 
           <div class="register-links">
-            <span>Rol seleccionado: {{ selectedRoleLabel }}.</span>
-            <span>Ya tienes cuenta?</span>
+            <span>¿Ya tiene una cuenta?</span>
             <RouterLink :to="loginRoute">Iniciar sesion</RouterLink>
           </div>
         </form>

@@ -3,138 +3,140 @@ import SiteFooter from '../components/SiteFooter.vue'
 </script>
 
 <template>
-  <main class="platform-page">
-    <section v-public-reveal class="hero">
-      <div class="hero-copy">
-        <span class="eyebrow">Plataforma cliente</span>
-        <h1>La plataforma privada para cotizar, reservar y seguir cada vuelo con claridad.</h1>
-        <p>
-          Sky Group concentra solicitudes, estados, membresias y coordinacion premium en una sola
-          experiencia clara para el cliente.
-        </p>
+  <div class="platform-view">
+    <main class="platform-page">
+      <section v-public-reveal class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow">Plataforma cliente</span>
+          <h1>La plataforma privada para cotizar, reservar y seguir cada vuelo con claridad.</h1>
+          <p>
+            Sky Group concentra solicitudes, estados, membresias y coordinacion premium en una sola
+            experiencia clara para el cliente.
+          </p>
 
-        <div class="hero-actions">
-          <RouterLink to="/login-cliente" class="primary-btn">Entrar como cliente</RouterLink>
-          <RouterLink to="/renta-aeronaves" class="secondary-btn">Explorar renta</RouterLink>
-        </div>
-      </div>
-
-      <div v-public-reveal.scale class="hero-visual">
-        <div class="app-card main-card">
-          <small>Solicitud activa</small>
-          <strong>Toluca a Cancun</strong>
-          <span>Jet ejecutivo · 6 pasajeros</span>
-        </div>
-
-        <div class="app-card floating-card">
-          <small>Estado</small>
-          <strong>Revision premium activa</strong>
-        </div>
-      </div>
-    </section>
-
-    <section v-public-reveal class="stats-section">
-      <h2>Una plataforma pensada para clientes que necesitan visibilidad y control</h2>
-
-      <div class="stats-grid">
-        <article>
-          <strong>01</strong>
-          <h3>Solicita</h3>
-          <p>Define ruta, fecha, pasajeros y necesidades desde una sola vista.</p>
-        </article>
-
-        <article>
-          <strong>02</strong>
-          <h3>Recibe opciones</h3>
-          <p>Obtienes alternativas sugeridas con una lectura premium y profesional.</p>
-        </article>
-
-        <article>
-          <strong>03</strong>
-          <h3>Da seguimiento</h3>
-          <p>Consulta estados, cambios y coordinacion protegida dentro del portal.</p>
-        </article>
-
-        <article>
-          <strong>04</strong>
-          <h3>Escala beneficios</h3>
-          <p>Activa membresias, concierge y prioridad cuando tu operacion lo necesite.</p>
-        </article>
-      </div>
-    </section>
-
-    <section v-public-reveal class="use-section">
-      <h2>Todo lo importante para tu experiencia cliente vive aqui</h2>
-
-      <div class="use-grid">
-        <article>
-          <div class="circle">✈</div>
-          <h3>Renta de aeronaves</h3>
-          <p>Disponibilidad y solicitud con un flujo claro, premium y facil de seguir.</p>
-        </article>
-
-        <article>
-          <div class="circle">◫</div>
-          <h3>Seguimiento protegido</h3>
-          <p>Monitorea estados y coordinacion sin salir del ecosistema Sky Group.</p>
-        </article>
-
-        <article>
-          <div class="circle">★</div>
-          <h3>Membresias</h3>
-          <p>Paquetes para clientes frecuentes, empresas y perfiles premium.</p>
-        </article>
-      </div>
-    </section>
-
-    <section v-public-reveal class="steps-section">
-      <div class="steps-media"></div>
-
-      <div class="steps-content">
-        <h2>Una experiencia cliente que se entiende desde el primer paso</h2>
-
-        <div class="step">
-          <strong>1</strong>
-          <div>
-            <h3>Tu cuenta solicita</h3>
-            <p>Indicas origen, destino, fecha, pasajeros y preferencias de salida.</p>
+          <div class="hero-actions">
+            <RouterLink to="/login-cliente" class="primary-btn">Entrar como cliente</RouterLink>
+            <RouterLink to="/renta-aeronaves" class="secondary-btn">Explorar renta</RouterLink>
           </div>
         </div>
 
-        <div class="step">
-          <strong>2</strong>
-          <div>
-            <h3>Sky Group coordina</h3>
-            <p>Validamos disponibilidad, experiencia de cabina y condiciones operativas.</p>
+        <div v-public-reveal.scale class="hero-visual">
+          <div class="app-card main-card">
+            <small>Solicitud activa</small>
+            <strong>Toluca a Cancun</strong>
+            <span>Jet ejecutivo · 6 pasajeros</span>
+          </div>
+
+          <div class="app-card floating-card">
+            <small>Estado</small>
+            <strong>Revision premium activa</strong>
           </div>
         </div>
+      </section>
 
-        <div class="step">
-          <strong>3</strong>
-          <div>
-            <h3>Das seguimiento</h3>
-            <p>Monitoreas tu solicitud, beneficios y estado completo desde la plataforma.</p>
+      <section v-public-reveal class="stats-section">
+        <h2>Una plataforma pensada para clientes que necesitan visibilidad y control</h2>
+
+        <div class="stats-grid">
+          <article>
+            <strong>01</strong>
+            <h3>Solicita</h3>
+            <p>Define ruta, fecha, pasajeros y necesidades desde una sola vista.</p>
+          </article>
+
+          <article>
+            <strong>02</strong>
+            <h3>Recibe opciones</h3>
+            <p>Obtienes alternativas sugeridas con una lectura premium y profesional.</p>
+          </article>
+
+          <article>
+            <strong>03</strong>
+            <h3>Da seguimiento</h3>
+            <p>Consulta estados, cambios y coordinacion protegida dentro del portal.</p>
+          </article>
+
+          <article>
+            <strong>04</strong>
+            <h3>Escala beneficios</h3>
+            <p>Activa membresias, concierge y prioridad cuando tu operacion lo necesite.</p>
+          </article>
+        </div>
+      </section>
+
+      <section v-public-reveal class="use-section">
+        <h2>Todo lo importante para tu experiencia cliente vive aqui</h2>
+
+        <div class="use-grid">
+          <article>
+            <div class="circle">✈</div>
+            <h3>Renta de aeronaves</h3>
+            <p>Disponibilidad y solicitud con un flujo claro, premium y facil de seguir.</p>
+          </article>
+
+          <article>
+            <div class="circle">◫</div>
+            <h3>Seguimiento protegido</h3>
+            <p>Monitorea estados y coordinacion sin salir del ecosistema Sky Group.</p>
+          </article>
+
+          <article>
+            <div class="circle">★</div>
+            <h3>Beneficios privados</h3>
+            <p>Herramientas para clientes frecuentes, empresas y perfiles premium.</p>
+          </article>
+        </div>
+      </section>
+
+      <section v-public-reveal class="steps-section">
+        <div class="steps-media"></div>
+
+        <div class="steps-content">
+          <h2>Una experiencia cliente que se entiende desde el primer paso</h2>
+
+          <div class="step">
+            <strong>1</strong>
+            <div>
+              <h3>Tu cuenta solicita</h3>
+              <p>Indicas origen, destino, fecha, pasajeros y preferencias de salida.</p>
+            </div>
+          </div>
+
+          <div class="step">
+            <strong>2</strong>
+            <div>
+              <h3>Sky Group coordina</h3>
+              <p>Validamos disponibilidad, experiencia de cabina y condiciones operativas.</p>
+            </div>
+          </div>
+
+          <div class="step">
+            <strong>3</strong>
+            <div>
+              <h3>Das seguimiento</h3>
+              <p>Monitoreas tu solicitud, beneficios y estado completo desde la plataforma.</p>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section v-public-reveal class="trust-section">
-      <h2>Una plataforma lista para clientes, familias y equipos ejecutivos</h2>
+      <section v-public-reveal class="trust-section">
+        <h2>Una plataforma lista para clientes, familias y equipos ejecutivos</h2>
 
-      <div class="trust-logos">
-        <span>Clientes VIP</span>
-        <span>Empresas</span>
-        <span>Viajes ejecutivos</span>
-      </div>
-    </section>
+        <div class="trust-logos">
+          <span>Clientes VIP</span>
+          <span>Empresas</span>
+          <span>Viajes ejecutivos</span>
+        </div>
+      </section>
 
-    <section v-public-reveal.scale class="cta-section">
-      <h2>Centraliza tu experiencia aerea privada en una sola plataforma</h2>
-      <RouterLink to="/login-cliente" class="cta-btn">Comenzar</RouterLink>
-    </section>
-  </main>
-  <SiteFooter />
+      <section v-public-reveal.scale class="cta-section">
+        <h2>Centraliza tu experiencia aerea privada en una sola plataforma</h2>
+        <RouterLink to="/login-cliente" class="cta-btn">Comenzar</RouterLink>
+      </section>
+    </main>
+    <SiteFooter />
+  </div>
 </template>
 
 <style scoped>

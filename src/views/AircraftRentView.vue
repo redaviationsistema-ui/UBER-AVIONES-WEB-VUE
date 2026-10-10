@@ -131,7 +131,6 @@ async function searchRental() {
   <div class="aviation-page">
     <nav class="flight-tabs">
       <RouterLink to="/renta-aeronaves" class="flight-tab">Renta de aeronaves</RouterLink>
-      <RouterLink to="/membresias" class="flight-tab">Membresías</RouterLink>
     </nav>
 
     <section class="hero-shell">

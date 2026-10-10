@@ -2,9 +2,10 @@
 const props = defineProps({
   form: { type: Object, required: true },
   errors: { type: Object, default: () => ({}) },
+  activeSection: { type: String, default: '' },
 })
 
-const emit = defineEmits(['update-field'])
+const emit = defineEmits(['update-field', 'set-section'])
 
 function handleUppercaseInput(event, field) {
   emit('update-field', field, String(event?.target?.value || '').toUpperCase())
@@ -17,19 +18,46 @@ function updateField(field, value) {
 function fieldError(field) {
   return props.errors?.[field] || ''
 }
+
+function isSectionOpen(section) {
+  return props.form.role !== 'provider' || props.activeSection === section
+}
+
+function setSection(section) {
+  emit('set-section', section)
+}
+
+function sectionHasError(fields) {
+  return fields.some((field) => Boolean(fieldError(field)))
+}
+
+function sectionComplete(fields) {
+  return fields.every((field) => String(props.form?.[field] || '').trim())
+}
+
+function sectionState(section, fields) {
+  if (sectionHasError(fields)) return 'Con errores'
+  if (sectionComplete(fields)) return 'Completo'
+  return props.activeSection === section ? 'En curso' : 'Pendiente'
+}
 </script>
 
 <template>
   <div class="step-fields">
     <template v-if="form.role === 'provider'">
-      <section class="register-block register-block--company">
-        <div class="block-head">
+      <section class="register-block register-accordion register-block--company" :class="{ open: isSectionOpen('company') }">
+        <button type="button" class="block-head register-accordion-trigger" @click="setSection('company')">
           <span class="block-index">01</span>
           <div>
-            <p class="eyebrow">Información de la empresa</p>
+            <p class="eyebrow">Información corporativa</p>
             <p class="block-copy">Datos comerciales y de contacto para la operación.</p>
           </div>
-        </div>
+          <strong class="section-state" :class="{ complete: sectionComplete(['companyName', 'legalName', 'companyPhone', 'companyEmail']), error: sectionHasError(['companyName', 'legalName', 'companyPhone', 'companyEmail']) }">
+            {{ sectionState('company', ['companyName', 'legalName', 'companyPhone', 'companyEmail']) }}
+          </strong>
+        </button>
+
+        <div v-show="isSectionOpen('company')" class="register-accordion-body">
 
         <label data-field="companyName" :class="{ 'has-error': fieldError('companyName') }">
           Nombre comercial
@@ -81,16 +109,22 @@ function fieldError(field) {
             <small v-if="fieldError('companyEmail')" class="field-error">{{ fieldError('companyEmail') }}</small>
           </label>
         </div>
+        </div>
       </section>
 
-      <section class="register-block register-block--representative">
-        <div class="block-head">
+      <section class="register-block register-accordion register-block--representative" :class="{ open: isSectionOpen('representative') }">
+        <button type="button" class="block-head register-accordion-trigger" @click="setSection('representative')">
           <span class="block-index">02</span>
           <div>
             <p class="eyebrow">Representante legal</p>
             <p class="block-copy">Persona autorizada para completar el alta.</p>
           </div>
-        </div>
+          <strong class="section-state" :class="{ complete: sectionComplete(['name', 'phone', 'birthDate']), error: sectionHasError(['name', 'phone', 'birthDate']) }">
+            {{ sectionState('representative', ['name', 'phone', 'birthDate']) }}
+          </strong>
+        </button>
+
+        <div v-show="isSectionOpen('representative')" class="register-accordion-body">
 
         <label data-field="name" :class="{ 'has-error': fieldError('name') }">
           Nombre completo
@@ -134,6 +168,7 @@ function fieldError(field) {
             @input="updateField('commercialName', $event.target.value)"
           />
         </label>
+        </div>
       </section>
     </template>
 

@@ -17,7 +17,6 @@ const publicLinks = [
   //{ label: 'Renta', icon: '', to: '/renta-aeronaves' },
   { label: 'Servicios', icon: 'service', to: '/servicios' },
   { label: 'Plataforma', icon: 'grid', to: '/plataforma' },
-  { label: 'Membresías', icon: 'membership', to: '/membresias' },
   { label: 'Cobertura', icon: 'globe', to: '/cobertura' },
 ]
 
@@ -2587,7 +2586,8 @@ onBeforeUnmount(() => {
 
   .public-topbar .brand-cluster.public-mobile-head {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    position: relative;
+    grid-template-columns: 1fr;
     width: 100%;
     align-items: center;
     gap: 0.75rem;
@@ -2595,10 +2595,20 @@ onBeforeUnmount(() => {
 
   .public-mobile-toggle {
     display: inline-grid;
+    position: relative;
+    z-index: 2;
+    justify-self: start;
     color: #f6f1e8;
   }
 
-  .public-mobile-head .brand-wordmark,
+  .public-mobile-head .brand-wordmark {
+    position: absolute;
+    left: 50%;
+    z-index: 1;
+    transform: translateX(-50%);
+    justify-self: center;
+  }
+
   .workspace-topbar--operator .workspace-mobile-head .brand-wordmark,
   .workspace-topbar--client .workspace-mobile-head .brand-wordmark,
   .workspace-topbar--admin .workspace-mobile-head .brand-wordmark,

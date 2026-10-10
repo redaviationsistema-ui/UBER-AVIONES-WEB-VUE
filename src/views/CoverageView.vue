@@ -148,7 +148,7 @@ const planningSteps = [
                   <span>{{ airport.iata || airport.code }} · {{ airport.name }}</span>
                 </li>
               </ul>
-              <PremiumButton to="/membresias/contacto" variant="secondary">Solicitar asesoría</PremiumButton>
+              <PremiumButton to="/renta-aeronaves" variant="secondary">Solicitar asesoría</PremiumButton>
             </article>
           </div>
         </PublicContainer>
