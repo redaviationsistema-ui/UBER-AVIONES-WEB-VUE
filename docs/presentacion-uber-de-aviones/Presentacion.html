@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Uber de Aviones | Presentación operativa</title>
+<style>
+:root{--navy:#0B1726;--slate:#15283A;--paper:#F7F8FA;--ink:#142437;--muted:#A9BACB;--gold:#D9B66F;--line:#dae0e8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.6 system-ui,sans-serif}
+.shell{width:min(1140px,calc(100% - 40px));margin:auto}
+header{background:var(--navy);color:white;border-bottom:1px solid #304458}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:72px}
+.brand{font:600 1.25rem Georgia,serif;color:white;text-decoration:none}
+.brand span,.eyebrow{color:var(--gold)}
+.bar a:last-child{color:#fff}
+.hero{background:linear-gradient(125deg,var(--navy) 35%,var(--slate));color:white;padding:54px 0 45px}
+.hero-grid{display:grid;grid-template-columns:1fr auto;gap:32px;align-items:center}
+.eyebrow{font-size:.875rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase}
+h1,h2{font-family:Georgia,serif;line-height:1.12;margin:.35em 0}
+h1{font-size:clamp(2.4rem,6vw,5rem);letter-spacing:-.04em}
+h2{font-size:clamp(1.8rem,4vw,3rem)}
+.lede{color:var(--muted);font-size:1.13rem;max-width:54ch}
+figure{margin:0;text-align:center}
+figure img{display:block;width:min(100%,210px);height:auto;margin:auto;background:var(--navy);border:6px solid var(--navy);border-radius:20px;box-shadow:0 8px 34px #0004}
+figcaption{font-size:.875rem;margin-top:.65rem}
+.hero figure{color:var(--muted)}
+.index{padding:34px 0 52px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:22px}
+.card,.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:24px}
+.card{color:inherit;text-decoration:none;display:flex;flex-direction:column}
+.card:hover{border-color:#957238}
+.icon{color:#72541d;font-size:1.5rem;line-height:1}
+.card strong{font-size:1.1rem;margin-top:12px}
+.card small{font-size:.875rem;color:#46556a;margin-top:auto;padding-top:10px}
+.reader{display:grid;grid-template-columns:minmax(210px, .75fr) minmax(0, 2fr);gap:24px;padding:32px 0 50px}
+aside.panel{align-self:start;padding:16px}
+nav ul{padding:0;list-style:none;max-height:66vh;overflow:auto}
+nav a{display:block;padding:8px;color:var(--ink);text-decoration:none;border-radius:6px}
+nav a[aria-current]{background:#f3e5c8;font-weight:700}
+.heading{background:var(--navy);color:white;border-radius:14px;padding:24px}
+.heading h1{font-size:clamp(1.9rem,4.5vw,3.2rem)}
+.heading p:last-child{color:var(--muted);margin-bottom:0}
+.content{margin-top:16px}
+.label{display:block;color:#46556a;font-size:.875rem;font-weight:700;margin-top:1rem}
+p{margin:.35rem 0 1rem}
+.status{display:inline-flex;gap:7px;font-size:.875rem;font-weight:700;border-radius:999px;padding:4px 12px;background:#dcefe4;color:#175334}
+.status.partial{background:#f8ebca;color:#664500}
+.status.unknown{background:#e8edf2;color:#334155}
+.status.blocked{background:#f9e2df;color:#81271d}
+details{margin:18px 0;border:1px solid var(--line);border-radius:9px;padding:12px 16px}
+summary{cursor:pointer;font-weight:700}
+li+li{margin-top:.3rem}
+.controls{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:22px}
+.button{padding:9px 14px;border:1px solid var(--line);border-radius:8px;font-weight:700;color:var(--ink);text-decoration:none}
+.primary{background:var(--gold);border-color:var(--gold)}
+:focus-visible{outline:3px solid #987034;outline-offset:3px}
+.timeline{padding:30px 0 50px;max-width:880px}
+.event{border-left:3px solid var(--gold);margin:12px 0}
+@media(max-width:800px){.cards{grid-template-columns:repeat(2,1fr)}.reader{grid-template-columns:1fr}nav ul{max-height:165px}}
+@media(max-width:510px){.shell{width:calc(100% - 24px)}.hero-grid{grid-template-columns:1fr}.hero figure{display:none}.cards{gap:8px}.card,.panel{padding:14px}.bar{font-size:.875rem}}
+</style>
+<script src="presentacion-datos.js" defer></script>
+<script src="presentacion-vista.js" defer></script>
+</head>
+<body>
+<header><div class="shell bar"><a class="brand" href="#">Uber <span>de Aviones</span></a><a href="#">Volver al índice</a></div></header>
+<main id="vista"></main>
+<noscript>Activa JavaScript para recorrer la presentación.</noscript>
+</body>
+</html>

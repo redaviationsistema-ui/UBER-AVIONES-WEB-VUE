@@ -172,7 +172,14 @@
                     formErrors.aircraft.year
                   }}</small>
                 </label>
-                <label class="span-2">
+                <AircraftBaseAirportPicker
+                  v-if="!editingAircraftId && !aircraftWizardReadOnly"
+                  class="span-2"
+                  :model-value="aircraftForm.baseAirport"
+                  :error="formErrors.aircraft.base"
+                  @update:model-value="setAircraftBaseAirport"
+                />
+                <label v-else class="span-2">
                   <span>Base operativa</span>
                   <input
                     v-model="aircraftForm.base"
