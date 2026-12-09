@@ -614,6 +614,7 @@ const aircraftForm = reactive({
   speedKnots: '',
   amenities: '',
   base: '',
+  baseAirport: null,
   coverage: '',
   airportExpensesUsd: '',
   hourlyPrice: '',
@@ -7831,6 +7832,7 @@ function resetAircraftForm() {
     speedKnots: '',
     amenities: '',
     base: '',
+    baseAirport: null,
     coverage: '',
     airportExpensesUsd: '',
     hourlyPrice: '',
@@ -8135,8 +8137,15 @@ function setAircraftWizardStep(step) {
   return true
 }
 
+function setAircraftBaseAirport(airport) {
+  aircraftForm.baseAirport = airport
+  aircraftForm.base = airport?.icao || airport?.iata || ''
+  delete formErrors.aircraft.base
+}
+
 function getAircraftWizardStepErrors(step = aircraftWizardStep.value) {
   return buildAircraftWizardStepErrors(step, aircraftForm, {
+    requireBaseAirportSelection: !editingAircraftId.value,
     resolveAircraftYearNumber,
     aircraftYearValidationMessage,
     selectedImageCount: countSelectedImageFiles(),
@@ -8847,6 +8856,7 @@ function duplicateAircraft(item) {
 
   startEditingAircraft(item)
   editingAircraftId.value = null
+  aircraftForm.baseAirport = null
   aircraftForm.registration = ''
   imageForm.aircraftId = null
   documentForm.aircraftId = null
@@ -10655,6 +10665,7 @@ async function createAircraft() {
   }
 
   const payload = buildAircraftPayload(aircraftForm, {
+    baseAirportId: aircraftForm.baseAirport?.id,
     inferredMinimumHours: inferredAircraftMinimumHours.value,
     inferAircraftEngineType,
     knotsToKmh,
@@ -13204,6 +13215,7 @@ watch(
       schedulePortalLoad,
       saveCompany,
       sendCompanyToReview,
+      setAircraftBaseAirport,
       createAircraft,
       uploadAircraftImages,
       uploadAircraftDocument,

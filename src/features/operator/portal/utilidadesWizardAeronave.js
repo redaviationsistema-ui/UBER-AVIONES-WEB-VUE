@@ -29,6 +29,7 @@ const AIRCRAFT_MUTATION_MINIMAL_KEYS = [
   'year',
   'capacity',
   'base_airport',
+  'base_airport_id',
   'range_km',
   'speed_kmh',
   'amenities',
@@ -129,6 +130,7 @@ export function buildAircraftWizardStepErrors(
   {
     resolveAircraftYearNumber,
     aircraftYearValidationMessage,
+    requireBaseAirportSelection = false,
     selectedImageCount = 0,
     existingImageCount = 0,
     selectedDocumentCount = 0,
@@ -140,7 +142,11 @@ export function buildAircraftWizardStepErrors(
   if (step === 1 || step === 5) {
     if (!hasText(form.name)) errors.name = 'El modelo es obligatorio.'
     if (!hasText(form.category)) errors.category = 'Selecciona una categoria.'
-    if (!hasText(form.base)) errors.base = 'La base es obligatoria.'
+    if (requireBaseAirportSelection && !form.baseAirport?.id) {
+      errors.base = 'Selecciona un aeropuerto del catálogo.'
+    } else if (!hasText(form.base)) {
+      errors.base = 'La base es obligatoria.'
+    }
 
     if (resolveAircraftYearNumber(form.year) == null) {
       errors.year = aircraftYearValidationMessage()
@@ -206,6 +212,7 @@ export function buildAircraftPayload(
     knotsToKmh,
     nullableText,
     resolveAircraftYearNumber,
+    baseAirportId,
   },
 ) {
   const resolvedEngineType =
@@ -231,6 +238,7 @@ export function buildAircraftPayload(
     speed_kmh: knotsToKmh(form.speedKnots),
     amenities: normalizeAmenities(form.amenities),
     base_airport: form.base,
+    ...(baseAirportId ? { base_airport_id: baseAirportId } : {}),
     coverage: form.coverage,
     airport_expenses_usd: Number(form.airportExpensesUsd || 0),
     airport_expenses: Number(form.airportExpensesUsd || 0),

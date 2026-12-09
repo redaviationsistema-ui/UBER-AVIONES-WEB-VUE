@@ -15,11 +15,12 @@ const unavailableAirportPaths = new Set()
 const AIRPORT_NETWORK_RETRY_MS = 30000
 let airportNetworkRetryAt = 0
 
-function normalizeAirportList(payload) {
+function normalizeAirportList(payload, catalogOnly = false) {
   const rawList = payload?.airports || payload?.data || payload?.results || payload?.items || []
   if (!Array.isArray(rawList)) return []
 
   return rawList
+    .filter((airport) => !catalogOnly || airport?.status == null || airport.status === 'active')
     .map(mapAirportPayload)
     .filter((airport) => airport.code || airport.iata || airport.name)
 }
@@ -48,17 +49,26 @@ function isBackendUnavailableError(error) {
   )
 }
 
-async function fetchByPath(path, query) {
+async function fetchByPath(path, query, limit = 6, catalogOnly = false) {
   const payload = await api.get(path, {
     query: {
       search: query,
       q: query,
       term: query,
-      limit: 6,
+      limit,
     },
   })
 
-  return normalizeAirportList(payload)
+  return normalizeAirportList(payload, catalogOnly)
+}
+
+// Base assignments require IDs from the active backend catalog.
+export async function searchCatalogAirports(query, limit = 20) {
+  const term = String(query || '').trim()
+  if (!term) return []
+
+  const items = await fetchByPath('/airports/search', term, limit, true)
+  return items.filter((airport) => Number.isSafeInteger(Number(airport.id)) && Number(airport.id) > 0)
 }
 
 export async function searchAirports(query, limit = 6) {
