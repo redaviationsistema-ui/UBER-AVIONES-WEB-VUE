@@ -12,8 +12,17 @@ const routeToRole = {
   'cliente-detalle': 'client',
   'cliente-subdetalle': 'client',
   operador: 'operator',
+  'operator-empty-legs': 'operator',
+  'operator-empty-leg-bookings': 'operator',
+  'operator-empty-leg-finances': 'operator',
+  'operator-empty-leg-finances-overview': 'operator',
   crew: 'crew',
   admin: 'admin',
+  'admin-empty-legs': 'admin',
+  'admin-empty-leg-bookings': 'admin',
+  'admin-empty-leg-finances': 'admin',
+  'admin-empty-leg-finance-resource': 'admin',
+  'admin-empty-leg-charter-exceptions': 'admin',
   'admin-sobrecargo-bitacora': 'admin',
   'admin-incidencias-grupo': 'admin',
   'admin-incidencias-reporte': 'admin',
@@ -22,7 +31,35 @@ const routeToRole = {
 
 const activeRole = computed(() => routeToRole[route.name] ?? 'client')
 const role = computed(() => roles.find((item) => item.id === activeRole.value) ?? roles[0])
+const showEmptyLegBookings = computed(() =>
+  [
+    'operator-empty-leg-bookings',
+    'admin-empty-leg-bookings',
+  ].includes(route.name),
+)
+const showEmptyLegFinancial = computed(() => [
+  'operator-empty-leg-finances-overview',
+  'operator-empty-leg-finances',
+  'admin-empty-leg-finances',
+  'admin-empty-leg-finance-resource',
+  'admin-empty-leg-charter-exceptions',
+].includes(route.name))
 const section = computed(() => {
+  if (
+    showEmptyLegBookings.value ||
+    [
+      'operator-empty-legs',
+      'operator-empty-leg-finances',
+      'operator-empty-leg-finances-overview',
+      'admin-empty-legs',
+      'admin-empty-leg-finances',
+      'admin-empty-leg-finance-resource',
+      'admin-empty-leg-charter-exceptions',
+    ].includes(route.name)
+  ) {
+    return 'empty-legs'
+  }
+
   const rawSection = String(route.params.section || '')
 
   if (activeRole.value === 'admin' && rawSection === 'dashboard') {
@@ -34,5 +71,11 @@ const section = computed(() => {
 </script>
 
 <template>
-  <RoleWorkspace :active-role="activeRole" :role="role" :section="section" />
+  <RoleWorkspace
+    :active-role="activeRole"
+    :role="role"
+    :section="section"
+    :show-empty-leg-bookings="showEmptyLegBookings"
+    :show-empty-leg-financial="showEmptyLegFinancial"
+  />
 </template>

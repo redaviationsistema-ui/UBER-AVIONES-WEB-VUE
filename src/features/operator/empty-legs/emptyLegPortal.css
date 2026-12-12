@@ -1,0 +1,200 @@
+.el-portal {
+  --el-panel: #fff;
+  --el-ink: #162439;
+  --el-muted: #53647b;
+  --el-border: #d8e0ea;
+  --el-accent: #163556;
+  --el-tint: #f1f5fa;
+  color: var(--el-ink);
+  min-width: 0;
+}
+
+.el-portal :is(h1, h2, h3, p) {
+  margin-block: 0 0.65rem;
+}
+.el-portal > .el-header h1,
+.el-portal > .el-header a:not(.el-primary),
+.el-portal > [role='status'] {
+  color: #f8f3e8;
+}
+.el-portal > .el-error {
+  color: #ffc0c9;
+}
+.el-portal h1 {
+  font-size: clamp(1.35rem, 3vw, 2rem);
+}
+.el-portal a {
+  color: var(--el-accent);
+  font-weight: 650;
+}
+.el-portal :focus-visible {
+  outline: 2px solid #2679b3;
+  outline-offset: 3px;
+}
+.el-portal .el-muted {
+  color: var(--el-muted);
+}
+.el-portal .el-error {
+  color: #96293b;
+}
+.el-portal .el-header,
+.el-portal .el-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.el-portal .el-panel {
+  min-width: 0;
+  background: var(--el-panel);
+  border: 1px solid var(--el-border);
+  border-radius: 0.85rem;
+  padding: clamp(0.8rem, 2vw, 1.4rem);
+}
+.el-portal .el-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.9rem;
+}
+.el-portal fieldset {
+  border: 0;
+  border-bottom: 1px solid var(--el-border);
+  padding: 0 0 1rem;
+  margin: 0 0 1rem;
+  min-width: 0;
+}
+.el-portal legend {
+  font-weight: 730;
+  margin-bottom: 0.65rem;
+  padding: 0;
+}
+.el-portal label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 650;
+  min-width: 0;
+}
+.el-portal input,
+.el-portal select,
+.el-portal textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.65rem;
+  border: 1px solid var(--el-border);
+  border-radius: 0.45rem;
+  background: var(--el-panel);
+  color: var(--el-ink);
+  padding: 0.48rem 0.65rem;
+  font: inherit;
+}
+.el-portal [aria-invalid='true'] {
+  border-color: #96293b;
+}
+.el-portal small {
+  color: var(--el-muted);
+  font-weight: 500;
+}
+.el-portal .field-error {
+  color: #96293b;
+}
+.el-portal fieldset .el-grid + .el-grid {
+  margin-top: 0.9rem;
+}
+.el-portal .el-actions,
+.el-portal .el-counts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.75rem;
+}
+.el-portal :is(button, .el-primary) {
+  border: 1px solid var(--el-border);
+  border-radius: 0.45rem;
+  background: var(--el-panel);
+  color: var(--el-ink);
+  padding: 0.45rem 0.75rem;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.el-portal :is(button:disabled, fieldset:disabled) {
+  opacity: 0.6;
+}
+.el-portal button:disabled {
+  cursor: wait;
+}
+.el-portal .el-primary {
+  background: var(--el-accent);
+  color: white;
+  text-decoration: none;
+}
+.el-portal .el-danger {
+  background: #96293b;
+  color: white;
+}
+.el-portal .el-badge,
+.el-portal .el-counts span {
+  background: var(--el-tint);
+  border-radius: 0.4rem;
+  padding: 0.25rem 0.55rem;
+}
+.el-portal .el-counts {
+  margin-bottom: 0.7rem;
+  font-size: 0.88rem;
+}
+.el-portal .el-table-scroll {
+  overflow: auto;
+}
+.el-portal table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 51rem;
+  font-size: 0.92rem;
+}
+.el-portal :is(th, td) {
+  padding: 0.78rem 0.65rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--el-border);
+}
+.el-portal th {
+  background: var(--el-tint);
+}
+.el-portal td small {
+  display: block;
+  margin-top: 0.25rem;
+}
+.el-portal .el-pagination {
+  justify-content: flex-end;
+  margin-top: 0.8rem;
+}
+.el-portal .el-summary {
+  background: var(--el-tint);
+  border-radius: 0.55rem;
+  padding: 0.8rem;
+  margin-bottom: 0.85rem;
+}
+.el-portal .el-summary dt {
+  font-weight: 650;
+}
+.el-portal .el-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.el-portal .el-dialog {
+  width: min(28rem, calc(100% - 2rem));
+  padding: 1.2rem;
+  border: 1px solid var(--el-border);
+  border-radius: 0.85rem;
+  background: var(--el-panel);
+  color: var(--el-ink);
+}
+.el-portal .el-dialog::backdrop {
+  background: #09172599;
+}
+.el-portal .el-dialog .el-actions {
+  justify-content: flex-end;
+  margin-top: 0.85rem;
+}

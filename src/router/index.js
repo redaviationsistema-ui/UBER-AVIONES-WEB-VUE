@@ -15,7 +15,8 @@ const ContractResultView = () => import('../views/ContractResultView.vue')
 const RegisterView = () => import('../views/RegisterView.vue')
 const RoleView = () => import('../views/RoleView.vue')
 const DisponibilidadSobrecargoView = () => import('../views/DisponibilidadSobrecargoView.vue')
-const DisponibilidadSobrecargosAdminView = () => import('../views/DisponibilidadSobrecargosAdminView.vue')
+const DisponibilidadSobrecargosAdminView = () =>
+  import('../views/DisponibilidadSobrecargosAdminView.vue')
 const AircraftRentView = () => import('../views/AircraftRentView.vue')
 const LanguageView = () => import('../views/LanguageView.vue')
 const AccessDeniedView = () => import('../views/AccessDeniedView.vue')
@@ -35,11 +36,7 @@ function buildLoginRedirectRoute(requiredRole, redirect) {
   }
 
   const roleQuery =
-    normalizedRole === 'admin'
-      ? 'admin'
-      : normalizedRole === 'crew'
-        ? 'sobrecargo'
-        : 'provider'
+    normalizedRole === 'admin' ? 'admin' : normalizedRole === 'crew' ? 'sobrecargo' : 'provider'
 
   return {
     name: 'login',
@@ -162,6 +159,40 @@ const router = createRouter({
       meta: buildAuthenticatedMeta('client', { hideTopbar: true }),
     },
     {
+      path: '/operador/empty-legs/finanzas',
+      alias: ['/operator/empty-legs/finanzas', '/renta/operador/empty-legs/finanzas'],
+      name: 'operator-empty-leg-finances-overview',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('operator', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/operador/empty-legs/:id/reservaciones/:bookingId?',
+      alias: [
+        '/operator/empty-legs/:id/reservaciones/:bookingId?',
+        '/renta/operador/empty-legs/:id/reservaciones/:bookingId?',
+      ],
+      name: 'operator-empty-leg-bookings',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('operator', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/operador/empty-legs/:id/finanzas',
+      alias: ['/operator/empty-legs/:id/finanzas', '/renta/operador/empty-legs/:id/finanzas'],
+      name: 'operator-empty-leg-finances',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('operator', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/operador/empty-legs/:id?/:mode(editar)?',
+      alias: [
+        '/operator/empty-legs/:id?/:mode(editar)?',
+        '/renta/operador/empty-legs/:id?/:mode(editar)?',
+      ],
+      name: 'operator-empty-legs',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('operator', { hideTopbar: true, exactRole: true }),
+    },
+    {
       path: '/operador/:section?',
       alias: ['/operator/:section?', '/renta/operador/:section?'],
       name: 'operador',
@@ -236,6 +267,37 @@ const router = createRouter({
       name: 'admin-incidencias-reporte',
       component: RoleView,
       meta: buildAuthenticatedMeta('admin', { hideTopbar: true }),
+    },
+    {
+      path: '/admin/empty-legs/reservaciones/:bookingId?',
+      name: 'admin-empty-leg-bookings',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/admin/empty-legs/finanzas',
+      name: 'admin-empty-leg-finances',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/admin/empty-legs/finanzas/:kind(pagos|reembolsos|excepciones)/:resourceId?',
+      name: 'admin-empty-leg-finance-resource',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/admin/empty-legs/finanzas/charter',
+      name: 'admin-empty-leg-charter-exceptions',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/admin/empty-legs/publicaciones/:id?',
+      alias: '/admin/empty-legs',
+      name: 'admin-empty-legs',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
     },
     {
       path: '/admin/:section?',
@@ -332,7 +394,7 @@ router.beforeEach(async (to) => {
   const requiredRole = normalizeAuthRole(to.meta.role)
 
   if (requiredRole === 'admin') {
-    if (!auth.hasAdminAccess()) {
+    if (!auth.hasAdminAccess() || (to.meta.exactRole && !auth.hasRole('admin'))) {
       if (auth.isAuthenticated && auth.dashboardPath) {
         return auth.dashboardPath
       }
@@ -343,7 +405,7 @@ router.beforeEach(async (to) => {
     return true
   }
 
-  if (auth.hasAdminAccess()) {
+  if (!to.meta.exactRole && auth.hasAdminAccess()) {
     return true
   }
 

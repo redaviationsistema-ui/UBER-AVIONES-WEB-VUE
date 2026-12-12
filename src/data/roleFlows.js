@@ -29,6 +29,8 @@ export const roleSections = {
     { id: 'aeronaves', label: 'Aeronaves', icon: 'jet' },
     { id: 'costos', label: 'Costos base', icon: 'wallet' },
     { id: 'disponibilidad', label: 'Disponibilidad', icon: 'calendar' },
+    { id: 'empty-legs', label: 'Empty Legs', icon: 'jet' },
+    { id: 'empty-legs-finanzas', label: 'Finanzas Empty Legs', icon: 'wallet', path: '/operador/empty-legs/finanzas' },
     { id: 'solicitudes', label: 'Solicitudes ', icon: 'clipboard' },
     { id: 'release-provider', label: 'Liberacion', icon: 'clipboard' },
     { id: 'operaciones', label: 'Operaciones', icon: 'jet' },
@@ -61,6 +63,8 @@ export const roleSections = {
     { id: 'sobrecargos-en-vuelo', label: 'Sobrecargos en vuelo', icon: 'jet', path: '/admin/sobrecargos/en-vuelo' },
     { id: 'sobrecargos-bitacora', label: 'Bitácora en vuelo', icon: 'history', path: '/admin/sobrecargos/bitacora' },
     { id: 'reservas', label: 'Flujo del cliente', icon: 'reservations' },
+    { id: 'empty-legs', label: 'Empty Legs', icon: 'jet', path: '/admin/empty-legs/publicaciones' },
+    { id: 'empty-legs-finanzas', label: 'Finanzas Empty Legs', icon: 'wallet', path: '/admin/empty-legs/finanzas' },
     { id: 'liberaciones', label: 'Liberaciones', icon: 'clipboard' },
     { id: 'suscripciones', label: 'Suscripciones', icon: 'wallet' },
     { id: 'contratos', label: 'Contratos', icon: 'link' },
@@ -89,7 +93,7 @@ export const roleSectionGroups = {
   operator: [
     {
       label: 'Operacion',
-      ids: ['aeronaves', 'costos', 'disponibilidad', 'release-provider', 'empresa', 'operaciones', 'dashboard', 'solicitudes'],
+      ids: ['aeronaves', 'costos', 'disponibilidad', 'empty-legs', 'empty-legs-finanzas', 'release-provider', 'empresa', 'operaciones', 'dashboard', 'solicitudes'],
     },
     { label: 'Coordinacion', ids: ['incidencias'] },
     { label: 'Control', ids: ['pagos', 'historial', 'configuracion'] },
@@ -98,7 +102,7 @@ export const roleSectionGroups = {
     { label: 'Cliente y Comercial', ids: ['clientes', 'cotizaciones', 'reservas', 'contratos', 'suscripciones', 'pagos'] },
     {
       label: 'Operacion y Proveedores',
-      ids: ['proveedores', 'aeronaves', 'disponibilidad-aeronaves', 'vuelos', 'pagos-proveedor', 'liberaciones', 'documentos'],
+      ids: ['proveedores', 'aeronaves', 'disponibilidad-aeronaves', 'vuelos', 'empty-legs', 'empty-legs-finanzas', 'pagos-proveedor', 'liberaciones', 'documentos'],
     },
     { label: 'Sobrecargos', ids: ['sobrecargos', 'disponibilidad', 'sobrecargo-operaciones', 'sobrecargos-en-vuelo', 'sobrecargos-bitacora', 'incidencias'] },
     { label: 'Control Interno', ids: ['ejecutivo', 'importaciones', 'usuarios', 'auditoria', 'reportes', 'configuracion'] },
@@ -221,11 +225,16 @@ export function resolveRoleSectionRoute(role, sectionOrItem) {
 
   const sectionId = sectionItem?.id || sectionOrItem || ''
 
+  if (role === 'operator' && sectionId === 'empty-legs') {
+    return { name: 'operator-empty-legs' }
+  }
+
   if (role === 'crew' && sectionItem?.path === '/sobrecargo/disponibilidad') {
     return { name: 'sobrecargo-disponibilidad' }
   }
 
   if (role === 'admin') {
+    if (sectionId === 'empty-legs') return { name: 'admin-empty-legs', params: { id: '' } }
     return {
       name: 'admin',
       params: sectionId ? { section: sectionId } : {},

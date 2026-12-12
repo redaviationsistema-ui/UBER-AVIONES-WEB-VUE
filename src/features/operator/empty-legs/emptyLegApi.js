@@ -1,0 +1,86 @@
+import { api } from '../../../lib/api'
+
+const endpoint = '/operator/empty-legs'
+const singleAttempt = { retryOtherBackends: false }
+
+export const emptyLegApi = {
+  async list(page) {
+    return (await api.get(endpoint, { query: { page } })).empty_legs
+  },
+  async detail(id) {
+    return (await api.get(`${endpoint}/${id}`)).empty_leg
+  },
+  bookings(id, page, signal) {
+    return api.get(`${endpoint}/${id}/bookings`, { query: { page }, signal })
+  },
+  booking(id, signal) {
+    return api.get(`/operator/empty-leg-bookings/${id}`, { signal })
+  },
+  financialSummary(legId, signal) {
+    return api.get(legId
+      ? `/operator/empty-legs/${legId}/financial-summary`
+      : '/operator/empty-legs/financial-summary', { signal })
+  },
+  bookingPayments(id, signal) {
+    return api.get(`/operator/empty-leg-bookings/${id}/payments`, { signal })
+  },
+  bookingRefunds(id, signal) {
+    return api.get(`/operator/empty-leg-bookings/${id}/refunds`, { signal })
+  },
+  async save(fields, id) {
+    const result = id
+      ? await api.patch(`${endpoint}/${id}`, fields, singleAttempt)
+      : await api.post(endpoint, fields, singleAttempt)
+    return result.empty_leg
+  },
+  async transition(id, action, reason) {
+    return (
+      await api.post(
+        `${endpoint}/${id}/${action}`,
+        action === 'cancel' ? { reason } : {},
+        singleAttempt,
+      )
+    ).empty_leg
+  },
+  async fleet() {
+    const aircraft = []
+    let page = 1
+    let lastPage
+    do {
+      const result = await api.get('/operator/aircraft', { query: { page, per_page: 50 } })
+      aircraft.push(
+        ...result.aircraft.map(({ id, model, registration, capacity }) => ({
+          id,
+          model,
+          registration,
+          capacity,
+        })),
+      )
+      lastPage = result.meta.last_page
+      page += 1
+    } while (page <= lastPage)
+    return aircraft
+  },
+  async aircraftStatus(id) {
+    const { aircraft } = await api.get(`/operator/aircraft/${id}`)
+    return { approved: aircraft.approved, operationalStatus: aircraft.operational_status_label }
+  },
+  async airportZones() {
+    const { airports } = await api.get('/public/airports')
+    return new Map(airports.map(({ id, timezone }) => [id, timezone]))
+  },
+}
+
+export function errorMessage(error) {
+  const status = Number(error?.status)
+  if (status === 401) return 'Tu sesión terminó. Inicia sesión nuevamente.'
+  if (status === 403 && error.payload?.message === 'Origin not allowed.') {
+    return 'El servidor rechazó el origen del portal. Verifica la configuración de conexión.'
+  }
+  if (status === 403) return 'Solo un proveedor aprobado puede acceder a Empty Legs.'
+  if (status === 404) return 'No se encontró el Empty Leg solicitado.'
+  if (status === 409 || status === 422)
+    return error.message || 'Revisa los datos e intenta de nuevo.'
+  if (!status) return 'No se pudo conectar con el servidor. Verifica tu conexión.'
+  return 'El servidor no pudo completar la operación. Intenta más tarde.'
+}

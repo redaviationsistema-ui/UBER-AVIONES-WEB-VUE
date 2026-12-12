@@ -4,6 +4,7 @@ import { searchCatalogAirports } from '../../../../lib/airportSearch'
 
 const props = defineProps({
   modelValue: { type: Object, default: null },
+  label: { type: String, default: 'Base operativa' },
   error: { type: String, default: '' },
 })
 const emit = defineEmits(['update:modelValue'])
@@ -74,7 +75,7 @@ onBeforeUnmount(closeResults)
 
 <template>
   <div class="aircraft-base-field" @focusout="handleFocusOut" @keydown.esc.stop="closeResults">
-    <label :for="inputId"><span>Base operativa</span></label>
+    <label :for="inputId"><span>{{ props.label }}</span></label>
     <input
       :id="inputId"
       ref="input"

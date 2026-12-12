@@ -42,13 +42,19 @@ describe('admin router policy', () => {
     const crewAvailabilityRoute = router.resolve('/admin/sobrecargos/disponibilidad')
     const crewOperationsRoute = router.resolve('/admin/sobrecargos/operaciones')
     const crewInFlightRoute = router.resolve('/admin/sobrecargos/en-vuelo')
-    const logbookRoute = router.resolve('/admin/sobrecargos-bitacora/8/bitacora?operationId=46&tab=preflight')
+    const logbookRoute = router.resolve(
+      '/admin/sobrecargos-bitacora/8/bitacora?operationId=46&tab=preflight',
+    )
     expect(logbookRoute.name).toBe('admin-sobrecargo-bitacora')
     expect(logbookRoute.params).toMatchObject({ section: 'sobrecargos-bitacora', crewId: '8' })
     expect(logbookRoute.meta.requiresAdmin).toBe(true)
     const groupRoute = router.resolve('/admin/incidencias/operaciones/46/sobrecargos/8')
     expect(groupRoute.name).toBe('admin-incidencias-grupo')
-    expect(groupRoute.params).toMatchObject({ section: 'incidencias', operationId: '46', crewId: '8' })
+    expect(groupRoute.params).toMatchObject({
+      section: 'incidencias',
+      operationId: '46',
+      crewId: '8',
+    })
     expect(groupRoute.meta.requiresAdmin).toBe(true)
     const crewIncidentsRoute = router.resolve('/admin/sobrecargos/incidencias')
 
@@ -73,6 +79,111 @@ describe('admin router policy', () => {
     expect(crewInFlightRoute.meta.requiresAuth).toBe(true)
     expect(crewIncidentsRoute.meta.requiresAuth).toBe(true)
   })
+
+  it.each(['client', 'operator', 'admin'])(
+    'enforces the Empty Legs route for the %s role',
+    async (role) => {
+      const admin = role === 'admin'
+      const router = await loadRouterWithAuthStore({
+        token: 'session-token',
+        initialized: true,
+        isAuthenticated: true,
+        user: { id: 7, role },
+        dashboardPath: role === 'operator' ? '/operador/dashboard' : '/cliente/reservar',
+        hasAdminAccess: () => admin,
+        hasRole: (required) => required === role,
+      })
+
+      expect(router.resolve('/admin/empty-legs').name).toBe('admin-empty-legs')
+      const detail = router.resolve('/admin/empty-legs/publicaciones/19?page=2')
+      expect(detail.meta).toMatchObject({
+        requiresAdmin: true,
+        requiresAuth: true,
+        exactRole: true,
+      })
+      await router.push(detail.fullPath)
+      if (admin) {
+        expect(router.currentRoute.value.name).toBe('admin-empty-legs')
+        expect(router.currentRoute.value.params.id).toBe('19')
+      } else {
+        expect(router.currentRoute.value.name).toBe(role === 'operator' ? 'operador' : 'cliente')
+      }
+    },
+  )
+
+  it.each(['client', 'operator', 'admin'])('guards booking supervision for %s', async (role) => {
+    const router = await loadRouterWithAuthStore({
+      token: 'session-token',
+      initialized: true,
+      isAuthenticated: true,
+      user: { id: 7, role },
+      dashboardPath:
+        role === 'operator'
+          ? '/operador/dashboard'
+          : role === 'admin'
+            ? '/admin/ejecutivo'
+            : '/cliente/reservar',
+      hasAdminAccess: () => role === 'admin',
+      hasRole: (required) => required === role,
+    })
+    const operator = '/operador/empty-legs/3/reservaciones/15?page=2'
+    const admin = '/admin/empty-legs/reservaciones/15'
+    expect(router.resolve(operator).params).toMatchObject({ id: '3', bookingId: '15' })
+    expect(router.resolve(admin).params).toMatchObject({ bookingId: '15' })
+    await router.push(operator)
+    expect(router.currentRoute.value.name === 'operator-empty-leg-bookings').toBe(
+      role === 'operator',
+    )
+    await router.push(admin)
+    expect(router.currentRoute.value.name === 'admin-empty-leg-bookings').toBe(role === 'admin')
+  })
+
+  it.each(['client', 'operator', 'admin'])(
+    'guards Empty Legs finance routes for %s',
+    async (role) => {
+      const router = await loadRouterWithAuthStore({
+        token: 'session-token',
+        initialized: true,
+        isAuthenticated: true,
+        user: { id: 7, role },
+        dashboardPath:
+          role === 'operator'
+            ? '/operador/dashboard'
+            : role === 'admin'
+              ? '/admin/ejecutivo'
+              : '/cliente/reservar',
+        hasAdminAccess: () => role === 'admin',
+        hasRole: (required) => required === role,
+      })
+      const providerFinance = '/renta/operador/empty-legs/13/finanzas'
+      const providerOverview = '/renta/operador/empty-legs/finanzas'
+      const adminFinance = '/admin/empty-legs/finanzas'
+      const adminPayments = '/admin/empty-legs/finanzas/pagos'
+      const adminCharter = '/admin/empty-legs/finanzas/charter'
+      expect(router.resolve(providerFinance).name).toBe('operator-empty-leg-finances')
+      expect(router.resolve(providerOverview).name).toBe('operator-empty-leg-finances-overview')
+      expect(router.resolve(providerOverview).params.id).toBeUndefined()
+      expect(router.resolve(providerFinance).meta).toMatchObject({
+        requiresAuth: true,
+        exactRole: true,
+      })
+      expect(router.resolve(adminFinance).name).toBe('admin-empty-leg-finances')
+      expect(router.resolve(adminPayments).name).toBe('admin-empty-leg-finance-resource')
+      expect(router.resolve(adminPayments).params.kind).toBe('pagos')
+      expect(router.resolve(adminCharter).name).toBe('admin-empty-leg-charter-exceptions')
+      expect(router.resolve(adminFinance).meta).toMatchObject({
+        requiresAdmin: true,
+        requiresAuth: true,
+        exactRole: true,
+      })
+      await router.push(providerFinance)
+      expect(router.currentRoute.value.name === 'operator-empty-leg-finances').toBe(
+        role === 'operator',
+      )
+      await router.push(adminFinance)
+      expect(router.currentRoute.value.name === 'admin-empty-leg-finances').toBe(role === 'admin')
+    },
+  )
 
   it('redirects unauthenticated admin access to the operational login with the admin role preserved', async () => {
     const router = await loadRouterWithAuthStore({

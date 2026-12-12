@@ -490,7 +490,10 @@ export async function apiRequest(path, options = {}) {
     throw createAbortError()
   }
 
-  for (const candidate of orderedCandidates) {
+  const requestCandidates = options.retryOtherBackends === false
+    ? orderedCandidates.slice(0, 1)
+    : orderedCandidates
+  for (const candidate of requestCandidates) {
     const url = buildUrl(path, options.query, candidate)
     const isAircraftRequest = shouldLogAircraftRequest(path)
     const shouldTraceRequest = shouldTraceOperationalRequest(path, debugTag)

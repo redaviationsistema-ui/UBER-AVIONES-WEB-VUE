@@ -18,9 +18,21 @@ import { resolveBestCompanyDisplayName } from '../lib/companyDisplay'
 import { useAuthStore } from '../stores/auth'
 import { useUiStore } from '../stores/ui'
 
+const EmptyLegBookings = defineAsyncComponent(
+  () => import('../features/empty-legs/bookings/EmptyLegBookings.vue'),
+)
+const EmptyLegFinancialWorkspace = defineAsyncComponent(
+  () => import('../features/empty-legs/financial/EmptyLegFinancialWorkspace.vue'),
+)
+const AdminEmptyLegs = defineAsyncComponent(
+  () => import('../features/admin/empty-legs/AdminEmptyLegs.vue'),
+)
 const AdminPortal = defineAsyncComponent(() => import('../features/admin/AdminPortal.vue'))
 const ClientPortal = defineAsyncComponent(() => import('../features/client/ClientPortal.vue'))
 const CrewPortal = defineAsyncComponent(() => import('../features/crew/CrewPortal.vue'))
+const EmptyLegPortal = defineAsyncComponent(
+  () => import('../features/operator/empty-legs/EmptyLegPortal.vue'),
+)
 const OperatorPortal = defineAsyncComponent(
   () => import('../features/operator/portal/PortalOperador.vue'),
 )
@@ -29,6 +41,8 @@ const props = defineProps({
   role: { type: Object, required: true },
   activeRole: { type: String, required: true },
   section: { type: String, required: true },
+  showEmptyLegBookings: Boolean,
+  showEmptyLegFinancial: Boolean,
   profileForm: { type: Object, default: () => ({}) },
 })
 
@@ -316,7 +330,8 @@ const workspaceUiIcons = {
 
 function getWorkspaceIconPaths(sectionId, role = props.activeRole) {
   const normalized = String(sectionId || '').trim()
-  if (role === 'operator') return workspaceOperatorIcons[normalized] || []
+  if (role === 'admin' && normalized === 'empty-legs') return workspaceAdminIcons.reservas
+  if (role === 'operator') return workspaceOperatorIcons[normalized === 'empty-legs' ? 'operaciones' : normalized] || []
   if (role === 'admin') return workspaceAdminIcons[normalized] || []
   return []
 }
@@ -381,7 +396,7 @@ async function handleWorkspaceNavigation(item, event) {
     }, 9000)
   }
 
-  if (!targetPath || currentPath === targetPath || isSameSection) {
+  if (!targetPath || currentPath === targetPath || (isSameSection && item.id !== 'empty-legs')) {
     clearWorkspaceLoading()
     return
   }
@@ -432,7 +447,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="workspace-shell">
+  <div class="workspace-shell" :class="{ 'workspace-empty-legs': section === 'empty-legs' }">
     <section
       id="workspace"
       class="workspace"
@@ -673,8 +688,12 @@ onBeforeUnmount(() => {
 
         <template v-if="isSessionReady">
           <ClientPortal v-if="activeRole === 'client'" key="client-portal" :section="section" />
+          <EmptyLegFinancialWorkspace v-else-if="showEmptyLegFinancial" :admin="activeRole === 'admin'" />
+          <EmptyLegBookings v-else-if="showEmptyLegBookings" :admin="activeRole === 'admin'" />
+          <EmptyLegPortal v-else-if="activeRole === 'operator' && section === 'empty-legs'" />
           <OperatorPortal v-else-if="activeRole === 'operator'" :key="`operator-${section}`" :section="section" />
           <CrewPortal v-else-if="activeRole === 'crew'" :key="`crew-${section}`" :section="section" />
+          <AdminEmptyLegs v-else-if="activeRole === 'admin' && section === 'empty-legs'" />
           <AdminPortal v-else :key="`admin-${section}`" :section="section" />
         </template>
       </section>
@@ -693,6 +712,16 @@ onBeforeUnmount(() => {
   grid-template-columns: 1fr;
   gap: 1rem;
   padding: clamp(1rem, 3vw, 1.6rem);
+}
+
+.workspace-empty-legs,
+.workspace-empty-legs .workspace {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.workspace-empty-legs .portal {
+  min-width: 0;
 }
 
 .workspace-client-dashboard,
