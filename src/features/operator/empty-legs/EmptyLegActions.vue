@@ -1,6 +1,5 @@
 <script setup>
 import { RouterLink } from 'vue-router'
-import { actionsByStatus } from './emptyLegFields'
 
 defineProps({
   leg: { type: Object, required: true },
@@ -9,7 +8,8 @@ defineProps({
   listPage: { type: Number, default: 1 },
 })
 const emit = defineEmits(['action'])
-const labels = { publish: 'Publicar', pause: 'Pausar', cancel: 'Cancelar' }
+const labels = { publish: 'Publicar', pause: 'Pausar', cancel: 'Cancelar', delete: 'Eliminar borrador', archive: 'Archivar', restore: 'Restaurar' }
+const backendActions = (leg) => Array.isArray(leg.publication.allowed_actions) ? leg.publication.allowed_actions : []
 </script>
 
 <template>
@@ -23,7 +23,7 @@ const labels = { publish: 'Publicar', pause: 'Pausar', cancel: 'Cancelar' }
       }"
       >Ver detalle</RouterLink
     >
-    <template v-for="action in actionsByStatus[leg.publication.status] || []" :key="action">
+    <template v-for="action in backendActions(leg).filter((item) => ['edit', 'publish', 'pause', 'cancel'].includes(item))" :key="action">
       <RouterLink
         v-if="action === 'edit'"
         :to="{ name: 'operator-empty-legs', params: { id: leg.id, mode: 'editar' } }"
@@ -35,5 +35,13 @@ const labels = { publish: 'Publicar', pause: 'Pausar', cancel: 'Cancelar' }
         }}
       </button>
     </template>
+    <button
+      v-for="action in backendActions(leg).filter((item) => ['delete', 'archive', 'restore'].includes(item))"
+      :key="action"
+      type="button"
+      :class="{ 'el-danger': action === 'delete' }"
+      :disabled="busy"
+      @click="emit('action', leg, action)"
+    >{{ labels[action] }}</button>
   </div>
 </template>

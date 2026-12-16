@@ -104,6 +104,9 @@ export const statusLabels = {
   published: 'Publicado',
   paused: 'Pausado',
   cancelled: 'Cancelado',
+  expired: 'Vencido',
+  completed: 'Completado',
+  archived: 'Archivado',
 }
 
 export const actionsByStatus = {

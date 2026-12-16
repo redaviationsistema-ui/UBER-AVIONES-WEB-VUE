@@ -4,8 +4,8 @@ const endpoint = '/operator/empty-legs'
 const singleAttempt = { retryOtherBackends: false }
 
 export const emptyLegApi = {
-  async list(page) {
-    return (await api.get(endpoint, { query: { page } })).empty_legs
+  async list(page, status = 'all') {
+    return (await api.get(endpoint, { query: { page, status } })).empty_legs
   },
   async detail(id) {
     return (await api.get(`${endpoint}/${id}`)).empty_leg
@@ -41,6 +41,15 @@ export const emptyLegApi = {
         singleAttempt,
       )
     ).empty_leg
+  },
+  async archive(id) {
+    return (await api.post(`${endpoint}/${id}/archive`, {}, singleAttempt)).empty_leg
+  },
+  async restore(id) {
+    return (await api.post(`${endpoint}/${id}/restore`, {}, singleAttempt)).empty_leg
+  },
+  async deleteDraft(id) {
+    return api.delete(`${endpoint}/${id}`, singleAttempt)
   },
   async fleet() {
     const aircraft = []

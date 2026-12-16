@@ -5,7 +5,7 @@ import PublicationInventory from '../../empty-legs/bookings/PublicationInventory
 import EmptyLegActions from './EmptyLegActions.vue'
 import EmptyLegForm from './EmptyLegForm.vue'
 import { emptyLegApi, errorMessage } from './emptyLegApi'
-import { actionsByStatus, airportLabel, dateLabel, money, statusLabels } from './emptyLegFields'
+import { airportLabel, dateLabel, money, statusLabels } from './emptyLegFields'
 import './emptyLegPortal.css'
 
 const route = useRoute()
@@ -18,6 +18,8 @@ const mode = computed(() => String(route.params.mode || ''))
 const page = computed(() =>
   /^[1-9]\d{0,7}$/.test(route.query.page || '') ? Number(route.query.page) : 1,
 )
+const listStatuses = ['all', 'draft', 'published', 'paused', 'cancelled', 'expired', 'completed', 'archived']
+const statusFilter = computed(() => listStatuses.includes(route.query.status) ? route.query.status : 'all')
 const isList = computed(() => !id.value && !mode.value)
 const isNew = computed(() => id.value === 'nuevo' && !mode.value)
 const editing = computed(() => mode.value === 'editar')
@@ -37,10 +39,14 @@ const cancelDialog = ref(null)
 const cancelLeg = ref(null)
 const reason = ref('')
 const cancelError = ref('')
+const archiveDialog = ref(null)
+const archiveTarget = ref(null)
+const archiveAction = ref('archive')
+const archiveError = ref('')
 const uncertainCreation = ref(false)
 
 watch(
-  [id, mode, page, retry],
+  [id, mode, page, statusFilter, retry],
   async (_, __, onCleanup) => {
     let current = true
     onCleanup(() => {
@@ -55,7 +61,7 @@ watch(
     uncertainCreation.value = false
     try {
       if (isList.value) {
-        const result = await emptyLegApi.list(page.value)
+        const result = await emptyLegApi.list(page.value, statusFilter.value)
         if (current) listing.value = result
         return
       }
@@ -72,7 +78,7 @@ watch(
       leg.value = record
       const editable =
         isNew.value ||
-        (editing.value && actionsByStatus[record.publication.status]?.includes('edit'))
+        (editing.value && record.publication.allowed_actions?.includes('edit'))
       if (editable) {
         const [ownedFleet, airportZones] = await Promise.all([
           emptyLegApi.fleet(),
@@ -96,7 +102,7 @@ watch(
 const showForm = computed(
   () =>
     isNew.value ||
-    (editing.value && actionsByStatus[leg.value?.publication.status]?.includes('edit')),
+    (editing.value && leg.value?.publication.allowed_actions?.includes('edit')),
 )
 const bookingRoute = (id) => ({
   name: 'operator-empty-leg-bookings',
@@ -122,7 +128,7 @@ const heading = computed(() =>
 const pageCounts = computed(() => {
   const counts = new Map()
   for (const item of listing.value?.data || []) {
-    const status = item.publication.status
+    const status = item.publication.display_status || item.publication.status
     counts.set(status, (counts.get(status) || 0) + 1)
   }
   return counts
@@ -201,8 +207,66 @@ async function transition(item, action, cancellationReason) {
   }
 }
 
+async function archiveOperation(action) {
+  if (busy.value || !archiveTarget.value) return
+  busy.value = true
+  archiveError.value = ''
+  const item = archiveTarget.value
+  const path = route.fullPath
+  try {
+    if (action === 'archive') {
+      const updated = await emptyLegApi.archive(item.id)
+      if (route.fullPath !== path) return
+      if (leg.value?.id === updated.id) leg.value = updated
+      notice.value = { id: updated.id, text: `Empty Leg #${updated.id} archivado.` }
+      if (isList.value) retry.value++
+    } else {
+      await emptyLegApi.deleteDraft(item.id)
+      if (route.fullPath !== path) return
+      notice.value = { id: item.id, text: `Borrador #${item.id} eliminado del portal. El historial se conservó.` }
+      if (isList.value) retry.value++
+      else await router.replace(pagination(1))
+    }
+    archiveDialog.value?.close()
+  } catch (error) {
+    if (route.fullPath === path) archiveError.value = errorMessage(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function restoreArchived(item) {
+  if (busy.value) return
+  busy.value = true
+  clearFeedback()
+  const path = route.fullPath
+  try {
+    const updated = await emptyLegApi.restore(item.id)
+    if (route.fullPath !== path) return
+    if (leg.value?.id === updated.id) leg.value = updated
+    notice.value = { id: updated.id, text: `Empty Leg #${updated.id} restaurado sin publicarlo.` }
+    if (isList.value) {
+      const next = { ...listRoute, query: {} }
+      await router.replace(next)
+      retry.value++
+    }
+  } catch (error) {
+    if (route.fullPath === path) saveError.value = errorMessage(error)
+  } finally {
+    busy.value = false
+  }
+}
+
 function requestAction(item, action) {
   if (busy.value) return
+  if (action === 'archive' || action === 'delete') {
+    archiveTarget.value = item
+    archiveAction.value = action
+    archiveError.value = ''
+    archiveDialog.value.showModal()
+    return
+  }
+  if (action === 'restore') return restoreArchived(item)
   if (action !== 'cancel') {
     return transition(item, action)
   }
@@ -222,7 +286,14 @@ function confirmCancel() {
 }
 
 function pagination(targetPage) {
-  return { ...listRoute, query: targetPage === 1 ? {} : { page: targetPage } }
+  const query = (targetPage === 1 ? {} : { page: targetPage })
+  if (statusFilter.value !== 'all') query.status = statusFilter.value
+  return { ...listRoute, query }
+}
+
+function changeStatus(event) {
+  const status = event.target.value
+  router.push({ ...listRoute, query: status === 'all' ? {} : { status } })
 }
 </script>
 
@@ -271,6 +342,18 @@ function pagination(targetPage) {
           <div><p class="el-eyebrow el-eyebrow-dark">PORTAFOLIO</p><h2>Publicaciones de tu flota</h2></div>
           <span class="el-page-note">{{ listing.data.length }} en esta página · página {{ listing.current_page }} de {{ listing.last_page }}</span>
         </div>
+        <label class="el-filter">Filtrar publicaciones
+          <select :value="statusFilter" aria-label="Filtrar Empty Legs por estado" @change="changeStatus">
+            <option value="all">Todos</option>
+            <option value="draft">Borradores</option>
+            <option value="published">Publicados</option>
+            <option value="paused">Pausados</option>
+            <option value="cancelled">Cancelados</option>
+            <option value="expired">Vencidos</option>
+            <option value="completed">Completados</option>
+            <option value="archived">Archivados</option>
+          </select>
+        </label>
         <p v-if="!listing.data.length" role="status">
           {{
             page === 1
@@ -332,7 +415,7 @@ function pagination(targetPage) {
                   </td>
                   <td>
                     <strong>{{
-                      statusLabels[item.publication.status] || item.publication.status
+                      statusLabels[item.publication.display_status || item.publication.status] || item.publication.status
                     }}</strong>
                     <small
                       >Cierre
@@ -345,8 +428,10 @@ function pagination(targetPage) {
                     >
                   </td>
                   <td>
-                    <RouterLink :to="bookingRoute(item.id)">Reservaciones</RouterLink>
-                    <RouterLink :to="financeRouteFor(item.id)">Finanzas</RouterLink>
+                    <div class="el-related-actions">
+                      <RouterLink :to="bookingRoute(item.id)">▤ Reservaciones</RouterLink>
+                      <RouterLink :to="financeRouteFor(item.id)">＄ Finanzas</RouterLink>
+                    </div>
                     <EmptyLegActions
                       :list-page="page"
                       :leg="item"
@@ -407,8 +492,8 @@ function pagination(targetPage) {
               · #{{ leg.id }}
             </p>
           </div>
-          <span class="el-badge">{{
-            statusLabels[leg.publication.status] || leg.publication.status
+            <span class="el-badge">{{
+            statusLabels[leg.publication.display_status || leg.publication.status] || leg.publication.status
           }}</span>
         </div>
         <div class="el-route-visual" aria-label="Ruta del vuelo">
@@ -488,6 +573,18 @@ function pagination(targetPage) {
         <div class="el-actions">
           <button type="button" :disabled="busy" @click="cancelDialog.close()">Volver</button>
           <button class="el-danger" type="submit" :disabled="busy">Confirmar cancelación</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog ref="archiveDialog" class="el-dialog" aria-labelledby="el-archive-title" @cancel="busy && $event.preventDefault()">
+      <form @submit.prevent="archiveOperation(archiveAction)">
+        <h2 id="el-archive-title">{{ archiveAction === 'archive' ? '¿Deseas archivar este Empty Leg?' : '¿Eliminar este borrador?' }}</h2>
+        <p v-if="archiveAction === 'archive'">La publicación dejará de aparecer en el listado principal. Su historial de reservaciones y movimientos financieros permanecerá disponible.</p>
+        <p v-else>Se ocultará este borrador. El registro permanecerá conservado en el historial administrativo.</p>
+        <p v-if="archiveError" class="el-error" role="alert">{{ archiveError }}</p>
+        <div class="el-actions">
+          <button type="button" :disabled="busy" @click="archiveDialog.close()">Volver</button>
+          <button :class="archiveAction === 'archive' ? 'el-primary' : 'el-danger'" type="submit" :disabled="busy">{{ archiveAction === 'archive' ? 'Confirmar archivado' : 'Confirmar eliminación lógica' }}</button>
         </div>
       </form>
     </dialog>

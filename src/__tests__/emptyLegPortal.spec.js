@@ -27,6 +27,15 @@ const entry = (status = 'draft') => ({
   arrival_at: '2070-06-10T17:30:00Z',
   publication: {
     status,
+    display_status: status,
+    archived_at: status === 'archived' ? '2070-01-01T00:00:00Z' : null,
+    allowed_actions: ({
+      draft: ['edit', 'publish', 'cancel', 'delete'],
+      published: ['pause', 'cancel'],
+      paused: ['edit', 'publish', 'cancel'],
+      cancelled: ['archive'],
+      archived: ['restore'],
+    })[status] || [],
     offered_seats: 3,
     price_per_seat_minor: 245000,
     currency: 'MXN',
@@ -106,6 +115,9 @@ beforeEach(() => {
   )
   vi.spyOn(emptyLegApi, 'save').mockResolvedValue(entry())
   vi.spyOn(emptyLegApi, 'transition').mockResolvedValue(entry('published'))
+  vi.spyOn(emptyLegApi, 'archive').mockResolvedValue(entry('archived'))
+  vi.spyOn(emptyLegApi, 'restore').mockResolvedValue(entry('cancelled'))
+  vi.spyOn(emptyLegApi, 'deleteDraft').mockResolvedValue({ deleted: true })
 })
 
 afterEach(() => {
@@ -123,7 +135,7 @@ describe('Empty Legs del proveedor', () => {
       total: 41,
     })
     await open('/operador/empty-legs?page=2')
-    expect(emptyLegApi.list).toHaveBeenCalledWith(2)
+    expect(emptyLegApi.list).toHaveBeenCalledWith(2, 'all')
     expect(wrapper.text()).toContain('En esta página')
     expect(wrapper.text()).toContain('Pausado 1')
     expect(wrapper.text()).toContain('Página 2 de 3')
@@ -136,6 +148,61 @@ describe('Empty Legs del proveedor', () => {
   it('muestra el estado vacío', async () => {
     await open('/operador/empty-legs')
     expect(wrapper.text()).toContain('Aún no tienes Empty Legs registrados.')
+  })
+
+  it('consulta los filtros en servidor y solo muestra las acciones autorizadas por Laravel', async () => {
+    emptyLegApi.list.mockResolvedValue(page([entry('cancelled')]))
+    const router = await open('/operador/empty-legs')
+    expect(button('Archivar')).toBeTruthy()
+    expect(button('Eliminar borrador')).toBeUndefined()
+    await wrapper.get('select[aria-label="Filtrar Empty Legs por estado"]').setValue('archived')
+    await flushPromises()
+    expect(router.currentRoute.value.query.status).toBe('archived')
+    expect(emptyLegApi.list).toHaveBeenLastCalledWith(1, 'archived')
+  })
+
+  it('confirma el archivado con la explicación de conservación y actualiza el listado', async () => {
+    emptyLegApi.list.mockResolvedValueOnce(page([entry('cancelled')])).mockResolvedValueOnce(page([]))
+    await open('/operador/empty-legs')
+    const dialog = wrapper.get('dialog[aria-labelledby="el-archive-title"]').element
+    dialog.showModal = vi.fn()
+    dialog.close = vi.fn()
+    await button('Archivar').trigger('click')
+    expect(dialog.showModal).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Su historial de reservaciones y movimientos financieros permanecerá disponible.')
+    expect(button('Confirmar archivado')).toBeTruthy()
+    await submit('Confirmar archivado')
+    expect(emptyLegApi.archive).toHaveBeenCalledWith(1)
+    expect(emptyLegApi.list).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('Aún no tienes Empty Legs registrados.')
+  })
+
+  it('elimina lógicamente un borrador solo después de confirmar', async () => {
+    emptyLegApi.list.mockResolvedValueOnce(page([entry('draft')])).mockResolvedValueOnce(page([]))
+    await open('/operador/empty-legs')
+    const dialog = wrapper.get('dialog[aria-labelledby="el-archive-title"]').element
+    dialog.showModal = vi.fn()
+    dialog.close = vi.fn()
+    await button('Eliminar borrador').trigger('click')
+    expect(dialog.showModal).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('El registro permanecerá conservado en el historial administrativo.')
+    await submit('Confirmar eliminación lógica')
+    expect(emptyLegApi.deleteDraft).toHaveBeenCalledWith(1)
+    expect(emptyLegApi.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('restaura desde el filtro Archivados sin volver a publicar', async () => {
+    const archived = {
+      ...entry('cancelled'),
+      publication: { ...entry('cancelled').publication, display_status: 'archived', archived_at: '2070-01-01T00:00:00Z', allowed_actions: ['restore'] },
+    }
+    emptyLegApi.list.mockResolvedValueOnce(page([archived])).mockResolvedValueOnce(page([entry('cancelled')]))
+    const router = await open('/operador/empty-legs?status=archived')
+    await button('Restaurar').trigger('click')
+    await flushPromises()
+    expect(emptyLegApi.restore).toHaveBeenCalledWith(1)
+    expect(router.currentRoute.value.query.status).toBeUndefined()
+    expect(emptyLegApi.transition).not.toHaveBeenCalled()
   })
 
   it('registra un borrador con aeronave propia, IDs canónicos e instantes UTC', async () => {
@@ -301,7 +368,9 @@ it('no reenvía un alta a un backend alternativo cuando falla la conexión', asy
   vi.stubGlobal('fetch', transport)
   try {
     const { emptyLegApi: api } = await import('../features/operator/empty-legs/emptyLegApi')
-    await expect(api.save({ aircraft_id: 1 })).rejects.toThrow()
+    await expect(api.save({ aircraft_id: 1 })).rejects.toThrow(
+      'No fue posible conectar con el servicio local ni con el servidor remoto.',
+    )
     expect(transport).toHaveBeenCalledTimes(1)
     expect(transport.mock.calls[0][0]).toBe('https://primary.example/api/v1/operator/empty-legs')
   } finally {
