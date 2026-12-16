@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const pushMock = vi.fn()
 const registerMock = vi.fn()
@@ -36,6 +36,10 @@ beforeAll(() => {
     configurable: true,
     value: vi.fn(),
   })
+})
+
+afterEach(async () => {
+  await vi.dynamicImportSettled()
 })
 
 describe('RegisterView', () => {

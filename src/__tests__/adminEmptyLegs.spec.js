@@ -99,7 +99,7 @@ describe('Supervisión de Empty Legs', () => {
     expect(wrapper.get('table').text()).toContain('Cancelado')
     expect(wrapper.get('table').text()).not.toContain('Cerrado')
     expect(wrapper.get('[role=region]').attributes('tabindex')).toBe('0')
-    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.findAll('button:not([disabled])')).toHaveLength(0)
   })
 
   it('filtra la página actual sin consultas nuevas ni cambios en los totales', async () => {
@@ -129,19 +129,22 @@ describe('Supervisión de Empty Legs', () => {
     await router.push(wrapper.get('tbody a').attributes('href'))
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe(root + '/2?page=2')
-    expect(wrapper.get('.ael-header a').attributes('href')).toBe(root + '?page=2')
+    expect(wrapper.find('.ael-header a[href*="page=2"]').attributes('href')).toBe(root + '?page=2')
   })
 
   it('carga directamente el detalle, convierte precios y calcula duración y estimaciones', async () => {
     const record = leg(2, 'cancelled')
     record.publication.cancelled_at = '2035-06-09T16:00:00Z'
     record.publication.cancellation_reason = 'Cambio operativo.'
-    get.mockResolvedValue({ empty_leg: record })
+    get.mockImplementation((path) => path === '/admin/empty-leg-completions'
+      ? Promise.resolve({ completions: { data: [], current_page: 1, last_page: 1 } })
+      : Promise.resolve({ empty_leg: record }))
     const { wrapper } = await open(root + '/2')
-    expect(get).toHaveBeenCalledExactlyOnceWith(
+    expect(get).toHaveBeenCalledWith(
       '/admin/empty-legs/2',
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
+    expect(get.mock.calls.filter(([path]) => path === '/admin/empty-legs/2')).toHaveLength(1)
     expect(wrapper.text()).toContain('2,450.00 MXN')
     expect(wrapper.text()).toContain('1,225.00 MXN')
     expect(wrapper.text()).toContain('7,350.00 MXN')
@@ -149,7 +152,7 @@ describe('Supervisión de Empty Legs', () => {
     expect(wrapper.text()).toContain('10:00 a.m. · America/Mexico_City')
     expect(wrapper.text()).toContain('12:30 p.m. · America/Cancun')
     expect(wrapper.text()).toContain('Cambio operativo.')
-    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.findAll('button:not([disabled])')).toHaveLength(0)
   })
 
   it('tolera relaciones ausentes, fechas inválidas y publicación parcial', async () => {
@@ -198,6 +201,6 @@ describe('Supervisión de Empty Legs', () => {
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.get('h1').text()).toBe('Empty Leg #2')
-    expect(get).toHaveBeenCalledTimes(2)
+    expect(get.mock.calls.filter(([path]) => path === '/admin/empty-legs/2')).toHaveLength(2)
   })
 })

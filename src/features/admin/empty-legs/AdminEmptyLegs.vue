@@ -73,6 +73,7 @@ watch(
   <section class="ael" :aria-busy="loading">
     <header class="ael-header">
       <nav aria-label="Empty Legs" style="display: flex; flex-wrap: wrap; gap: 1rem">
+        <RouterLink to="/admin/empty-legs/operacion">Centro operativo</RouterLink>
         <RouterLink v-if="id" :to="listRoute">← Publicaciones</RouterLink>
         <RouterLink :to="{ name: 'admin-empty-leg-bookings' }">Reservaciones</RouterLink>
         <RouterLink :to="{ name: 'admin-empty-leg-finances' }">Finanzas</RouterLink>

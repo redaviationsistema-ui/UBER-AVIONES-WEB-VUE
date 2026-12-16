@@ -21,6 +21,9 @@ import { useUiStore } from '../stores/ui'
 const EmptyLegBookings = defineAsyncComponent(
   () => import('../features/empty-legs/bookings/EmptyLegBookings.vue'),
 )
+const EmptyLegOperationsWorkspace = defineAsyncComponent(
+  () => import('../features/empty-legs/operations/EmptyLegOperationsWorkspace.vue'),
+)
 const EmptyLegFinancialWorkspace = defineAsyncComponent(
   () => import('../features/empty-legs/financial/EmptyLegFinancialWorkspace.vue'),
 )
@@ -43,6 +46,7 @@ const props = defineProps({
   section: { type: String, required: true },
   showEmptyLegBookings: Boolean,
   showEmptyLegFinancial: Boolean,
+  showEmptyLegOperations: Boolean,
   profileForm: { type: Object, default: () => ({}) },
 })
 
@@ -689,6 +693,7 @@ onBeforeUnmount(() => {
         <template v-if="isSessionReady">
           <ClientPortal v-if="activeRole === 'client'" key="client-portal" :section="section" />
           <EmptyLegFinancialWorkspace v-else-if="showEmptyLegFinancial" :admin="activeRole === 'admin'" />
+          <EmptyLegOperationsWorkspace v-else-if="showEmptyLegOperations" :admin="activeRole === 'admin'" />
           <EmptyLegBookings v-else-if="showEmptyLegBookings" :admin="activeRole === 'admin'" />
           <EmptyLegPortal v-else-if="activeRole === 'operator' && section === 'empty-legs'" />
           <OperatorPortal v-else-if="activeRole === 'operator'" :key="`operator-${section}`" :section="section" />

@@ -11,6 +11,8 @@ import {
   providerLabel,
 } from './adminEmptyLegDisplay'
 
+const appBase = String(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')
+
 const props = defineProps({
   leg: { type: Object, required: true },
   now: { type: Number, required: true },
@@ -22,7 +24,7 @@ const estimates = computed(() => commercialEstimates(publication.value))
 
 <template>
   <section class="ael-detail">
-    <div class="ael-panel ael-route">
+    <div class="ael-panel ael-route ael-hero-route">
       <div>
         <h2>{{ airportName(leg.origin_airport) }} → {{ airportName(leg.destination_airport) }}</h2>
         <p>
@@ -34,6 +36,10 @@ const estimates = computed(() => commercialEstimates(publication.value))
     </div>
     <section class="ael-panel">
       <PublicationInventory :publication="publication" :now="now" />
+    </section>
+    <section class="ael-panel ael-operation-card">
+      <div><h2>Seguimiento operativo</h2><p>Revisa notificaciones y registra la finalización autorizada desde Operaciones.</p></div>
+      <a class="ael-button ael-primary" :href="`${appBase}admin/empty-legs/operacion?empty_leg_id=${encodeURIComponent(leg.id)}`">Abrir Operaciones</a>
     </section>
     <div class="ael-grid">
       <section class="ael-panel">

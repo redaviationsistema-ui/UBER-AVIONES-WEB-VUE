@@ -2489,7 +2489,7 @@ async function uploadCrewChecklistEvidence(item) {
     })
   } catch (errorUpload) {
     closeAssignmentActionState()
-    draft.error = normalizeApiError(errorUpload, 'La evidencia no pudo subirse.')
+    draft.error = normalizeApiError(errorUpload, 'No fue posible subir la evidencia. Intenta nuevamente.').message
     ui.pushToast({
       tone: 'error',
       title: 'No se pudo subir la evidencia',

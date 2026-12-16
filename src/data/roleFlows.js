@@ -30,6 +30,7 @@ export const roleSections = {
     { id: 'costos', label: 'Costos base', icon: 'wallet' },
     { id: 'disponibilidad', label: 'Disponibilidad', icon: 'calendar' },
     { id: 'empty-legs', label: 'Empty Legs', icon: 'jet' },
+    { id: 'empty-legs-operations', label: 'Operación Empty Legs', icon: 'history', path: '/operador/empty-legs/operacion' },
     { id: 'empty-legs-finanzas', label: 'Finanzas Empty Legs', icon: 'wallet', path: '/operador/empty-legs/finanzas' },
     { id: 'solicitudes', label: 'Solicitudes ', icon: 'clipboard' },
     { id: 'release-provider', label: 'Liberacion', icon: 'clipboard' },
@@ -64,6 +65,7 @@ export const roleSections = {
     { id: 'sobrecargos-bitacora', label: 'Bitácora en vuelo', icon: 'history', path: '/admin/sobrecargos/bitacora' },
     { id: 'reservas', label: 'Flujo del cliente', icon: 'reservations' },
     { id: 'empty-legs', label: 'Empty Legs', icon: 'jet', path: '/admin/empty-legs/publicaciones' },
+    { id: 'empty-legs-operations', label: 'Operación Empty Legs', icon: 'history', path: '/admin/empty-legs/operacion' },
     { id: 'empty-legs-finanzas', label: 'Finanzas Empty Legs', icon: 'wallet', path: '/admin/empty-legs/finanzas' },
     { id: 'liberaciones', label: 'Liberaciones', icon: 'clipboard' },
     { id: 'suscripciones', label: 'Suscripciones', icon: 'wallet' },
@@ -93,7 +95,7 @@ export const roleSectionGroups = {
   operator: [
     {
       label: 'Operacion',
-      ids: ['aeronaves', 'costos', 'disponibilidad', 'empty-legs', 'empty-legs-finanzas', 'release-provider', 'empresa', 'operaciones', 'dashboard', 'solicitudes'],
+      ids: ['aeronaves', 'costos', 'disponibilidad', 'empty-legs', 'empty-legs-operations', 'empty-legs-finanzas', 'release-provider', 'empresa', 'operaciones', 'dashboard', 'solicitudes'],
     },
     { label: 'Coordinacion', ids: ['incidencias'] },
     { label: 'Control', ids: ['pagos', 'historial', 'configuracion'] },
@@ -102,7 +104,7 @@ export const roleSectionGroups = {
     { label: 'Cliente y Comercial', ids: ['clientes', 'cotizaciones', 'reservas', 'contratos', 'suscripciones', 'pagos'] },
     {
       label: 'Operacion y Proveedores',
-      ids: ['proveedores', 'aeronaves', 'disponibilidad-aeronaves', 'vuelos', 'empty-legs', 'empty-legs-finanzas', 'pagos-proveedor', 'liberaciones', 'documentos'],
+      ids: ['proveedores', 'aeronaves', 'disponibilidad-aeronaves', 'vuelos', 'empty-legs', 'empty-legs-operations', 'empty-legs-finanzas', 'pagos-proveedor', 'liberaciones', 'documentos'],
     },
     { label: 'Sobrecargos', ids: ['sobrecargos', 'disponibilidad', 'sobrecargo-operaciones', 'sobrecargos-en-vuelo', 'sobrecargos-bitacora', 'incidencias'] },
     { label: 'Control Interno', ids: ['ejecutivo', 'importaciones', 'usuarios', 'auditoria', 'reportes', 'configuracion'] },

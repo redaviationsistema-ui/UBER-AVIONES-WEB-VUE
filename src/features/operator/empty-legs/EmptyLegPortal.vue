@@ -108,6 +108,8 @@ const financeRouteFor = (id) => ({
   params: { id },
   query: page.value > 1 ? { page: 1, publication_page: page.value } : {},
 })
+const operationsRoute = (id) => ({ path: '/operador/empty-legs/operacion', query: id ? { empty_leg_id: id } : {} })
+const operationRouteActive = computed(() => route.path.endsWith('/operacion'))
 const heading = computed(() =>
   isList.value
     ? 'Mis Empty Legs'
@@ -228,13 +230,25 @@ function pagination(targetPage) {
   <section class="el-portal" :aria-busy="loading || busy">
     <header class="el-header">
       <div>
-        <RouterLink v-if="!isList" :to="pagination(page)">← Mis Empty Legs</RouterLink>
+        <p class="el-eyebrow">SKY GROUP <span>·</span> OPERACIÓN AÉREA</p>
+        <nav class="el-breadcrumbs" aria-label="Ruta de navegación">
+          <RouterLink :to="pagination(page)">Empty Legs</RouterLink>
+          <span v-if="!isList" aria-hidden="true">/</span>
+          <span v-if="!isList">{{ isNew ? 'Nueva publicación' : `Vuelo #${id}` }}</span>
+        </nav>
         <h1>{{ heading }}</h1>
+        <p class="el-subtitle">Administra disponibilidad, publicación y seguimiento de tu flota.</p>
       </div>
       <RouterLink v-if="isList && listing" class="el-primary" :to="newRoute"
         >Nuevo Empty Leg</RouterLink
       >
     </header>
+    <nav v-if="!isNew && !showForm" class="el-tabs" aria-label="Secciones Empty Legs">
+      <RouterLink :aria-current="isList ? 'page' : undefined" :to="pagination(page)">Publicaciones</RouterLink>
+      <RouterLink v-if="leg" :to="bookingRoute(leg.id)">Reservaciones</RouterLink>
+      <RouterLink v-if="leg" :to="financeRouteFor(leg.id)">Finanzas</RouterLink>
+      <RouterLink :to="operationsRoute(isList ? '' : id)" :aria-current="operationRouteActive ? 'page' : undefined">Operaciones</RouterLink>
+    </nav>
 
     <p v-if="loading" role="status">Cargando…</p>
     <div v-else-if="loadError" class="el-panel">
@@ -253,6 +267,10 @@ function pagination(targetPage) {
       </p>
 
       <section v-if="isList && listing" class="el-panel">
+        <div class="el-section-heading">
+          <div><p class="el-eyebrow el-eyebrow-dark">PORTAFOLIO</p><h2>Publicaciones de tu flota</h2></div>
+          <span class="el-page-note">{{ listing.data.length }} en esta página · página {{ listing.current_page }} de {{ listing.last_page }}</span>
+        </div>
         <p v-if="!listing.data.length" role="status">
           {{
             page === 1
@@ -356,6 +374,7 @@ function pagination(targetPage) {
       </section>
 
       <section v-else-if="showForm" class="el-panel">
+        <div class="el-section-heading"><div><p class="el-eyebrow el-eyebrow-dark">{{ isNew ? 'NUEVA OFERTA' : 'ACTUALIZAR OFERTA' }}</p><h2>Información del vuelo y la publicación</h2></div></div>
         <p v-if="zonesUnavailable" class="el-muted">
           No se pudo cargar el catálogo de zonas horarias. Indica las zonas manualmente si están
           vacías.
@@ -372,20 +391,30 @@ function pagination(targetPage) {
       </section>
 
       <section v-else-if="leg" class="el-panel">
+        <p class="el-eyebrow el-eyebrow-dark">DETALLE DE PUBLICACIÓN <span>·</span> #{{ leg.id }}</p>
         <p v-if="editing" role="alert" class="el-error">
           Solo se pueden editar borradores o publicaciones pausadas.
         </p>
         <div class="el-detail-header">
           <div>
             <strong
-              >{{ airportLabel(leg.origin_airport) }} →
-              {{ airportLabel(leg.destination_airport) }}</strong
+              >{{ leg.origin_airport.icao || airportLabel(leg.origin_airport) }} →
+              {{ leg.destination_airport.icao || airportLabel(leg.destination_airport) }}</strong
             >
-            <p>{{ leg.aircraft.model }} · #{{ leg.id }}</p>
+            <p>
+              {{ leg.aircraft.model }}
+              <template v-if="leg.aircraft.registration"> · {{ leg.aircraft.registration }}</template>
+              · #{{ leg.id }}
+            </p>
           </div>
           <span class="el-badge">{{
             statusLabels[leg.publication.status] || leg.publication.status
           }}</span>
+        </div>
+        <div class="el-route-visual" aria-label="Ruta del vuelo">
+          <div><span>ORIGEN</span><strong>{{ leg.origin_airport.icao || airportLabel(leg.origin_airport) }}</strong><small>{{ leg.origin_airport.city || leg.origin_airport.name || '—' }}</small></div>
+          <div class="el-route-line" aria-hidden="true"><span></span></div>
+          <div><span>DESTINO</span><strong>{{ leg.destination_airport.icao || airportLabel(leg.destination_airport) }}</strong><small>{{ leg.destination_airport.city || leg.destination_airport.name || '—' }}</small></div>
         </div>
         <dl class="el-grid el-summary">
           <div>
@@ -424,9 +453,11 @@ function pagination(targetPage) {
           </div>
         </dl>
         <PublicationInventory :publication="leg.publication" />
+        <p class="el-operation-hint">La finalización del servicio y el historial operativo se administran desde la sección Operaciones.</p>
         <div class="el-actions el-summary">
           <RouterLink :to="bookingRoute(leg.id)">Reservaciones</RouterLink>
           <RouterLink :to="financeRouteFor(leg.id)">Finanzas</RouterLink>
+          <RouterLink :to="operationsRoute(leg.id)">Abrir Operaciones</RouterLink>
           <button type="button" :disabled="busy" @click="retry++">Actualizar publicación</button>
         </div>
         <EmptyLegActions :leg="leg" :busy="busy" @action="requestAction" />

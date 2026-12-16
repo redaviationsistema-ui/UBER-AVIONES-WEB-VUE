@@ -166,6 +166,13 @@ const router = createRouter({
       meta: buildAuthenticatedMeta('operator', { hideTopbar: true, exactRole: true }),
     },
     {
+      path: '/operador/empty-legs/operacion',
+      alias: ['/operator/empty-legs/operacion', '/renta/operador/empty-legs/operacion'],
+      name: 'operator-empty-leg-operations',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('operator', { hideTopbar: true, exactRole: true }),
+    },
+    {
       path: '/operador/empty-legs/:id/reservaciones/:bookingId?',
       alias: [
         '/operator/empty-legs/:id/reservaciones/:bookingId?',
@@ -277,6 +284,12 @@ const router = createRouter({
     {
       path: '/admin/empty-legs/finanzas',
       name: 'admin-empty-leg-finances',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/admin/empty-legs/operacion',
+      name: 'admin-empty-leg-operations',
       component: RoleView,
       meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
     },

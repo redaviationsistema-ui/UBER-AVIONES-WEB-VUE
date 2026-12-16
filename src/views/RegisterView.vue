@@ -418,7 +418,7 @@ async function validateProviderProfileFields() {
   })
 
   if (Object.keys(errors).length > 0) {
-    errorMessage.value = 'Corrige los campos marcados para continuar.'
+    errorMessage.value = errors.companyEmail || 'Corrige los campos marcados para continuar.'
     await focusFirstInvalidField()
     return false
   }
@@ -455,6 +455,11 @@ async function validateCurrentStep() {
 
     if (isProviderRole.value && (!form.companyPhone.trim() || !form.companyEmail.trim())) {
       errorMessage.value = 'Completa telefono y email de la empresa.'
+      return false
+    }
+
+    if (isProviderRole.value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.companyEmail.trim())) {
+      errorMessage.value = 'Ingresa un correo electrónico válido.'
       return false
     }
 

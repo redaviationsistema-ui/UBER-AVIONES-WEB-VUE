@@ -1,6 +1,7 @@
 import { api } from '../../../lib/api'
 
 const endpoint = '/admin/empty-legs'
+const once = { retryOtherBackends: false }
 
 export const adminEmptyLegApi = {
   financialSummary(signal) {
@@ -23,6 +24,24 @@ export const adminEmptyLegApi = {
   },
   financialException(id, signal) {
     return api.get(`/admin/empty-leg-financial-exceptions/${id}`, { signal })
+  },
+  financialCapabilities(signal) {
+    return api.get('/admin/empty-legs/financial-capabilities', { signal })
+  },
+  requestRefund(paymentId, body, idempotencyKey) {
+    return api.post(`/admin/empty-leg-payments/${encodeURIComponent(paymentId)}/refunds`, body, {
+      ...once,
+      headers: { 'Idempotency-Key': idempotencyKey },
+    })
+  },
+  reconcilePayment(paymentId) {
+    return api.post(`/admin/empty-leg-payments/${encodeURIComponent(paymentId)}/reconcile`, {}, once)
+  },
+  reconcileRefund(refundId) {
+    return api.post(`/admin/empty-leg-refunds/${encodeURIComponent(refundId)}/reconcile`, {}, once)
+  },
+  resolveException(exceptionId, resolutionNote) {
+    return api.post(`/admin/empty-leg-financial-exceptions/${encodeURIComponent(exceptionId)}/resolve`, { resolution_note: resolutionNote }, once)
   },
   charterPaymentExceptions(query, signal) {
     return api.get('/admin/charter-payment-exceptions', { query, signal })

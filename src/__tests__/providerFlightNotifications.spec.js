@@ -279,7 +279,7 @@ describe('provider notification end-to-end frontend behavior', () => {
     expect(browserMock).toHaveBeenCalledTimes(1)
     expect(audioMock).toHaveBeenCalledTimes(1)
     expect(pushToastMock.mock.calls.filter(([item]) => item.title === 'Vuelo confirmado')).toHaveLength(1)
-    expect(browserMock).toHaveBeenCalledWith('Red Aviation — Vuelo confirmado', expect.objectContaining({ tag: 'flight-confirmed-302' }))
+    expect(browserMock).toHaveBeenCalledWith('Red Aviation — Vuelo confirmado', expect.objectContaining({ tag: `flight-confirmed-${data.flight_request_id}` }))
   })
 
   it('keeps request-created working and distinct from confirmation for the same flight', async () => {

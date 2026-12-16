@@ -122,7 +122,7 @@ describe('Supervisión de reservaciones de Empty Legs', () => {
     const back = wrapper.findAll('nav a').find((link) => link.text() === 'Reservaciones')
     expect(back.attributes('href')).toBe(operator + '?page=2&publication_page=3')
     expect(wrapper.text()).not.toContain('Nombre que')
-    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Actualizar'])
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Actualizar', 'Actualizar propuestas'])
   })
 
   it.each([403, 404])('representa un rechazo HTTP %s sin datos', async (status) => {

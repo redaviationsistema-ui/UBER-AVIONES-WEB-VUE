@@ -16,9 +16,11 @@ const routeToRole = {
   'operator-empty-leg-bookings': 'operator',
   'operator-empty-leg-finances': 'operator',
   'operator-empty-leg-finances-overview': 'operator',
+  'operator-empty-leg-operations': 'operator',
   crew: 'crew',
   admin: 'admin',
   'admin-empty-legs': 'admin',
+  'admin-empty-leg-operations': 'admin',
   'admin-empty-leg-bookings': 'admin',
   'admin-empty-leg-finances': 'admin',
   'admin-empty-leg-finance-resource': 'admin',
@@ -44,14 +46,21 @@ const showEmptyLegFinancial = computed(() => [
   'admin-empty-leg-finance-resource',
   'admin-empty-leg-charter-exceptions',
 ].includes(route.name))
+const showEmptyLegOperations = computed(() => [
+  'operator-empty-leg-operations',
+  'admin-empty-leg-operations',
+].includes(route.name))
 const section = computed(() => {
+  if (showEmptyLegOperations.value) return 'empty-legs-operations'
   if (
     showEmptyLegBookings.value ||
     [
       'operator-empty-legs',
       'operator-empty-leg-finances',
       'operator-empty-leg-finances-overview',
+      'operator-empty-leg-operations',
       'admin-empty-legs',
+      'admin-empty-leg-operations',
       'admin-empty-leg-finances',
       'admin-empty-leg-finance-resource',
       'admin-empty-leg-charter-exceptions',
@@ -77,5 +86,6 @@ const section = computed(() => {
     :section="section"
     :show-empty-leg-bookings="showEmptyLegBookings"
     :show-empty-leg-financial="showEmptyLegFinancial"
+    :show-empty-leg-operations="showEmptyLegOperations"
   />
 </template>

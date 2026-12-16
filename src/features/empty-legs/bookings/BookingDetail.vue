@@ -4,6 +4,7 @@ import { emptyLegApi } from '../../operator/empty-legs/emptyLegApi'
 import { flightDate, providerLabel } from '../../admin/empty-legs/adminEmptyLegDisplay'
 import BookingStatus from './BookingStatus.vue'
 import BookingFinancialDetail from './BookingFinancialDetail.vue'
+import BookingRescheduleProposals from './BookingRescheduleProposals.vue'
 import { bookingFacts, itinerary, recordDate } from './bookingDisplay'
 
 const props = defineProps({
@@ -108,6 +109,7 @@ watch(() => [props.booking.id, props.admin], async (_, __, onCleanup) => {
         </dl>
       </section>
     </div>
+    <BookingRescheduleProposals v-if="!admin" :booking="booking" />
     <BookingFinancialDetail :booking="booking" :admin="admin" :payments="paymentHistory" :refunds="refundHistory" :history-error="historyError" />
   </div>
 </template>

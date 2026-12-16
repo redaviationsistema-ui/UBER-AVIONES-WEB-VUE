@@ -99,7 +99,7 @@ describe('AdminSubscriptionsSection plans tab', () => {
     apiPost.mockResolvedValue({ plan: { name: 'Membresia Anual' } })
     const wrapper = mountSection({ billingPlans: [] })
 
-    await wrapper.findAll('button').find((button) => button.text() === '+ Nuevo plan').trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === 'Nuevo plan').trigger('click')
     await wrapper.find('input[type="text"]').setValue('Membresia Anual')
     const inputs = wrapper.findAll('input[type="text"]')
     await inputs[1].setValue('client_access_yearly')
@@ -149,7 +149,7 @@ describe('AdminSubscriptionsSection plans tab', () => {
   it('blocks invalid plan codes before calling backend', async () => {
     const wrapper = mountSection({ billingPlans: [] })
 
-    await wrapper.findAll('button').find((button) => button.text() === '+ Nuevo plan').trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === 'Nuevo plan').trigger('click')
     await wrapper.find('input[type="text"]').setValue('Plan roto')
     const inputs = wrapper.findAll('input[type="text"]')
     await inputs[1].setValue('Plan Con Espacios')

@@ -20,7 +20,7 @@ describe('App', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Sky Group')
-    expect(wrapper.text()).toContain('Membresias')
+    expect(wrapper.text()).toContain('Plataforma')
     expect(wrapper.text()).toContain('Reservar')
   })
 })

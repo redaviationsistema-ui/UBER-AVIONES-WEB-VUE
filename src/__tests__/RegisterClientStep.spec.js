@@ -23,7 +23,8 @@ describe('RegisterClientStep', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('Nombre de la empresa')
+    expect(wrapper.text()).toContain('Nombre comercial')
+    expect(wrapper.text()).toContain('Razón social')
   })
 
   it('does not show the company name field for crew registrations', () => {
