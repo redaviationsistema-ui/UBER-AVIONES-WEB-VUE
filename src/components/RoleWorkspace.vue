@@ -726,7 +726,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .workspace-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: calc(100vh - 4.6rem);
+  min-width: 0;
 }
 
 .workspace {
@@ -757,6 +759,8 @@ onBeforeUnmount(() => {
 }
 
 .workspace-admin {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   background:
     radial-gradient(circle at top left, rgba(216, 229, 255, 0.42), transparent 24%),
     radial-gradient(circle at top right, rgba(228, 239, 255, 0.68), transparent 28%),
@@ -1412,6 +1416,7 @@ onBeforeUnmount(() => {
 
 .portal-admin-workspace {
   background: transparent;
+  min-width: 0;
 }
 
 .portal-header {
