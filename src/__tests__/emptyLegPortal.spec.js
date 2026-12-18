@@ -124,6 +124,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   wrapper?.unmount()
   vi.restoreAllMocks()
   vi.clearAllMocks()
@@ -224,6 +225,37 @@ describe('Empty Legs del proveedor', () => {
     expect(remove.element.disabled).toBe(true)
     expect(wrapper.text()).toContain('Este vuelo tiene reservaciones asociadas y no puede eliminarse.')
     expect(emptyLegApi.permanentlyDelete).not.toHaveBeenCalled()
+  })
+
+  it('refresca acciones archivadas un número limitado de veces y aplica la autorización nueva de Laravel', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const blocked = {
+      ...entry('archived'),
+      publication: {
+        ...entry('archived').publication,
+        allowed_actions: ['restore'],
+        blocked_actions: { force_delete: 'El Empty Leg tiene eventos operativos pendientes.' },
+      },
+    }
+    const eligible = {
+      ...entry('archived'),
+      publication: { ...entry('archived').publication, allowed_actions: ['restore', 'force_delete'] },
+    }
+    emptyLegApi.list.mockResolvedValueOnce(page([blocked])).mockResolvedValue(page([eligible]))
+    await open('/operador/empty-legs?status=archived')
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+    expect(button('Eliminar definitivamente').element.disabled).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(20_000)
+    await flushPromises()
+    expect(emptyLegApi.list).toHaveBeenCalledTimes(2)
+    expect(button('Eliminar definitivamente').element.disabled).toBe(false)
+    expect(wrapper.text()).not.toContain('El Empty Leg tiene eventos operativos pendientes.')
+
+    await vi.advanceTimersByTimeAsync(80_000)
+    await flushPromises()
+    expect(emptyLegApi.list).toHaveBeenCalledTimes(4)
+    vi.useRealTimers()
   })
 
   it('exige confirmación escrita y retira el borrador solo después de la respuesta exitosa de Laravel', async () => {

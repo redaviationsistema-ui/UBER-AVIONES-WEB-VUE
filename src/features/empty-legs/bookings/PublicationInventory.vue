@@ -1,12 +1,38 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { instant } from './bookingDisplay'
 
 const props = defineProps({
   publication: { type: Object, default: () => ({}) },
   compact: Boolean,
-  now: { type: Number, default: () => Date.now() },
+  now: { type: Number, default: null },
 })
+const localNow = ref(Date.now())
+const currentNow = computed(() => props.now ?? localNow.value)
+let deadlineTimer
+function scheduleDeadline(deadline) {
+  clearTimeout(deadlineTimer)
+  const closesAt = instant(deadline)
+  if (!Number.isFinite(closesAt)) return
+  const wake = () => {
+    const remaining = closesAt - Date.now()
+    if (remaining <= 0) {
+      localNow.value = Date.now()
+      return
+    }
+    deadlineTimer = setTimeout(wake, Math.min(remaining + 5, 2_147_000_000))
+  }
+  wake()
+}
+watch(
+  () => [props.publication.booking_deadline_at, props.now],
+  ([deadline, fixedNow]) => {
+    clearTimeout(deadlineTimer)
+    if (fixedNow == null) scheduleDeadline(deadline)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => clearTimeout(deadlineTimer))
 const fields = [
   ['offered_seats', 'Ofrecidos'],
   ['held_seats', 'Apartados vigentes'],
@@ -14,7 +40,7 @@ const fields = [
   ['available_seats', 'Disponibles'],
 ]
 const missing = computed(() =>
-  fields.slice(1).some(([key]) => !Number.isInteger(props.publication[key])),
+  fields.some(([key]) => !Number.isInteger(props.publication[key])),
 )
 const archived = computed(() =>
   Boolean(props.publication.archived_at) ||
@@ -31,15 +57,36 @@ const availability = computed(() => {
     available_seats: available,
     booking_deadline_at: deadline,
   } = props.publication
-  if (props.compact && archived.value) return 'Reservaciones cerradas · Publicación archivada'
-  if (closed.value) return 'Reservaciones cerradas · Publicación cancelada'
-  if (status === 'paused') return 'Publicación pausada'
-  if (status === 'cancelled') return 'Publicación cancelada'
-  if (status === 'draft') return 'Publicación en borrador'
-  if (instant(deadline) <= props.now) return 'Plazo de reservación vencido'
-  if (available === 0) return 'Agotado'
-  if (canBook === false) return 'Apartados no disponibles'
-  return ''
+  const serverState = props.publication.availability_status
+  if (serverState === 'cancelled') return 'Cancelado'
+  if (serverState === 'off_sale') return 'Fuera de venta'
+  if (serverState === 'closed') return 'Reservaciones cerradas'
+  if (archived.value) return 'Fuera de venta · Publicación archivada'
+  if ([status, props.publication.display_status].includes('cancelled')) return 'Cancelado'
+  if (status === 'paused' || status === 'draft') return 'Fuera de venta'
+  const deadlineAt = instant(deadline)
+  if (!Number.isFinite(deadlineAt)) return 'Disponibilidad no confirmada'
+  if (Number.isFinite(deadlineAt) && deadlineAt <= currentNow.value) return 'Reservaciones cerradas'
+  if (missing.value) return 'Disponibilidad no confirmada'
+  const serverStates = {
+    available: `${available} lugares disponibles`,
+    sold_out: 'Agotado',
+    bookings_disabled: 'Apartados no habilitados',
+    booking_unavailable: 'Reservaciones no disponibles',
+    closed: 'Reservaciones cerradas',
+    cancelled: 'Cancelado',
+    off_sale: 'Fuera de venta',
+    unknown: 'Disponibilidad no confirmada',
+  }
+  if (Object.hasOwn(serverStates, serverState)) {
+    return serverStates[serverState]
+  }
+  if (!Number.isInteger(available)) return 'Disponibilidad no confirmada'
+  if (canBook === false) {
+    return available > 0 ? 'Apartados no habilitados' : 'Disponibilidad no confirmada'
+  }
+  if (canBook === true && available === 0) return 'Agotado'
+  return canBook === true ? `${available} lugares disponibles` : 'Disponibilidad no confirmada'
 })
 </script>
 
@@ -56,7 +103,9 @@ const availability = computed(() => {
         <dd>{{ Number.isInteger(publication[key]) ? publication[key] : '—' }}</dd>
       </div>
     </dl>
-    <p v-if="availability">{{ availability }}</p>
+    <p v-if="availability" :data-state="publication.availability_status || 'unknown'">
+      {{ availability }}
+    </p>
     <p v-if="missing">No pudimos consultar la disponibilidad completa de este vuelo.</p>
   </div>
 </template>
@@ -98,4 +147,13 @@ const availability = computed(() => {
 .booking-inventory-compact [data-seats="confirmed_seats"] { background: #e5eef9; color: #163c67; }
 .booking-inventory-compact [data-seats="closed"] { background: #eceef1; color: #414d5d; }
 .booking-inventory-compact p { font-size: .85rem; margin: .35rem 0 0; }
+.booking-inventory p { color: #4b5563; }
+.booking-inventory p[data-state="available"] { color: #175134; }
+.booking-inventory p[data-state="sold_out"],
+.booking-inventory p[data-state="cancelled"] { color: #8a3434; }
+.booking-inventory p[data-state="bookings_disabled"],
+.booking-inventory p[data-state="booking_unavailable"],
+.booking-inventory p[data-state="closed"],
+.booking-inventory p[data-state="off_sale"],
+.booking-inventory p[data-state="unknown"] { color: #5b6470; }
 </style>

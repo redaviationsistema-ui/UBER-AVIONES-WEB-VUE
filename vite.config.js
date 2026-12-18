@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url'
 import { createLogger, defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
+import { assertSafeIntegrationTargets } from './scripts/integration-target-guard.mjs'
 
 const viteLogger = createLogger()
 const suppressedLocalApiProxyErrorPattern = /http proxy error: \/api(?:\/|$)/i
@@ -37,6 +38,11 @@ function safeOrigin(value) {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  assertSafeIntegrationTargets({
+    enabled: env.VITE_INTEGRATION_MODE === '1',
+    apiBaseUrl: env.VITE_API_URL || env.VITE_API_BASE_URL || '',
+    backendOrigin: env.VITE_BACKEND_ORIGIN || '',
+  })
   const appBase = String(env.VITE_APP_BASE_PATH || '/').trim() || '/'
   const normalizedBase = appBase.endsWith('/') ? appBase : `${appBase}/`
   const apiBaseUrl = String(

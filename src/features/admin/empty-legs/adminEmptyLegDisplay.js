@@ -28,6 +28,27 @@ export function deadlineExpired(leg, now) {
   return instantMs(leg.publication?.booking_deadline_at) <= now
 }
 
+export function inventorySummary(publication) {
+  const seats = publication?.available_seats
+  const countKnown = Number.isInteger(seats) && seats >= 0
+  const count = countKnown ? `${seats} disponibles` : null
+  switch (publication?.availability_status) {
+    case 'available': return count || 'Disponibilidad no confirmada'
+    case 'sold_out': return 'Agotado'
+    case 'bookings_disabled': return count ? `${count} · Apartados no habilitados` : 'Apartados no habilitados'
+    case 'booking_unavailable': return count ? `${count} · Reservaciones no disponibles` : 'Reservaciones no disponibles'
+    case 'closed': return 'Reservaciones cerradas'
+    case 'cancelled': return 'Cancelado'
+    case 'off_sale': return 'Fuera de venta'
+    case 'unknown': return 'Disponibilidad no confirmada'
+  }
+  if (!countKnown) return 'Disponibilidad no confirmada'
+  if (publication?.can_book === true && seats === 0) return 'Agotado'
+  if (publication?.can_book === true) return count
+  if (publication?.can_book === false && seats > 0) return `${count} · Apartados no habilitados`
+  return 'Disponibilidad no confirmada'
+}
+
 export function duration(leg) {
   const minutes = Math.round((instantMs(leg.arrival_at) - instantMs(leg.departure_at)) / 60000)
   return minutes > 0 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : '—'

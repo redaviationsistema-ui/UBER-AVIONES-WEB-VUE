@@ -545,6 +545,20 @@
   white-space: normal;
 }
 
+.operator-empty-legs-dense .el-refresh-actions {
+  min-height: var(--eld-control);
+  padding: 4px 9px;
+  border: 1px solid var(--el-border);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--el-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.operator-empty-legs-dense .el-refresh-actions:disabled { opacity: .58; cursor: wait; }
+.operator-empty-legs-dense .el-section-heading { flex-wrap: wrap; }
+
 .operator-empty-legs-dense .elfw.ael-panel {
   background: #fff;
   border: 1px solid #dbe3ed;

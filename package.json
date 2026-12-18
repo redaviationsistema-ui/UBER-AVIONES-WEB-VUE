@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:integration": "vite --mode integration",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:integration-guard": "node --test scripts/integration-target-guard.test.mjs",
     "test:unit": "vitest",
     "lint": "run-s lint:*",
     "lint:oxlint": "oxlint . --fix",

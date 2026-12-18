@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import EmptyLegBookings from '../features/empty-legs/bookings/EmptyLegBookings.vue'
 import PublicationInventory from '../features/empty-legs/bookings/PublicationInventory.vue'
+import { inventorySummary } from '../features/admin/empty-legs/adminEmptyLegDisplay'
 import {
   bookingFacts,
   effectiveStatus,
@@ -271,6 +272,10 @@ describe('Supervisión de reservaciones de Empty Legs', () => {
   })
 
   it('presenta inventario completo, distingue agotado y respeta datos ausentes', async () => {
+    expect(inventorySummary({ available_seats: 4, can_book: false, availability_status: 'bookings_disabled' }))
+      .toBe('4 disponibles · Apartados no habilitados')
+    expect(inventorySummary({ available_seats: 0, can_book: false }))
+      .toBe('Disponibilidad no confirmada')
     const wrapper = mount(PublicationInventory, { props: { publication: { offered_seats: 3 } } })
     wrappers.push(wrapper)
     expect(wrapper.text()).toContain('No pudimos consultar la disponibilidad completa de este vuelo.')
@@ -283,6 +288,8 @@ describe('Supervisión de reservaciones de Empty Legs', () => {
         confirmed_seats: 1,
         available_seats: 0,
         can_book: false,
+        availability_status: 'sold_out',
+        booking_deadline_at: '2035-06-10T14:00:00Z',
       },
     })
     expect(wrapper.findAll('dd').map((node) => node.text())).toEqual(['3', '2', '1', '0'])
@@ -297,7 +304,55 @@ describe('Supervisión de reservaciones de Empty Legs', () => {
         can_book: false,
       },
     })
-    expect(wrapper.text()).toContain('Publicación pausada')
+    expect(wrapper.text()).toContain('Fuera de venta')
+    expect(wrapper.text()).not.toContain('Agotado')
+    await wrapper.setProps({
+      publication: {
+        status: 'published',
+        offered_seats: 5,
+        held_seats: 1,
+        confirmed_seats: 1,
+        available_seats: 3,
+        can_book: false,
+        availability_status: 'bookings_disabled',
+        booking_deadline_at: '2035-06-10T14:00:00Z',
+      },
+    })
+    expect(wrapper.text()).toContain('Apartados no habilitados')
+    expect(wrapper.text()).not.toContain('Agotado')
+    await wrapper.setProps({
+      publication: {
+        offered_seats: 5,
+        held_seats: 1,
+        confirmed_seats: 1,
+        available_seats: 3,
+        availability_status: 'unknown',
+      },
+    })
+    expect(wrapper.text()).toContain('Disponibilidad no confirmada')
+    await wrapper.setProps({
+      publication: {
+        status: 'published',
+        offered_seats: 5,
+        held_seats: 1,
+        confirmed_seats: 1,
+        available_seats: 3,
+        can_book: false,
+        availability_status: 'closed',
+      },
+    })
+    expect(wrapper.text()).toContain('Reservaciones cerradas')
+    await wrapper.setProps({
+      publication: {
+        status: 'published',
+        offered_seats: 3,
+        held_seats: 3,
+        confirmed_seats: 0,
+        available_seats: 0,
+        can_book: false,
+      },
+    })
+    expect(wrapper.text()).toContain('Disponibilidad no confirmada')
     expect(wrapper.text()).not.toContain('Agotado')
   })
 })

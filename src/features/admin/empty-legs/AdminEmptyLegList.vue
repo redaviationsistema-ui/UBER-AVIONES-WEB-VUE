@@ -8,6 +8,7 @@ import {
   deadlineExpired,
   flightDate,
   flightDay,
+  inventorySummary,
   providerLabel,
 } from './adminEmptyLegDisplay'
 
@@ -191,9 +192,7 @@ function clearFilters() {
               <td>
                 {{ amount(leg.publication?.price_per_seat_minor, leg.publication?.currency) }}
                 <small>{{ leg.publication?.offered_seats ?? '—' }} ofrecidos</small>
-                <small v-if="Number.isInteger(leg.publication?.available_seats)">
-                  {{ leg.publication.available_seats === 0 ? 'Agotado' : leg.publication.available_seats + ' disponibles' }}
-                </small>
+                <small>{{ inventorySummary(leg.publication) }}</small>
                 <small v-if="leg.publication?.deposit_percent != null"
                   >Anticipo {{ leg.publication.deposit_percent }}%</small
                 >

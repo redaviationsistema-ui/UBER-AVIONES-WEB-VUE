@@ -6,6 +6,7 @@ import EmptyLegActions from './EmptyLegActions.vue'
 import EmptyLegForm from './EmptyLegForm.vue'
 import { emptyLegApi, errorMessage } from './emptyLegApi'
 import { airportLabel, dateLabel, money, statusLabels } from './emptyLegFields'
+import { inventorySummary } from '../../admin/empty-legs/adminEmptyLegDisplay'
 import './emptyLegPortal.css'
 
 const route = useRoute()
@@ -48,6 +49,34 @@ const permanentDeleteTarget = ref(null)
 const permanentDeleteConfirmation = ref('')
 const permanentDeleteError = ref('')
 const uncertainCreation = ref(false)
+const archiveRefreshError = ref('')
+let archiveRefreshTimer
+
+async function refreshArchivedActions() {
+  if (!isList.value || statusFilter.value !== 'archived') return
+  try {
+    const updated = await emptyLegApi.list(page.value, 'archived')
+    listing.value = updated
+    archiveRefreshError.value = ''
+  } catch (error) {
+    archiveRefreshError.value = errorMessage(error)
+  }
+}
+
+watch([isList, statusFilter, page], ([list, status], _, onCleanup) => {
+  clearTimeout(archiveRefreshTimer)
+  archiveRefreshError.value = ''
+  let remaining = 3
+  const schedule = () => {
+    archiveRefreshTimer = setTimeout(async () => {
+      await refreshArchivedActions()
+      remaining -= 1
+      if (remaining > 0) schedule()
+    }, 20_000)
+  }
+  if (list && status === 'archived') schedule()
+  onCleanup(() => clearTimeout(archiveRefreshTimer))
+}, { immediate: true })
 
 watch(
   [id, mode, page, statusFilter, retry],
@@ -395,12 +424,22 @@ function changeStatus(event) {
             </select>
           </label>
           <span v-if="listing.data.length" class="el-page-note">{{ listing.data.length }} en esta página</span>
+          <button
+            v-if="statusFilter === 'archived'"
+            type="button"
+            class="el-refresh-actions"
+            :disabled="busy"
+            @click="refreshArchivedActions"
+          >Actualizar acciones</button>
           <div v-if="listing.data.length" class="el-counts" aria-label="Estados de esta página">
             <span v-for="[status, count] in pageCounts" :key="status"
               >{{ statusLabels[status] || status }} {{ count }}</span
             >
           </div>
         </div>
+        <small v-if="statusFilter === 'archived' && archiveRefreshError" class="el-error" role="status">
+          No se pudieron actualizar las acciones: {{ archiveRefreshError }}
+        </small>
         <p v-if="!listing.data.length" role="status">
           {{ emptyListingMessage }}
         </p>
@@ -442,13 +481,7 @@ function changeStatus(event) {
                       >{{ item.publication.offered_seats }} ofrecidos ·
                       {{ item.publication.deposit_percent }}% anticipo</small
                     >
-                    <small v-if="Number.isInteger(item.publication.available_seats)">
-                      {{
-                        item.publication.available_seats === 0
-                          ? 'Agotado'
-                          : item.publication.available_seats + ' disponibles'
-                      }}
-                    </small>
+                    <small>{{ inventorySummary(item.publication) }}</small>
                   </td>
                   <td>
                     <strong>{{
