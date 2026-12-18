@@ -8,9 +8,10 @@ const props = defineProps({
   isFlowLoading: { type: Boolean, default: false },
   flowLoadingLabel: { type: String, default: '' },
   isContentRefreshing: { type: Boolean, default: false },
+  canConfirmCharterPayments: { type: Boolean, default: false },
 })
 
-defineEmits(['update-flow', 'delay-flow', 'resume-flow', 'refresh-content'])
+defineEmits(['update-flow', 'delay-flow', 'resume-flow', 'refresh-content', 'mark-manual-paid'])
 
 function hasProviderRelease(reservation = {}) {
   const raw = reservation?.raw && typeof reservation.raw === 'object' ? reservation.raw : {}
@@ -128,6 +129,7 @@ const releaseStageCards = computed(() => {
       :is-flow-loading="isFlowLoading"
       :flow-loading-label="flowLoadingLabel"
       :is-content-refreshing="isContentRefreshing"
+      :can-confirm-charter-payments="canConfirmCharterPayments"
       :compact-mode="true"
       :show-admin-flow-panel="false"
       :show-hero-header="false"
@@ -141,6 +143,7 @@ const releaseStageCards = computed(() => {
       @delay-flow="$emit('delay-flow', $event)"
       @resume-flow="$emit('resume-flow', $event)"
       @refresh-content="$emit('refresh-content')"
+      @mark-manual-paid="$emit('mark-manual-paid', $event)"
     />
   </section>
 </template>

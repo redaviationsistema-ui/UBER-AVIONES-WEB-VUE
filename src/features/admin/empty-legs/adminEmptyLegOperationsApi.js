@@ -38,5 +38,5 @@ export function adminOperationsError(error) {
   if (status === 422) return error?.message || 'Revisa los datos y filtros capturados.'
   if (status === 429) return 'Se alcanzó el límite de solicitudes. Espera antes de reintentar.'
   if (!status) return 'No se pudo conectar con el servidor.'
-  return 'Laravel no pudo completar la operación.'
+  return 'No pudimos completar esta acción. Inténtalo nuevamente.'
 }

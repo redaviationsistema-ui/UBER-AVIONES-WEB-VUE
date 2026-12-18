@@ -51,6 +51,12 @@ export const emptyLegApi = {
   async deleteDraft(id) {
     return api.delete(`${endpoint}/${id}`, singleAttempt)
   },
+  async permanentlyDelete(id, confirmation) {
+    return api.delete(`${endpoint}/${id}/permanent`, {
+      ...singleAttempt,
+      body: { confirmation },
+    })
+  },
   async fleet() {
     const aircraft = []
     let page = 1
@@ -87,7 +93,7 @@ export function errorMessage(error) {
     return 'El servidor rechazó el origen del portal. Verifica la configuración de conexión.'
   }
   if (status === 403) return 'Solo un proveedor aprobado puede acceder a Empty Legs.'
-  if (status === 404) return 'No se encontró el Empty Leg solicitado.'
+  if (status === 404) return 'Este vuelo ya no está disponible o no tienes acceso a él.'
   if (status === 409 || status === 422)
     return error.message || 'Revisa los datos e intenta de nuevo.'
   if (!status) return 'No se pudo conectar con el servidor. Verifica tu conexión.'

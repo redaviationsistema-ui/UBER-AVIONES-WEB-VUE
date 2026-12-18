@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import EmptyLegOperationsWorkspace from '../features/empty-legs/operations/EmptyLegOperationsWorkspace.vue'
 import EmptyLegCompletionAction from '../features/empty-legs/operations/EmptyLegCompletionAction.vue'
 import BookingRescheduleProposals from '../features/empty-legs/bookings/BookingRescheduleProposals.vue'
+import { emptyLegNotificationLabel } from '../features/empty-legs/operations/emptyLegNotificationCatalog'
 import { api } from '../lib/api'
 
 vi.mock('../stores/auth', () => ({ useAuthStore: () => ({ token: 'test', isAuthenticated: true }) }))
@@ -43,12 +44,23 @@ describe('centro operativo Empty Legs', () => {
       throw new Error(path)
     })
     const { wrapper } = await open('/operador/empty-legs/operacion')
-    expect(wrapper.text()).toContain('Sin leer: 2')
+    expect(wrapper.text()).toContain('Sin leer en tu cuenta: 2')
     expect(wrapper.text()).toContain('Pago verificado')
+    expect(wrapper.text()).not.toContain('empty_legs.payment.verified')
+    expect(wrapper.findAll('optgroup').map((group) => group.attributes('label'))).toEqual(
+      expect.arrayContaining(['Pagos y reembolsos', 'Operaciones de vuelo']),
+    )
+    expect(wrapper.findAll('.elo-nav a').filter((link) => link.text() === 'Mis Empty Legs')).toHaveLength(1)
     await wrapper.get('select').setValue('empty_legs.payment.verified')
     await flushPromises()
     expect(get).toHaveBeenCalledWith('/operator/empty-leg-notifications', expect.objectContaining({ query: expect.objectContaining({ 'types[]': 'empty_legs.payment.verified' }) }))
     expect(wrapper.text()).toContain('Estado del servidor')
+  })
+
+  it('traduce eventos conocidos y evita exponer identificadores desconocidos', () => {
+    expect(emptyLegNotificationLabel('empty_legs.booking.held')).toBe('Nuevo apartado')
+    expect(emptyLegNotificationLabel('empty_legs.reschedule.proposed')).toBe('Cambio de horario propuesto')
+    expect(emptyLegNotificationLabel('empty_legs.future.internal_code')).toBe('Actualización del vuelo')
   })
 
   it('consulta Laravel y valida la propiedad de la reservación antes de navegar desde notificación', async () => {
@@ -75,7 +87,7 @@ describe('centro operativo Empty Legs', () => {
     await wrapper.get('tbody button').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('operator-empty-leg-operations')
-    expect(wrapper.text()).toContain('fuera del dominio Empty Legs')
+    expect(wrapper.text()).toContain('Esta notificación no corresponde a una operación Empty Legs.')
   })
 
   it('supervisa propuestas con filtro de estado paginado para administración', async () => {
@@ -90,7 +102,8 @@ describe('centro operativo Empty Legs', () => {
     await wrapper.get('[aria-label="Secciones operativas"] button:nth-child(2)').trigger('click')
     await flushPromises()
     expect(get).toHaveBeenCalledWith('/admin/empty-leg-reschedule-proposals', expect.objectContaining({ query: { page: 1, per_page: 25 } }))
-    expect(wrapper.text()).toContain('proposal-uuid')
+    expect(wrapper.text()).toContain('#51')
+    expect(wrapper.text()).not.toContain('proposal-uuid')
   })
 })
 

@@ -946,6 +946,15 @@ export async function getAdminReleases(options = {}) {
 }
 
 export async function persistAdminReservationPatch(record, patch = {}, options = {}) {
+  // Financial and contractual truth is written only by dedicated backend workflows.
+  const safePatch = { ...patch }
+  for (const key of ['payment_status', 'payment_order', 'payment_method', 'paid_at', 'contract_status', 'contract_signed_at']) {
+    delete safePatch[key]
+  }
+  const requestedStage = String(safePatch.workflow_status || safePatch.status || '').trim().toLowerCase().replace(/[_-]+/g, ' ')
+  if (['payment confirmed', 'pago confirmado'].includes(requestedStage)) {
+    throw new Error('La confirmación financiera requiere el flujo Charter de pagos manuales.')
+  }
   const targetIds = buildTargetIds(record)
 
   if (!targetIds.length) {
@@ -965,7 +974,7 @@ export async function persistAdminReservationPatch(record, patch = {}, options =
 
       for (const method of methods) {
         try {
-          const scopedPatch = buildScopedAdminPatch(rawPath, patch)
+          const scopedPatch = buildScopedAdminPatch(rawPath, safePatch)
           const unifiedPayload = buildUnifiedReservationPayload(record, scopedPatch)
           const payload =
             method === 'patch'
@@ -978,7 +987,7 @@ export async function persistAdminReservationPatch(record, patch = {}, options =
           mergedRecord = {
             ...mergedRecord,
             ...extractUpdatedRecord(payload, mergedRecord),
-            ...patch,
+            ...safePatch,
           }
           break
         } catch (error) {
@@ -999,6 +1008,9 @@ export async function persistAdminReservationPatch(record, patch = {}, options =
 }
 
 export async function updateAdminReservationStage(record, nextStage, note = '', options = {}) {
+  if (nextStage === 'payment_confirmed') {
+    throw new Error('La confirmación financiera requiere el flujo Charter de pagos manuales.')
+  }
   const workflowPayload = buildWorkflowApiPayload(nextStage)
   if (workflowPayload.status === 'payment_pending') {
     workflowPayload.status = 'pending_payment'
@@ -1015,36 +1027,6 @@ export async function updateAdminReservationStage(record, nextStage, note = '', 
     hold_eta: '',
     admin_note: note || '',
     notes: note ? `${record?.notes || ''} · ${note}`.replace(/^ · /, '') : record?.notes || '',
-  }
-
-  if (['reserved', 'provider_pending'].includes(nextStage)) {
-    patch.contract_status = ''
-    patch.payment_status = ''
-  }
-
-  if (nextStage === 'provider_accepted') {
-    patch.contract_status = 'generated'
-    patch.payment_status = ''
-  }
-
-  if (nextStage === 'contract_pending') {
-    patch.contract_status = 'generated'
-    patch.payment_status = ''
-  }
-
-  if (nextStage === 'contract_signed') {
-    patch.contract_status = 'signed'
-    patch.payment_status = ''
-  }
-
-  if (nextStage === 'payment_pending') {
-    patch.contract_status = 'signed'
-    patch.payment_status = 'pending'
-  }
-
-  if (['payment_confirmed', 'flight_confirmed', 'tracking_live', 'completed'].includes(nextStage)) {
-    patch.contract_status = 'signed'
-    patch.payment_status = 'paid'
   }
 
   return persistAdminReservationPatch(record, patch, options)

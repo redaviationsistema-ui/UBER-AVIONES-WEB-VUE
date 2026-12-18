@@ -38,5 +38,5 @@ export function operationsError(error) {
   if (status === 422) return error?.message || 'Revisa los datos capturados.'
   if (status === 429) return 'Se alcanzó el límite de solicitudes. Espera antes de reintentar.'
   if (!status) return 'No se pudo conectar con el servidor.'
-  return 'Laravel no pudo completar la operación. Actualiza el estado antes de reintentar.'
+  return 'No pudimos completar esta acción. Actualiza la información e inténtalo nuevamente.'
 }

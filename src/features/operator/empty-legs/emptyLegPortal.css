@@ -19,7 +19,7 @@
 .el-portal :focus-visible { outline: 3px solid #c39b56; outline-offset: 3px; }
 .el-portal .el-muted, .el-portal small { color: var(--el-muted); }
 .el-portal .el-error { color: #8e2938; }
-.el-portal .el-header, .el-portal .el-detail-header { display:flex; align-items:flex-end; justify-content:space-between; gap:1.1rem; flex-wrap:wrap; margin-bottom:1.15rem; }
+.el-portal .el-header { display:flex; align-items:flex-end; justify-content:space-between; gap:1.1rem; flex-wrap:wrap; margin-bottom:1.15rem; }
 .el-portal .el-header > div { display:grid; gap:.45rem; }
 .el-eyebrow { color:#f2d8a3; font-size:.68rem; font-weight:800; letter-spacing:.15em; margin:0!important; }
 .el-eyebrow span { color:var(--el-gold); }
@@ -51,6 +51,12 @@
 .el-portal button:disabled { cursor:wait; }
 .el-portal .el-primary { background:var(--el-accent); color:white; border-color:var(--el-accent); box-shadow:0 5px 16px #102b492b; }
 .el-portal .el-danger { background:#922d3c; color:white; border-color:#922d3c; }
+.el-portal .el-danger-outline { display:inline-flex; align-items:center; gap:.4rem; background:#fff; color:#922d3c; border:1px solid #b64a57; }
+.el-portal .el-danger-outline:hover { background:#fff5f6; border-color:#922d3c; }
+.el-portal .el-blocked-action { display:grid; justify-items:start; gap:.3rem; max-width:19rem; margin-top:.45rem; }
+.el-portal .el-blocked-action small { color:#67414a; line-height:1.4; white-space:normal; }
+.el-portal .el-blocked-action button:disabled { opacity:.72; cursor:not-allowed; }
+.el-portal .el-danger-outline svg { width:1rem; height:1rem; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.8; }
 .el-portal .el-badge, .el-portal .el-counts span { background:#f0e8d9; color:#624b23; border:1px solid #ead9b8; border-radius:999px; padding:.32rem .68rem; font-size:.82rem; font-weight:750; }
 .el-portal .el-counts { margin-bottom:.8rem; font-size:.88rem; }
 .el-portal .el-table-scroll { overflow:auto; border:1px solid var(--el-border); border-radius:.75rem; }
@@ -64,26 +70,550 @@
 .el-portal .el-summary { background:var(--el-tint); border:1px solid var(--el-border); border-radius:.7rem; padding:.9rem; margin-bottom:.9rem; }
 .el-portal .el-summary dt { color:var(--el-muted); font-size:.78rem; font-weight:750; text-transform:uppercase; letter-spacing:.055em; }
 .el-portal .el-summary dd { margin:0; overflow-wrap:anywhere; font-weight:650; }
-.el-detail-header { align-items:center!important; padding-bottom:1rem; border-bottom:1px solid var(--el-border); }
-.el-detail-header > div > strong { font-size:clamp(1.25rem,2.4vw,1.8rem); letter-spacing:-.025em; }
-.el-detail-header p { color:var(--el-muted); margin:.3rem 0 0!important; }
-.el-route-visual { display:grid; grid-template-columns:minmax(0,1fr) minmax(5rem,.45fr) minmax(0,1fr); align-items:center; gap:1.2rem; margin:1.2rem 0; padding:1.25rem; border-radius:.8rem; color:#fff; background:linear-gradient(115deg,#102b49,#1b4267); }
-.el-route-visual > div:not(.el-route-line) { display:grid; gap:.2rem; }
-.el-route-visual > div:last-child { text-align:right; }
-.el-route-visual span { color:#d6ba82; font-size:.68rem; font-weight:800; letter-spacing:.13em; }
-.el-route-visual strong { font-size:clamp(1.2rem,3vw,2rem); letter-spacing:.04em; }
-.el-route-visual small { color:#d5dfeb; }
-.el-route-line { position:relative; height:1px; background:#d6ba8277; }
-.el-route-line::before,.el-route-line::after { content:""; position:absolute; top:-3px; width:7px; height:7px; border:1px solid #d6ba82; border-radius:50%; background:#183a5d; }
-.el-route-line::before { left:0; }.el-route-line::after { right:0; }
-.el-operation-hint { border-left:3px solid var(--el-gold); padding:.65rem .8rem; background:#faf7f0; color:#5e5139; border-radius:0 .5rem .5rem 0; }
 .el-portal .el-dialog { width:min(28rem,calc(100% - 2rem)); padding:1.2rem; border:1px solid var(--el-border); border-radius:.85rem; background:var(--el-panel); color:var(--el-ink); box-shadow:0 20px 70px #09172540; }
 .el-portal .el-dialog::backdrop { background:#09172599; backdrop-filter:blur(3px); }
 .el-portal .el-dialog .el-actions { justify-content:flex-end; margin-top:.85rem; }
+.el-portal .el-permanent-delete-dialog { width:min(34rem,calc(100% - 2rem)); border-color:#e2bfc4; }
+.el-delete-summary { display:grid; gap:.45rem; margin:.9rem 0; padding:.8rem; border:1px solid var(--el-border); border-radius:.6rem; background:#f8fafc; }
+.el-delete-summary div { display:grid; grid-template-columns:6.5rem 1fr; gap:.5rem; }
+.el-delete-summary dt { color:var(--el-muted); font-size:.83rem; font-weight:700; }
+.el-delete-summary dd { margin:0; font-weight:750; overflow-wrap:anywhere; }
+.el-confirmation-input { display:grid; gap:.35rem; margin:.9rem 0; color:var(--el-ink); font-size:.9rem; font-weight:750; }
+.el-confirmation-input input { min-height:2.7rem; padding:.6rem .75rem; border:1px solid #c9848d; border-radius:.5rem; background:#fff; color:var(--el-ink); font:inherit; letter-spacing:.08em; }
 .el-filter { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; margin:1rem 0; color:var(--el-muted); font-weight:700; }
 .el-filter select { min-width:12rem; padding:.65rem .8rem; border:1px solid var(--el-border); border-radius:.55rem; background:#fff; color:var(--el-ink); font:inherit; }
 .el-related-actions { display:flex; flex-wrap:wrap; gap:.45rem; margin-bottom:.5rem; }
 .el-related-actions a { display:inline-flex; align-items:center; justify-content:center; min-height:2.1rem; padding:.35rem .55rem; border:1px solid var(--el-border); border-radius:.45rem; color:var(--el-ink); text-decoration:none; font-size:.82rem; font-weight:750; white-space:nowrap; }
 .el-related-actions a:hover { border-color:var(--el-gold); background:#faf7f0; }
-@media(max-width:48rem) { .el-portal { padding:.25rem; } .el-route-visual { grid-template-columns:1fr; gap:.9rem; } .el-route-visual > div:last-child { text-align:left; } .el-route-line { width:1px; height:1.2rem; margin-left:.45rem; } .el-route-line::before { top:0; left:-3px; } .el-route-line::after { top:auto; right:auto; bottom:0; left:-3px; } .el-portal .el-header { align-items:flex-start; } .el-portal .el-header > .el-primary { width:100%; } .el-portal .el-panel { border-radius:.75rem; } }
+@media(max-width:48rem) { .el-portal { padding:.25rem; } .el-portal .el-header { align-items:flex-start; } .el-portal .el-header > .el-primary { width:100%; } .el-portal .el-panel { border-radius:.75rem; } }
 @media(prefers-reduced-motion:reduce) { .el-portal * { scroll-behavior:auto!important; transition:none!important; } }
+
+.el-portal-detail .el-header { margin-bottom: .6rem; }
+.el-portal-detail .el-header > div { gap: .25rem; }
+.el-portal-detail .el-header h1 { font-size: clamp(1.25rem, 2.2vw, 1.7rem); margin: 0; }
+.el-portal .el-flight-detail {
+  display: grid;
+  gap: .65rem;
+  padding: clamp(.7rem, 1.5vw, 1rem);
+}
+.el-flight {
+  color: #fff;
+  background: linear-gradient(115deg, #102b49, #1b4267);
+  border-radius: .65rem;
+  padding: .65rem clamp(.65rem, 2vw, 1.15rem);
+}
+.el-flight header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .35rem .75rem;
+  border-bottom: 1px solid #ffffff38;
+  padding-bottom: .4rem;
+}
+.el-flight header h2 { margin: 0; }
+.el-portal .el-flight small { color: #d5dfeb; overflow-wrap: anywhere; }
+.el-flight header small { margin-inline-start: .3rem; font-weight: 500; }
+.el-flight-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: .5rem;
+  padding-top: .4rem;
+}
+.el-flight-route > div { display: grid; gap: .1rem .4rem; }
+.el-flight-route > div:last-child { text-align: right; }
+.el-flight-route span { color: #f2d8a3; font-size: .8rem; }
+.el-flight-route strong { font-size: clamp(1.1rem, 2.4vw, 1.55rem); overflow-wrap: anywhere; }
+.el-flight-route > span { font-size: 1.3rem; }
+.el-portal .el-flight-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr);
+  gap: .4rem .75rem;
+  padding: .55rem .7rem;
+  margin: 0;
+  font-size: .9rem;
+}
+.el-flight-detail .booking-inventory h2 { font-size: .96rem; margin: 0 0 .35rem; }
+.el-flight-detail > .el-actions { gap: .4rem; border-top: 1px solid var(--el-border); padding-top: .6rem; }
+.el-flight-detail .el-actions :is(a, button, summary) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: .3rem .65rem;
+  border: 1px solid var(--el-border);
+  border-radius: .5rem;
+  font-size: .88rem;
+  text-decoration: none;
+}
+.el-flight-detail .el-actions a:hover { background: var(--el-tint); }
+.el-more-actions { position: relative; margin-inline-start: auto; }
+.el-more-actions summary { cursor: pointer; list-style: none; justify-content: center; min-width: 2.5rem; }
+.el-more-actions summary::-webkit-details-marker { display: none; }
+.el-more-actions > .el-actions {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 2;
+  display: grid;
+  gap: .25rem;
+  width: max-content;
+  max-width: 80vw;
+  padding: .35rem;
+  border: 1px solid var(--el-border);
+  border-radius: .6rem;
+  background: var(--el-panel);
+  box-shadow: 0 8px 24px #102b492b;
+}
+.el-more-actions :is(a, button) { justify-content: flex-start; }
+.el-flight-history { border-top: 1px solid var(--el-border); font-size: .88rem; }
+.el-flight-history summary { cursor: pointer; padding-block: .5rem .15rem; font-weight: 700; }
+.el-flight-history .el-summary { margin: .45rem 0; padding: .55rem .7rem; }
+@media (max-width: 36rem) {
+  .el-portal .el-flight-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .el-flight-metrics > div:last-child { grid-column: 1 / -1; }
+}
+
+/* Densidad del módulo Empty Legs del operador. */
+.operator-empty-legs-dense {
+  --eld-gap: 8px;
+  --eld-panel: clamp(12px, 1.1vw, 16px);
+  --eld-control: 34px;
+  --eld-text: 14px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: clamp(4px, 1vw, 16px);
+  font-size: var(--eld-text);
+}
+
+.operator-empty-legs-dense :is(.el-portal, .booking-supervision, .empty-leg-operations, .elfw) {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 auto;
+  font-size: var(--eld-text);
+  line-height: 1.35;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .booking-supervision, .empty-leg-operations) {
+  padding: 0;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael, .elfw) h1 {
+  margin: 0;
+  font-size: clamp(20px, 1.65vw, 24px);
+  line-height: 1.18;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael, .elfw) h2 {
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael, .elfw) p {
+  margin-block: 0 var(--eld-gap);
+}
+
+.operator-empty-legs-dense :is(.el-panel, .ael-panel.elfw, .ael .ael-panel) {
+  padding: var(--eld-panel);
+  border-radius: 10px;
+}
+
+.operator-empty-legs-dense :is(.el-panel, .ael-panel, .elfw) > :last-child {
+  margin-bottom: 0;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael, .elfw) :is(
+  button, select, input:not([type='checkbox'], [type='radio']), .el-primary
+) {
+  box-sizing: border-box;
+  min-height: var(--eld-control);
+  padding: 4px 9px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael, .elfw) textarea {
+  min-height: 54px;
+  padding: 6px 8px;
+  font-size: 14px;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael, .elfw) :focus-visible {
+  outline: 2px solid #b99352;
+  outline-offset: 2px;
+}
+
+.operator-empty-legs-dense :is(.el-header, .ael-header, .elfw > header) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--eld-gap);
+  margin-bottom: var(--eld-gap);
+}
+
+.operator-empty-legs-dense .el-portal .el-header > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.operator-empty-legs-dense :is(.el-tabs, .booking-links, .elo-nav, .elo-tabs, .elfw > header nav) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.operator-empty-legs-dense :is(.el-tabs, .booking-links, .elo-nav, .elfw > header nav) a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--eld-control);
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.operator-empty-legs-dense :is(.el-tabs, .booking-links) a:hover {
+  background: #ffffff18;
+}
+
+.operator-empty-legs-dense .el-tabs a.el-primary {
+  background: #f0e8d9;
+  color: #362b18;
+  border-color: #ead9b8;
+}
+
+.operator-empty-legs-dense :is(.el-section-heading, .elo-toolbar) {
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--eld-gap);
+  margin: 0 0 var(--eld-gap);
+}
+
+.operator-empty-legs-dense :is(.el-filter, .elo-toolbar > label) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  margin: 0;
+}
+
+.operator-empty-legs-dense :is(.el-filter, .elo-toolbar) :is(select, input) {
+  width: auto;
+  min-width: 0;
+  max-width: min(100%, 17rem);
+}
+
+.operator-empty-legs-dense :is(.el-counts, .booking-counts) {
+  gap: 4px 8px;
+  margin: 0 0 var(--eld-gap);
+}
+
+.operator-empty-legs-dense :is(.el-portal .el-badge, .el-portal .el-counts span, .ael .ael-tag) {
+  padding: 2px 7px;
+  font-size: 12px;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael, .elfw) table {
+  font-size: 13px;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael, .elfw) :is(th, td) {
+  padding: 5px 8px;
+  vertical-align: middle;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael, .elfw) th {
+  font-size: 12px;
+}
+
+.operator-empty-legs-dense :is(.el-portal, .ael) td small {
+  margin-top: 2px;
+}
+
+.operator-empty-legs-dense :is(.el-portal td .el-actions, .el-related-actions) {
+  gap: 4px;
+  margin: 0;
+}
+
+.operator-empty-legs-dense .el-related-actions a {
+  min-height: var(--eld-control);
+}
+
+.operator-empty-legs-dense :is(.el-pagination, .ael-pagination, .elfw-pages) {
+  gap: var(--eld-gap);
+  margin: var(--eld-gap) 0 0;
+}
+
+.operator-empty-legs-dense .el-portal .el-edit-form fieldset {
+  padding: 0 0 var(--eld-gap);
+  margin: 0 0 var(--eld-gap);
+}
+
+.operator-empty-legs-dense .el-portal legend {
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+
+.operator-empty-legs-dense .el-portal label {
+  gap: 3px;
+}
+
+.operator-empty-legs-dense .el-portal fieldset .el-grid + .el-grid {
+  margin-top: var(--eld-gap);
+}
+
+.operator-empty-legs-dense .el-aircraft-fields > label {
+  width: min(100%, 28rem);
+}
+
+.operator-empty-legs-dense .el-aircraft-fields p {
+  margin: 4px 0 0;
+}
+
+.operator-empty-legs-dense :is(.el-form-preview, .el-flight-detail .el-summary) {
+  padding: 6px 8px;
+  margin: 0 0 var(--eld-gap);
+}
+
+.operator-empty-legs-dense :is(.el-form-preview, .el-flight-history) summary {
+  display: list-item;
+  min-height: var(--eld-control);
+  padding-block: 7px;
+  box-sizing: border-box;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.operator-empty-legs-dense .el-flight-detail {
+  gap: var(--eld-gap);
+}
+
+.operator-empty-legs-dense .el-flight-detail .el-flight-metrics {
+  margin: 0;
+}
+
+.operator-empty-legs-dense .el-flight-detail > .el-actions {
+  padding-top: var(--eld-gap);
+}
+
+.operator-empty-legs-dense .el-flight-detail .el-actions :is(a, summary) {
+  min-height: var(--eld-control);
+}
+
+.operator-empty-legs-dense .el-flight-route {
+  gap: 4px 10px;
+}
+
+.operator-empty-legs-dense .el-flight-route strong {
+  font-size: 20px;
+}
+
+.operator-empty-legs-dense :is(.ael-detail, .ael-list, .ael-grid, .ael-facts, .el-portal .el-grid) {
+  gap: var(--eld-gap);
+}
+
+.operator-empty-legs-dense .booking-supervision .ael-header .ael-route {
+  flex: 1 1 18rem;
+}
+
+.operator-empty-legs-dense .ael :is(.ael-indicators, .ael-facts) > div {
+  padding: 6px 8px;
+}
+
+.operator-empty-legs-dense .booking-supervision :is(.history, .rp-form) {
+  margin-top: var(--eld-gap);
+  padding-top: var(--eld-gap);
+}
+
+.operator-empty-legs-dense .empty-leg-operations .ael-header {
+  padding: var(--eld-panel);
+  border-radius: 10px;
+}
+
+.operator-empty-legs-dense .empty-leg-operations .elo-tabs {
+  justify-content: flex-start;
+}
+
+.operator-empty-legs-dense .empty-leg-operations .elo-tabs button {
+  flex: 0 1 auto;
+}
+
+.operator-empty-legs-dense .empty-leg-operations .elo-tabs [aria-selected="true"] {
+  background: #f0e8d9;
+  border-color: #d6ba82;
+  color: #362b18;
+}
+
+.operator-empty-legs-dense .empty-leg-operations .elo-toolbar > * {
+  width: auto;
+}
+
+.operator-empty-legs-dense .elo-completion-panel {
+  margin-bottom: var(--eld-gap);
+}
+
+.operator-empty-legs-dense .elfw .currency-summary {
+  padding: var(--eld-gap) 0;
+}
+
+.operator-empty-legs-dense .elfw .currency-summary dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: var(--eld-gap);
+  margin: 0;
+}
+
+.operator-empty-legs-dense .elfw .currency-summary dl > div {
+  padding: 6px 8px;
+}
+
+.operator-empty-legs-dense .elfw .currency-summary dd {
+  font-size: 15px;
+  margin-top: 2px;
+}
+
+@media (min-width: 48rem) {
+  .operator-empty-legs-dense .el-flight-route > div {
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+  }
+
+  .operator-empty-legs-dense .el-flight-route > div:last-child {
+    grid-template-columns: 1fr auto;
+  }
+
+  .operator-empty-legs-dense .el-flight-route > div > span,
+  .operator-empty-legs-dense .el-flight-route > div > small:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .operator-empty-legs-dense .el-flight-route > div:last-child > strong {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+
+@media (pointer: coarse) {
+  .operator-empty-legs-dense {
+    --eld-control: 36px;
+  }
+}
+
+.operator-empty-legs-dense .booking-payment-history {
+  margin-top: var(--eld-gap);
+  border-top: 1px solid var(--ael-border);
+}
+
+.operator-empty-legs-dense .booking-payment-history summary {
+  padding-block: 8px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.operator-empty-legs-dense .elo-completion-panel > .completion-action {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.operator-empty-legs-dense .completion-action form {
+  gap: var(--eld-gap);
+  margin-bottom: var(--eld-gap);
+}
+
+.operator-empty-legs-dense .completion-action form button {
+  justify-self: start;
+}
+
+.operator-empty-legs-dense .ael .completion-action textarea {
+  field-sizing: content;
+  max-height: 12rem;
+}
+
+.operator-empty-legs-dense .el-more-actions .el-delete-note {
+  max-width: 18rem;
+  padding: 4px 8px;
+  white-space: normal;
+}
+
+.operator-empty-legs-dense .elfw.ael-panel {
+  background: #fff;
+  border: 1px solid #dbe3ed;
+}
+
+@media (min-width: 64rem) {
+  .operator-empty-legs-dense .el-flight-detail {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+
+  .operator-empty-legs-dense .el-flight-detail > :not(.el-flight-metrics, .booking-inventory) {
+    grid-column: 1 / -1;
+  }
+
+  .operator-empty-legs-dense .el-flight-detail > .booking-inventory {
+    min-width: 0;
+    padding: 2px 4px;
+  }
+}
+
+.operator-empty-legs-dense .empty-leg-operations.ael .ael-header {
+  padding: var(--eld-panel);
+}
+
+.operator-empty-legs-dense :is(.empty-leg-operations.ael .ael-header, .el-portal.el-portal-detail .el-header) h1 {
+  font-size: clamp(20px, 1.65vw, 24px);
+}
+
+.operator-empty-legs-dense .empty-leg-operations .elo-toolbar {
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.operator-empty-legs-dense .empty-leg-operations .elo-toolbar > label {
+  display: flex;
+}
+
+.operator-empty-legs-dense .elo-results {
+  color: #50647e;
+  font-size: 13px;
+}
+
+.operator-empty-legs-dense .el-section-heading .el-counts {
+  margin: 0;
+}
+
+.operator-empty-legs-dense .el-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.operator-empty-legs-dense .el-list-actions :is(.el-actions, .el-related-actions) {
+  display: contents;
+}
+
+.operator-empty-legs-dense .elfw-currencies {
+  display: grid;
+  gap: var(--eld-gap);
+}
+
+@media (min-width: 64rem) {
+  .operator-empty-legs-dense .elfw-currencies {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  }
+
+  .operator-empty-legs-dense .elfw .currency-summary dl {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  }
+}

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { emptyLegOperationsApi, operationsError } from '../../operator/empty-legs/emptyLegOperationsApi'
 import { flightDate } from '../../admin/empty-legs/adminEmptyLegDisplay'
+import { rescheduleStatusLabels } from './bookingDisplay'
 
 const props = defineProps({ booking: { type: Object, required: true }, admin: Boolean })
 const leg = computed(() => props.booking.empty_leg || {})
@@ -63,7 +64,7 @@ async function create() {
       const latest = await emptyLegOperationsApi.proposals(props.booking.id)
       proposals.value = latest.proposals
       const exists = latest.proposals?.data?.some((item) => item.status === 'proposed' && Date.parse(item.proposed_departure_at) === Date.parse(departureAt) && Date.parse(item.proposed_arrival_at) === Date.parse(arrivalAt) && item.reason === details)
-      if (exists) notice.value = 'Laravel ya registró esta propuesta. El itinerario actual no cambió.'
+      if (exists) notice.value = 'Esta propuesta ya está registrada. El itinerario actual no cambió.'
       else error.value = operationsError(failure)
     } catch { error.value = 'La respuesta fue incierta. Actualiza las propuestas antes de volver a intentarlo.' }
   } finally { busy.value = false }
@@ -75,8 +76,8 @@ async function create() {
     <div class="rp-heading"><div><h2>Seguimiento de reprogramación</h2><p>Las propuestas no cambian automáticamente el horario de la reserva.</p></div><button class="ael-button" :disabled="loading" @click="load">Actualizar propuestas</button></div>
     <p v-if="loading" role="status">Consultando propuestas…</p>
     <p v-else-if="proposals && !proposals.data?.length" role="status">No hay propuestas de reprogramación.</p>
-    <div v-if="proposals?.data?.length" class="ael-scroll" role="region" aria-label="Historial de propuestas" tabindex="0"><table><thead><tr><th>UUID</th><th>Horario original</th><th>Horario propuesto</th><th>Motivo</th><th>Estado</th><th>Fecha de decisión</th></tr></thead><tbody><tr v-for="item in proposals.data" :key="item.uuid"><td>{{ item.uuid }}</td><td>{{ fmt(item.original_departure_at, leg.origin_airport?.timezone) }} – {{ fmt(item.original_arrival_at, leg.destination_airport?.timezone) }}</td><td>{{ fmt(item.proposed_departure_at, leg.origin_airport?.timezone) }} – {{ fmt(item.proposed_arrival_at, leg.destination_airport?.timezone) }}</td><td>{{ item.reason }}</td><td>{{ item.status }}</td><td>{{ fmt(item.decided_at, leg.origin_airport?.timezone) }}</td></tr></tbody></table></div>
-    <form v-if="eligible" class="rp-form" @submit.prevent="create"><h3>Proponer horario alternativo</h3><p>Aceptar registra el consentimiento del cliente; no modifica el vuelo. La reprogramación requerirá aprobación y aplicación operativa autorizada.</p><label>Salida propuesta<input v-model="departure" type="datetime-local" required></label><label>Llegada propuesta<input v-model="arrival" type="datetime-local" required></label><label>Motivo<textarea v-model="reason" minlength="10" maxlength="1000" rows="3" required></textarea></label><button class="ael-button" :disabled="busy">{{ busy ? 'Consultando Laravel…' : 'Enviar propuesta' }}</button></form>
+    <div v-if="proposals?.data?.length" class="ael-scroll" role="region" aria-label="Historial de cambios de horario" tabindex="0"><table><thead><tr><th>Horario original</th><th>Horario propuesto</th><th>Motivo</th><th>Estado</th><th>Fecha de decisión</th></tr></thead><tbody><tr v-for="item in proposals.data" :key="item.uuid"><td>{{ fmt(item.original_departure_at, leg.origin_airport?.timezone) }} – {{ fmt(item.original_arrival_at, leg.origin_airport?.timezone) }}</td><td>{{ fmt(item.proposed_departure_at, leg.origin_airport?.timezone) }} – {{ fmt(item.proposed_arrival_at, leg.destination_airport?.timezone) }}</td><td>{{ item.reason }}</td><td>{{ rescheduleStatusLabels[item.status] || 'Estado actualizado' }}</td><td>{{ fmt(item.decided_at, leg.origin_airport?.timezone) }}</td></tr></tbody></table></div>
+    <form v-if="eligible" class="rp-form" @submit.prevent="create"><h3>Proponer horario alternativo</h3><p>Aceptar registra el consentimiento del cliente; no modifica el vuelo. El cambio requiere aprobación y aplicación operativa autorizada.</p><label>Salida propuesta<input v-model="departure" type="datetime-local" required></label><label>Llegada propuesta<input v-model="arrival" type="datetime-local" required></label><label>Motivo<textarea v-model="reason" minlength="10" maxlength="1000" rows="3" required></textarea></label><button class="ael-button" :disabled="busy">{{ busy ? 'Enviando…' : 'Enviar propuesta' }}</button></form>
     <p v-if="notice" role="status">{{ notice }}</p><p v-if="error" class="ael-error" role="alert">{{ error }}</p>
   </section>
 </template>

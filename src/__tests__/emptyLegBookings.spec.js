@@ -273,7 +273,7 @@ describe('Supervisión de reservaciones de Empty Legs', () => {
   it('presenta inventario completo, distingue agotado y respeta datos ausentes', async () => {
     const wrapper = mount(PublicationInventory, { props: { publication: { offered_seats: 3 } } })
     wrappers.push(wrapper)
-    expect(wrapper.text()).toContain('Laravel no informa el inventario completo')
+    expect(wrapper.text()).toContain('No pudimos consultar la disponibilidad completa de este vuelo.')
     expect(wrapper.text()).not.toContain('Agotado')
     await wrapper.setProps({
       publication: {

@@ -1,14 +1,12 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import ClientContractPreview from '../client/ClientContractPreview.vue'
-import { resolveRoleSectionPath } from '../../data/roleFlows'
 
 const props = defineProps({
   contracts: { type: Array, default: () => [] },
+  canConfirmCharterPayments: { type: Boolean, default: false },
 })
-
-const router = useRouter()
+const emit = defineEmits(['open-charter-payment'])
 
 const filters = ref({
   query: '',
@@ -285,7 +283,9 @@ function handleContractAction(action) {
   }
 
   if (action === 'payment') {
-    router.push(resolveRoleSectionPath('admin', 'pagos'))
+    if (!props.canConfirmCharterPayments) return
+    const reservationId = selectedContract.value?.reservation?.id || selectedContract.value?.reservation_id
+    if (reservationId) emit('open-charter-payment', { reservationId })
   }
 }
 
@@ -775,7 +775,7 @@ function buildAuditTrail(contract, reservation, timeline) {
               <div class="action-stack">
                 <button type="button" class="primary-action" @click="handleContractAction('summary')">Enviar contrato</button>
                 <button type="button" class="secondary-action" @click="handleContractAction('document')">Solicitar firma</button>
-                <button type="button" class="secondary-action" @click="handleContractAction('payment')">Confirmar pago</button>
+                <button type="button" class="secondary-action" :disabled="!props.canConfirmCharterPayments" @click="handleContractAction('payment')">{{ props.canConfirmCharterPayments ? 'Registrar pago Charter' : 'Sin permiso financiero' }}</button>
                 <button type="button" class="secondary-action" @click="handleContractAction('document')">Ver documento</button>
               </div>
             </article>

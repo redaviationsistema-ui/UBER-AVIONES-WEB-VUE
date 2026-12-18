@@ -18,7 +18,7 @@ vi.mock('../lib/api', async (importOriginal) => {
   }
 })
 
-import { getAdminReservations, updateAdminReservationStage } from '../features/admin/adminReservationsApi'
+import { getAdminReservations, persistAdminReservationPatch, updateAdminReservationStage } from '../features/admin/adminReservationsApi'
 import { api } from '../lib/api'
 
 describe('adminReservationsApi', () => {
@@ -212,41 +212,24 @@ describe('adminReservationsApi', () => {
     })
   })
 
-  it('sends canonical paid status when admin confirms payment', async () => {
-    api.patch.mockResolvedValueOnce({
-      request: {
-        id: 176,
-        flight_request_id: 176,
-        reservation_id: 28,
-        payment_status: 'paid',
-        workflow_status: 'pago confirmado',
-      },
-    })
+  it('rejects generic financial confirmation so only the specialized Charter endpoint can confirm payment', async () => {
+    await expect(updateAdminReservationStage({ id: 28, reservationId: 28 }, 'payment_confirmed')).rejects.toThrow('flujo Charter de pagos manuales')
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(api.put).not.toHaveBeenCalled()
+  })
 
-    await updateAdminReservationStage(
-      {
-        id: 28,
-        reservationId: 28,
-        requestId: 176,
-        notes: 'Caso real',
-        raw: {
-          id: 28,
-          flight_request_id: 176,
-          reservation_id: 28,
-        },
-      },
-      'payment_confirmed',
-      'Pago sincronizado',
-    )
-
-    expect(api.patch.mock.calls.length).toBeGreaterThan(0)
-    expect(
-      api.patch.mock.calls.every(([, payload]) => payload.payment_status === 'paid' && payload.contract_status === 'signed'),
-    ).toBe(true)
-    expect(api.patch.mock.calls[0][1]).toMatchObject({
-      reservation_id: '28',
-      flight_request_id: '176',
+  it('strips paid, payment_order and signed contract assertions from generic reservation patches', async () => {
+    api.put.mockResolvedValueOnce({ request: { id: 176, flight_request_id: 176, reservation_id: 28 } })
+    await persistAdminReservationPatch({ id: 28, reservationId: 28, requestId: 176, raw: { id: 28, flight_request_id: 176, reservation_id: 28 } }, {
+      status: 'flight_confirmed', workflow_status: 'flight_confirmed', payment_status: 'paid',
+      payment_order: { status: 'paid' }, contract_status: 'signed', payment_method: 'cash',
     })
+    const payload = api.put.mock.calls[0][1]
+    expect(payload).not.toHaveProperty('payment_status')
+    expect(payload).not.toHaveProperty('payment_order')
+    expect(payload).not.toHaveProperty('contract_status')
+    expect(payload).not.toHaveProperty('payment_method')
+    expect(payload.workflow_status).toBe('flight_confirmed')
   })
 
   it('sends canonical pending status when admin moves reservation back to pending payment', async () => {
@@ -275,9 +258,7 @@ describe('adminReservationsApi', () => {
     )
 
     expect(api.patch.mock.calls.length).toBeGreaterThan(0)
-    expect(
-      api.patch.mock.calls.every(([, payload]) => payload.payment_status === 'pending' && payload.contract_status === 'signed'),
-    ).toBe(true)
+    expect(api.patch.mock.calls.every(([, payload]) => !('payment_status' in payload) && !('payment_order' in payload) && !('contract_status' in payload))).toBe(true)
     expect(api.patch.mock.calls[0][1]).toMatchObject({
       reservation_id: '28',
       flight_request_id: '176',
@@ -317,6 +298,9 @@ describe('adminReservationsApi', () => {
       status: 'reserved',
       workflow_status: 'pago pendiente',
     })
+    expect(api.put.mock.calls[0][1]).not.toHaveProperty('payment_status')
+    expect(api.put.mock.calls[0][1]).not.toHaveProperty('payment_order')
+    expect(api.put.mock.calls[0][1]).not.toHaveProperty('contract_status')
   })
 
   it('prefers the reservation id for reservation endpoints after request routes are unavailable', async () => {

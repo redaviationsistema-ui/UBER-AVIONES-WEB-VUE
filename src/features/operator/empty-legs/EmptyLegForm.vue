@@ -163,8 +163,8 @@ function save(event) {
 </script>
 
 <template>
-  <form novalidate @submit.prevent="save">
-    <fieldset :disabled="busy">
+  <form class="el-edit-form" novalidate @submit.prevent="save">
+    <fieldset class="el-aircraft-fields" :disabled="busy">
       <legend>Aeronave</legend>
       <label>
         Aeronave de tu flota
@@ -300,8 +300,8 @@ function save(event) {
       </div>
     </fieldset>
 
-    <section class="el-summary" aria-label="Resumen del Empty Leg">
-      <h3>Resumen</h3>
+    <details class="el-summary el-form-preview">
+      <summary>Vista previa de la publicación</summary>
       <p>{{ airportLabel(origin) || 'Origen' }} → {{ airportLabel(destination) || 'Destino' }}</p>
       <p>
         {{ selectedAircraft?.model || 'Aeronave pendiente' }} ·
@@ -316,7 +316,7 @@ function save(event) {
       <p v-if="potential !== null && potential > 0n">
         Importe potencial estimado {{ money(potential, form.currency) }}
       </p>
-    </section>
+    </details>
 
     <p v-if="Object.keys(localErrors).length" class="el-error" role="alert">
       Revisa los campos indicados.

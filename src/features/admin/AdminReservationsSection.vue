@@ -22,6 +22,7 @@ const props = defineProps({
   flowLoadingLabel: { type: String, default: '' },
   flowErrorMessage: { type: String, default: '' },
   isContentRefreshing: { type: Boolean, default: false },
+  canConfirmCharterPayments: { type: Boolean, default: false },
   headerEyebrow: { type: String, default: 'Flujo del cliente' },
   headerTitle: { type: String, default: 'Control administrativo del flujo del cliente' },
   headerDescription: {
@@ -541,7 +542,7 @@ function submitFlowUpdate(reservation) {
             </button>
 
             <button
-              v-if="isAssistedManualValidationPending(selectedReservation)"
+              v-if="props.canConfirmCharterPayments && isAssistedManualValidationPending(selectedReservation)"
               type="button"
               class="ghost-button"
               :disabled="props.isFlowLoading"

@@ -18,7 +18,7 @@ const mode = computed(() => String(route.params.mode || ''))
 const page = computed(() =>
   /^[1-9]\d{0,7}$/.test(route.query.page || '') ? Number(route.query.page) : 1,
 )
-const listStatuses = ['all', 'draft', 'published', 'paused', 'cancelled', 'expired', 'completed', 'archived']
+const listStatuses = ['all', 'draft', 'published', 'paused', 'cancelled', 'expired', 'completed', 'archived', 'deleted']
 const statusFilter = computed(() => listStatuses.includes(route.query.status) ? route.query.status : 'all')
 const isList = computed(() => !id.value && !mode.value)
 const isNew = computed(() => id.value === 'nuevo' && !mode.value)
@@ -43,6 +43,10 @@ const archiveDialog = ref(null)
 const archiveTarget = ref(null)
 const archiveAction = ref('archive')
 const archiveError = ref('')
+const permanentDeleteDialog = ref(null)
+const permanentDeleteTarget = ref(null)
+const permanentDeleteConfirmation = ref('')
+const permanentDeleteError = ref('')
 const uncertainCreation = ref(false)
 
 watch(
@@ -115,7 +119,7 @@ const financeRouteFor = (id) => ({
   query: page.value > 1 ? { page: 1, publication_page: page.value } : {},
 })
 const operationsRoute = (id) => ({ path: '/operador/empty-legs/operacion', query: id ? { empty_leg_id: id } : {} })
-const operationRouteActive = computed(() => route.path.endsWith('/operacion'))
+const isDetail = computed(() => !isList.value && !isNew.value && !showForm.value)
 const heading = computed(() =>
   isList.value
     ? 'Mis Empty Legs'
@@ -132,6 +136,15 @@ const pageCounts = computed(() => {
     counts.set(status, (counts.get(status) || 0) + 1)
   }
   return counts
+})
+const emptyListingMessage = computed(() => {
+  const messages = {
+    archived: 'No tienes vuelos archivados.',
+    published: 'Todavía no tienes vuelos publicados.',
+    deleted: 'No hay borradores eliminados para consultar.',
+  }
+  if (page.value > 1) return 'Esta página no tiene vuelos. Prueba con la página anterior.'
+  return messages[statusFilter.value] || 'Todavía no tienes vuelos en esta categoría.'
 })
 
 function clearFeedback() {
@@ -235,6 +248,34 @@ async function archiveOperation(action) {
   }
 }
 
+async function permanentlyDelete() {
+  if (busy.value || !permanentDeleteTarget.value || permanentDeleteConfirmation.value !== 'ELIMINAR') return
+  busy.value = true
+  permanentDeleteError.value = ''
+  const item = permanentDeleteTarget.value
+  const path = route.fullPath
+  try {
+    await emptyLegApi.permanentlyDelete(item.id, permanentDeleteConfirmation.value)
+    if (route.fullPath !== path) return
+    notice.value = { id: item.id, text: `Vuelo #${item.id} eliminado definitivamente.` }
+    permanentDeleteDialog.value?.close()
+
+    if (isList.value) {
+      if (page.value > 1 && listing.value?.data?.length === 1) {
+        await router.replace(pagination(page.value - 1))
+      } else {
+        retry.value++
+      }
+    } else {
+      await router.replace(pagination(1))
+    }
+  } catch (error) {
+    if (route.fullPath === path) permanentDeleteError.value = errorMessage(error)
+  } finally {
+    busy.value = false
+  }
+}
+
 async function restoreArchived(item) {
   if (busy.value) return
   busy.value = true
@@ -259,6 +300,13 @@ async function restoreArchived(item) {
 
 function requestAction(item, action) {
   if (busy.value) return
+  if (action === 'force_delete') {
+    permanentDeleteTarget.value = item
+    permanentDeleteConfirmation.value = ''
+    permanentDeleteError.value = ''
+    permanentDeleteDialog.value.showModal()
+    return
+  }
   if (action === 'archive' || action === 'delete') {
     archiveTarget.value = item
     archiveAction.value = action
@@ -298,28 +346,22 @@ function changeStatus(event) {
 </script>
 
 <template>
-  <section class="el-portal" :aria-busy="loading || busy">
+  <section class="el-portal" :class="{ 'el-portal-detail': isDetail }" :aria-busy="loading || busy">
     <header class="el-header">
       <div>
-        <p class="el-eyebrow">SKY GROUP <span>·</span> OPERACIÓN AÉREA</p>
-        <nav class="el-breadcrumbs" aria-label="Ruta de navegación">
+        <nav v-if="!isList" class="el-breadcrumbs" aria-label="Ruta de navegación">
           <RouterLink :to="pagination(page)">Empty Legs</RouterLink>
           <span v-if="!isList" aria-hidden="true">/</span>
           <span v-if="!isList">{{ isNew ? 'Nueva publicación' : `Vuelo #${id}` }}</span>
         </nav>
         <h1>{{ heading }}</h1>
-        <p class="el-subtitle">Administra disponibilidad, publicación y seguimiento de tu flota.</p>
       </div>
-      <RouterLink v-if="isList && listing" class="el-primary" :to="newRoute"
-        >Nuevo Empty Leg</RouterLink
-      >
+      <nav v-if="isList" class="el-tabs" aria-label="Secciones Empty Legs">
+        <RouterLink to="/operador/empty-legs/finanzas">Finanzas</RouterLink>
+        <RouterLink :to="operationsRoute()">Operaciones</RouterLink>
+        <RouterLink v-if="listing" class="el-primary" :to="newRoute">Nuevo Empty Leg</RouterLink>
+      </nav>
     </header>
-    <nav v-if="!isNew && !showForm" class="el-tabs" aria-label="Secciones Empty Legs">
-      <RouterLink :aria-current="isList ? 'page' : undefined" :to="pagination(page)">Publicaciones</RouterLink>
-      <RouterLink v-if="leg" :to="bookingRoute(leg.id)">Reservaciones</RouterLink>
-      <RouterLink v-if="leg" :to="financeRouteFor(leg.id)">Finanzas</RouterLink>
-      <RouterLink :to="operationsRoute(isList ? '' : id)" :aria-current="operationRouteActive ? 'page' : undefined">Operaciones</RouterLink>
-    </nav>
 
     <p v-if="loading" role="status">Cargando…</p>
     <div v-else-if="loadError" class="el-panel">
@@ -339,35 +381,30 @@ function changeStatus(event) {
 
       <section v-if="isList && listing" class="el-panel">
         <div class="el-section-heading">
-          <div><p class="el-eyebrow el-eyebrow-dark">PORTAFOLIO</p><h2>Publicaciones de tu flota</h2></div>
-          <span class="el-page-note">{{ listing.data.length }} en esta página · página {{ listing.current_page }} de {{ listing.last_page }}</span>
-        </div>
-        <label class="el-filter">Filtrar publicaciones
-          <select :value="statusFilter" aria-label="Filtrar Empty Legs por estado" @change="changeStatus">
-            <option value="all">Todos</option>
-            <option value="draft">Borradores</option>
-            <option value="published">Publicados</option>
-            <option value="paused">Pausados</option>
-            <option value="cancelled">Cancelados</option>
-            <option value="expired">Vencidos</option>
-            <option value="completed">Completados</option>
-            <option value="archived">Archivados</option>
-          </select>
-        </label>
-        <p v-if="!listing.data.length" role="status">
-          {{
-            page === 1
-              ? 'Aún no tienes Empty Legs registrados.'
-              : 'Esta página no tiene publicaciones.'
-          }}
-        </p>
-        <template v-else>
-          <div class="el-counts" aria-label="Estados de esta página">
-            <strong>En esta página</strong>
+          <label class="el-filter">Filtrar publicaciones
+            <select :value="statusFilter" aria-label="Filtrar Empty Legs por estado" @change="changeStatus">
+              <option value="all">Todos</option>
+              <option value="draft">Borradores</option>
+              <option value="published">Publicados</option>
+              <option value="paused">Pausados</option>
+              <option value="cancelled">Cancelados</option>
+              <option value="expired">Vencidos</option>
+              <option value="completed">Completados</option>
+              <option value="archived">Archivados</option>
+              <option value="deleted">Borradores eliminados</option>
+            </select>
+          </label>
+          <span v-if="listing.data.length" class="el-page-note">{{ listing.data.length }} en esta página</span>
+          <div v-if="listing.data.length" class="el-counts" aria-label="Estados de esta página">
             <span v-for="[status, count] in pageCounts" :key="status"
               >{{ statusLabels[status] || status }} {{ count }}</span
             >
           </div>
+        </div>
+        <p v-if="!listing.data.length" role="status">
+          {{ emptyListingMessage }}
+        </p>
+        <template v-else>
           <div
             class="el-table-scroll"
             tabindex="0"
@@ -393,9 +430,9 @@ function changeStatus(event) {
                     ><small>{{ item.aircraft.model }} · #{{ item.id }}</small>
                   </td>
                   <td>
-                    {{ dateLabel(item.departure_at, item.origin_airport.timezone)
+                    {{ dateLabel(item.departure_at, item.origin_airport.timezone, 'shortOffset')
                     }}<small>{{
-                      dateLabel(item.arrival_at, item.destination_airport.timezone)
+                      dateLabel(item.arrival_at, item.destination_airport.timezone, 'shortOffset')
                     }}</small>
                   </td>
                   <td>
@@ -423,22 +460,25 @@ function changeStatus(event) {
                         dateLabel(
                           item.publication.booking_deadline_at,
                           item.origin_airport.timezone,
+                          'shortOffset',
                         )
                       }}</small
                     >
                   </td>
                   <td>
-                    <div class="el-related-actions">
-                      <RouterLink :to="bookingRoute(item.id)">▤ Reservaciones</RouterLink>
-                      <RouterLink :to="financeRouteFor(item.id)">＄ Finanzas</RouterLink>
+                    <div class="el-list-actions">
+                      <div class="el-related-actions">
+                        <RouterLink :to="bookingRoute(item.id)">▤ Reservaciones</RouterLink>
+                        <RouterLink :to="financeRouteFor(item.id)">＄ Finanzas</RouterLink>
+                      </div>
+                      <EmptyLegActions
+                        :list-page="page"
+                        :leg="item"
+                        :busy="busy"
+                        show-detail
+                        @action="requestAction"
+                      />
                     </div>
-                    <EmptyLegActions
-                      :list-page="page"
-                      :leg="item"
-                      :busy="busy"
-                      show-detail
-                      @action="requestAction"
-                    />
                   </td>
                 </tr>
               </tbody>
@@ -459,7 +499,6 @@ function changeStatus(event) {
       </section>
 
       <section v-else-if="showForm" class="el-panel">
-        <div class="el-section-heading"><div><p class="el-eyebrow el-eyebrow-dark">{{ isNew ? 'NUEVA OFERTA' : 'ACTUALIZAR OFERTA' }}</p><h2>Información del vuelo y la publicación</h2></div></div>
         <p v-if="zonesUnavailable" class="el-muted">
           No se pudo cargar el catálogo de zonas horarias. Indica las zonas manualmente si están
           vacías.
@@ -475,41 +514,37 @@ function changeStatus(event) {
         />
       </section>
 
-      <section v-else-if="leg" class="el-panel">
-        <p class="el-eyebrow el-eyebrow-dark">DETALLE DE PUBLICACIÓN <span>·</span> #{{ leg.id }}</p>
+      <section v-else-if="leg" class="el-panel el-flight-detail">
         <p v-if="editing" role="alert" class="el-error">
           Solo se pueden editar borradores o publicaciones pausadas.
         </p>
-        <div class="el-detail-header">
-          <div>
-            <strong
-              >{{ leg.origin_airport.icao || airportLabel(leg.origin_airport) }} →
-              {{ leg.destination_airport.icao || airportLabel(leg.destination_airport) }}</strong
-            >
-            <p>
+        <section class="el-flight" aria-label="Ruta y horarios del vuelo">
+          <header>
+            <h2>
               {{ leg.aircraft.model }}
-              <template v-if="leg.aircraft.registration"> · {{ leg.aircraft.registration }}</template>
-              · #{{ leg.id }}
-            </p>
-          </div>
+              <small v-if="leg.aircraft.registration">{{ leg.aircraft.registration }}</small>
+            </h2>
             <span class="el-badge">{{
-            statusLabels[leg.publication.display_status || leg.publication.status] || leg.publication.status
-          }}</span>
-        </div>
-        <div class="el-route-visual" aria-label="Ruta del vuelo">
-          <div><span>ORIGEN</span><strong>{{ leg.origin_airport.icao || airportLabel(leg.origin_airport) }}</strong><small>{{ leg.origin_airport.city || leg.origin_airport.name || '—' }}</small></div>
-          <div class="el-route-line" aria-hidden="true"><span></span></div>
-          <div><span>DESTINO</span><strong>{{ leg.destination_airport.icao || airportLabel(leg.destination_airport) }}</strong><small>{{ leg.destination_airport.city || leg.destination_airport.name || '—' }}</small></div>
-        </div>
-        <dl class="el-grid el-summary">
-          <div>
-            <dt>Salida</dt>
-            <dd>{{ dateLabel(leg.departure_at, leg.origin_airport.timezone) }}</dd>
+              statusLabels[leg.publication.display_status || leg.publication.status] || leg.publication.status
+            }}</span>
+          </header>
+          <div class="el-flight-route">
+            <div>
+              <span>Origen · Salida</span>
+              <strong>{{ leg.origin_airport.icao || airportLabel(leg.origin_airport) }}</strong>
+              <small>{{ leg.origin_airport.city || leg.origin_airport.name }}</small>
+              <small>{{ dateLabel(leg.departure_at, leg.origin_airport.timezone, 'shortOffset') }}</small>
+            </div>
+            <span aria-hidden="true">→</span>
+            <div>
+              <span>Destino · Llegada</span>
+              <strong>{{ leg.destination_airport.icao || airportLabel(leg.destination_airport) }}</strong>
+              <small>{{ leg.destination_airport.city || leg.destination_airport.name }}</small>
+              <small>{{ dateLabel(leg.arrival_at, leg.destination_airport.timezone, 'shortOffset') }}</small>
+            </div>
           </div>
-          <div>
-            <dt>Llegada</dt>
-            <dd>{{ dateLabel(leg.arrival_at, leg.destination_airport.timezone) }}</dd>
-          </div>
+        </section>
+        <dl class="el-summary el-flight-metrics">
           <div>
             <dt>Precio por asiento</dt>
             <dd>{{ money(leg.publication.price_per_seat_minor, leg.publication.currency) }}</dd>
@@ -521,31 +556,43 @@ function changeStatus(event) {
           <div>
             <dt>Cierre de reservación</dt>
             <dd>
-              {{ dateLabel(leg.publication.booking_deadline_at, leg.origin_airport.timezone) }}
+              {{ dateLabel(leg.publication.booking_deadline_at, leg.origin_airport.timezone, 'shortOffset') }}
             </dd>
           </div>
-          <div v-if="leg.publication.published_at">
-            <dt>Fecha de publicación</dt>
-            <dd>{{ dateLabel(leg.publication.published_at, leg.origin_airport.timezone) }}</dd>
-          </div>
-          <div v-if="leg.publication.cancelled_at">
-            <dt>Fecha de cancelación</dt>
-            <dd>{{ dateLabel(leg.publication.cancelled_at, leg.origin_airport.timezone) }}</dd>
-          </div>
-          <div v-if="leg.publication.cancellation_reason">
-            <dt>Motivo de cancelación</dt>
-            <dd>{{ leg.publication.cancellation_reason }}</dd>
-          </div>
         </dl>
-        <PublicationInventory :publication="leg.publication" />
-        <p class="el-operation-hint">La finalización del servicio y el historial operativo se administran desde la sección Operaciones.</p>
-        <div class="el-actions el-summary">
-          <RouterLink :to="bookingRoute(leg.id)">Reservaciones</RouterLink>
-          <RouterLink :to="financeRouteFor(leg.id)">Finanzas</RouterLink>
-          <RouterLink :to="operationsRoute(leg.id)">Abrir Operaciones</RouterLink>
-          <button type="button" :disabled="busy" @click="retry++">Actualizar publicación</button>
-        </div>
-        <EmptyLegActions :leg="leg" :busy="busy" @action="requestAction" />
+        <PublicationInventory :publication="leg.publication" compact />
+        <EmptyLegActions :leg="leg" :busy="busy" compact @action="requestAction">
+          <template #primary>
+            <RouterLink :to="bookingRoute(leg.id)">Reservaciones</RouterLink>
+            <RouterLink :to="financeRouteFor(leg.id)">Finanzas</RouterLink>
+            <RouterLink :to="operationsRoute(leg.id)">Operaciones</RouterLink>
+          </template>
+          <template #additional>
+            <button type="button" :disabled="busy" @click="retry++">Actualizar publicación</button>
+          </template>
+        </EmptyLegActions>
+        <details class="el-flight-history">
+          <summary>Historial de la publicación</summary>
+          <dl class="el-grid el-summary">
+            <div>
+              <dt>Publicación</dt>
+              <dd>{{ dateLabel(leg.publication.published_at, leg.origin_airport.timezone, 'shortOffset') }}</dd>
+            </div>
+            <div v-if="leg.publication.cancelled_at">
+              <dt>Cancelación</dt>
+              <dd>{{ dateLabel(leg.publication.cancelled_at, leg.origin_airport.timezone, 'shortOffset') }}</dd>
+            </div>
+            <div v-if="leg.publication.archived_at">
+              <dt>Archivo</dt>
+              <dd>{{ dateLabel(leg.publication.archived_at, leg.origin_airport.timezone, 'shortOffset') }}</dd>
+            </div>
+            <div v-if="leg.publication.cancellation_reason">
+              <dt>Motivo de cancelación</dt>
+              <dd>{{ leg.publication.cancellation_reason }}</dd>
+            </div>
+          </dl>
+          <RouterLink :to="operationsRoute(leg.id)">Ver historial operativo</RouterLink>
+        </details>
       </section>
     </template>
 
@@ -585,6 +632,29 @@ function changeStatus(event) {
         <div class="el-actions">
           <button type="button" :disabled="busy" @click="archiveDialog.close()">Volver</button>
           <button :class="archiveAction === 'archive' ? 'el-primary' : 'el-danger'" type="submit" :disabled="busy">{{ archiveAction === 'archive' ? 'Confirmar archivado' : 'Confirmar eliminación lógica' }}</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog ref="permanentDeleteDialog" class="el-dialog el-permanent-delete-dialog" aria-labelledby="el-permanent-delete-title" @cancel="busy && $event.preventDefault()">
+      <p class="el-eyebrow el-eyebrow-dark">ACCIÓN IRREVERSIBLE</p>
+      <h2 id="el-permanent-delete-title">¿Eliminar definitivamente este vuelo?</h2>
+      <form v-if="permanentDeleteTarget" @submit.prevent="permanentlyDelete">
+        <p>Este Empty Leg se eliminará permanentemente y no podrás recuperarlo ni restaurarlo.</p>
+        <dl class="el-delete-summary">
+          <div><dt>Ruta</dt><dd>{{ permanentDeleteTarget.origin_airport.icao || airportLabel(permanentDeleteTarget.origin_airport) }} → {{ permanentDeleteTarget.destination_airport.icao || airportLabel(permanentDeleteTarget.destination_airport) }}</dd></div>
+          <div><dt>Aeronave</dt><dd>{{ permanentDeleteTarget.aircraft.model }}<template v-if="permanentDeleteTarget.aircraft.registration"> · {{ permanentDeleteTarget.aircraft.registration }}</template></dd></div>
+          <div><dt>Identificador</dt><dd>#{{ permanentDeleteTarget.id }}</dd></div>
+          <div><dt>Salida</dt><dd>{{ dateLabel(permanentDeleteTarget.departure_at, permanentDeleteTarget.origin_airport.timezone, 'shortOffset') }}</dd></div>
+        </dl>
+        <label class="el-confirmation-input">Escribe ELIMINAR para confirmar
+          <input v-model="permanentDeleteConfirmation" name="confirmation" autocomplete="off" :disabled="busy" spellcheck="false" />
+        </label>
+        <p v-if="permanentDeleteError" class="el-error" role="alert">{{ permanentDeleteError }}</p>
+        <div class="el-actions">
+          <button type="button" :disabled="busy" @click="permanentDeleteDialog.close()">Volver</button>
+          <button class="el-danger" type="submit" :disabled="busy || permanentDeleteConfirmation !== 'ELIMINAR'">
+            {{ busy ? 'Eliminando…' : 'Eliminar definitivamente' }}
+          </button>
         </div>
       </form>
     </dialog>

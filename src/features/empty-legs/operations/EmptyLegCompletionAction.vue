@@ -57,13 +57,13 @@ async function submit() {
     completed.value = result.completion
     notice.value = result.financial_obligations_changed === false
       ? 'Servicio finalizado y registrado. Las obligaciones financieras no cambiaron.'
-      : 'Finalización registrada por Laravel.'
+      : 'Vuelo realizado y registrado.'
     confirmed.value = false
     note.value = ''
   } catch (failure) {
     // Completion is idempotent. Re-read before permitting any retry after an uncertain response.
     await findCompletion()
-    if (completed.value) notice.value = 'Laravel ya había registrado la finalización de este Empty Leg.'
+    if (completed.value) notice.value = 'Este vuelo ya estaba registrado como realizado.'
     else error.value = errorFor.value(failure)
   } finally { busy.value = false }
 }
@@ -72,9 +72,9 @@ function fmt(value) { return flightDate(value, props.leg.origin_airport?.timezon
 </script>
 
 <template>
-  <section class="ael-panel completion-action" aria-label="Finalización operativa">
-    <h2>Finalización operativa</h2>
-    <p v-if="loading" role="status">Verificando historial con Laravel…</p>
+  <section class="ael-panel completion-action" aria-label="Confirmar vuelo realizado">
+    <h2>Confirmar vuelo realizado</h2>
+    <p v-if="loading" role="status">Consultando vuelos registrados…</p>
     <template v-else-if="completed">
       <p role="status"><strong>Servicio finalizado</strong> · {{ fmt(completed.completed_at) }}</p>
       <p>{{ completed.completion_note }}</p>
@@ -84,9 +84,9 @@ function fmt(value) { return flightDate(value, props.leg.origin_airport?.timezon
       <form @submit.prevent="submit">
         <label class="completion-confirm"><input v-model="confirmed" type="checkbox" :disabled="!eligibleByDate || !historyReady"> Confirmo que el servicio fue realizado.</label>
         <label>Nota operativa (15–2,000 caracteres)<textarea v-model="note" minlength="15" maxlength="2000" rows="4" required :disabled="!eligibleByDate || !historyReady"></textarea></label>
-        <button class="ael-button" type="submit" :disabled="busy || loading || !historyReady || !eligibleByDate || !confirmed">{{ busy ? 'Registrando…' : 'Registrar servicio realizado' }}</button>
+      <button class="ael-button" type="submit" :disabled="busy || loading || !historyReady || !eligibleByDate || !confirmed">{{ busy ? 'Registrando…' : 'Confirmar vuelo realizado' }}</button>
       </form>
-      <p>Esta acción requiere que Laravel confirme el estado operativo. No cancela reservas, no cambia vuelos y no modifica obligaciones financieras.</p>
+      <p>Esta acción registra que el vuelo se realizó. No cancela reservaciones, cambia horarios ni modifica pagos o reembolsos.</p>
     </template>
     <p v-if="notice" role="status">{{ notice }}</p><p v-if="error" class="ael-error" role="alert">{{ error }} <button type="button" @click="findCompletion">Consultar de nuevo</button></p>
   </section>

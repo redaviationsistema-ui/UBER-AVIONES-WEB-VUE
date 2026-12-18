@@ -1,318 +1,95 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { markClientTripReadyForPayment } from '../features/client/clientBookingApi'
+import { api } from '../lib/api'
 import {
   contractApi,
   clearPendingContractContext,
-  normalizeContractFrontendState,
   readPendingContractContext,
 } from '../services/contractApi'
-import {
-  formatContractResultDate,
-  formatContractResultStatus,
-} from '../lib/contractResultFormatting'
-import { emitWorkflowSync } from '../lib/workflowSync'
+import { formatContractResultDate, formatContractResultStatus } from '../lib/contractResultFormatting'
 
 const route = useRoute()
 const router = useRouter()
-
 const loading = ref(true)
 const contract = ref(null)
 const error = ref('')
-const syncingReadyForPayment = ref(false)
-let autoContinueTimer = null
-let contractStatusPollTimer = null
-
+const paymentAuthorization = ref(null)
+const authorizationError = ref('')
+const pollLimitReached = ref(false)
+let pollTimer = null
+let requestController = null
+let pollCount = 0
+const MAX_POLLS = 8
 const contractId = computed(() => String(route.query.contract_id || '').trim())
 const reservationId = computed(() => String(route.query.reservation_id || '').trim())
-const docusignReturnEvent = computed(() => String(route.query.event || '').trim().toLowerCase())
-const docusignReturnedAsCompleted = computed(() =>
-  ['signing_complete', 'completed', 'signing_completed'].includes(docusignReturnEvent.value),
-)
-
-const pendingContext = computed(() =>
-  readPendingContractContext({
-    reservationId: reservationId.value,
-    contractId: contractId.value,
-  }),
-)
-
-const effectiveContractId = computed(
-  () =>
-    contractId.value ||
-    String(pendingContext.value?.contractId || pendingContext.value?.contract_id || '').trim(),
-)
-
-const effectiveReservationId = computed(
-  () =>
-    reservationId.value ||
-    String(
-      pendingContext.value?.reservationId || pendingContext.value?.reservation_id || '',
-    ).trim(),
-)
-
-const frontendState = computed(() => normalizeContractFrontendState(contract.value || {}))
-const normalizedStatus = computed(() => frontendState.value.ui_status)
-const docusignCompleted = computed(
-  () =>
-    docusignReturnedAsCompleted.value ||
-    frontendState.value.ready_for_payment === true ||
-    ['go_to_payment', 'go_to_history'].includes(String(frontendState.value.next_action || '').trim()) ||
-    String(frontendState.value.docusign_status || '').trim().toLowerCase() === 'completed',
-)
-
-const visualStatus = computed(() => {
-  if (error.value) return 'error'
-  if (docusignCompleted.value) return 'success'
-  return 'loading'
-})
-
-const statusTitle = computed(() => {
-  if (visualStatus.value === 'loading') return 'Validando estado del contrato...'
-  if (visualStatus.value === 'success') return 'Contrato firmado correctamente.'
-  return 'No pudimos validar la firma'
-})
-
-const statusDescription = computed(() => {
-  if (visualStatus.value === 'loading') return 'Esto puede tardar unos segundos.'
-  if (visualStatus.value === 'success') return 'Tu contrato fue firmado y validado correctamente.'
-  return 'No fue posible confirmar el estado del contrato. Intenta nuevamente.'
-})
-
+const returnEvent = computed(() => String(route.query.event || '').trim().toLowerCase())
+const pendingContext = computed(() => readPendingContractContext({ reservationId: reservationId.value, contractId: contractId.value }))
+const effectiveContractId = computed(() => contractId.value || String(pendingContext.value?.contractId || pendingContext.value?.contract_id || '').trim())
+const effectiveReservationId = computed(() => reservationId.value || String(pendingContext.value?.reservationId || pendingContext.value?.reservation_id || '').trim())
+const serverContract = computed(() => contract.value?.contract || contract.value?.data?.contract || contract.value || {})
+const docusignStatus = computed(() => String(serverContract.value?.docusign_status || '').toLowerCase())
+const signatureVerified = computed(() => docusignStatus.value === 'completed' && Boolean(serverContract.value?.completed_at || serverContract.value?.signed_at))
+const pdfStatus = computed(() => String(serverContract.value?.terms_snapshot?.docusign?.signed_pdf_status || serverContract.value?.signed_pdf_status || (serverContract.value?.signed_pdf_path ? 'available' : 'pending_retrieval')).toLowerCase())
+const pdfReady = computed(() => Boolean(serverContract.value?.signed_pdf_path || serverContract.value?.signed_pdf_url || pdfStatus.value === 'available'))
+const paymentAllowed = computed(() => paymentAuthorization.value?.authorized === true)
+const visualStatus = computed(() => error.value && !signatureVerified.value ? 'error' : signatureVerified.value ? 'success' : 'loading')
+const statusTitle = computed(() => visualStatus.value === 'success' ? 'Firma verificada por Laravel.' : visualStatus.value === 'error' ? 'No pudimos validar la firma' : pollLimitReached.value ? 'La firma sigue en verificación.' : 'Validando estado del contrato...')
+const statusDescription = computed(() => visualStatus.value === 'success' ? 'El estado contractual fue consultado directamente a Laravel.' : error.value || 'El retorno de DocuSign es solo un aviso; esperamos confirmación persistida por Laravel.')
+const statusMessage = computed(() => signatureVerified.value ? (pdfReady.value ? 'Contrato firmado y PDF disponible.' : 'Firma verificada. El PDF firmado está pendiente de recuperación.') : 'No consideraremos la firma confirmada hasta que Laravel la reporte como completada.')
 const canNavigateToHistory = computed(() => Boolean(effectiveReservationId.value))
-const statusMessage = computed(() =>
-  docusignCompleted.value
-    ? 'DocuSign devolvio confirmacion de firma. Ya puedes continuar a tu historial.'
-    : frontendState.value.status_message ||
-      'Te llevaremos a tu historial para que sigas el estado del contrato desde ahi.',
-)
-const signedAtDisplay = computed(() =>
-  formatContractResultDate(
-    contract.value?.signed_at || contract.value?.updated_at || contract.value?.contract?.signed_at,
-  ),
-)
-const normalizedStatusDisplay = computed(() => formatContractResultStatus(normalizedStatus.value))
+const signedAtDisplay = computed(() => formatContractResultDate(serverContract.value?.signed_at || serverContract.value?.completed_at))
+const normalizedStatusDisplay = computed(() => formatContractResultStatus(docusignStatus.value || serverContract.value?.status || ''))
 
-function clearContractStatusPollTimer() {
-  if (!contractStatusPollTimer) return
-  window.clearTimeout(contractStatusPollTimer)
-  contractStatusPollTimer = null
+function clearPoll() { if (pollTimer) window.clearTimeout(pollTimer); pollTimer = null }
+function queuePoll() {
+  clearPoll()
+  if (pollCount >= MAX_POLLS) { pollLimitReached.value = true; return }
+  pollTimer = window.setTimeout(() => { void loadContractStatus({ silent: true }) }, 3000)
 }
-
-function queueContractStatusPoll() {
-  if (docusignCompleted.value || !effectiveContractId.value) return
-  clearContractStatusPollTimer()
-  contractStatusPollTimer = window.setTimeout(() => {
-    void loadContractStatus({ silent: true })
-  }, 4000)
-}
-
-async function persistReadyForPayment() {
-  if (
-    syncingReadyForPayment.value ||
-    !docusignReturnedAsCompleted.value ||
-    !effectiveReservationId.value
-  ) {
-    return null
-  }
-
-  syncingReadyForPayment.value = true
-
-  try {
-    return await markClientTripReadyForPayment(
-      effectiveReservationId.value,
-      {
-        reservation_id: effectiveReservationId.value,
-        flight_request_id:
-          route.query.flight_request_id ||
-          pendingContext.value?.flightRequestId ||
-          pendingContext.value?.flight_request_id ||
-          '',
-        contract_snapshot:
-          pendingContext.value?.contractPayload?.contract_snapshot ||
-          pendingContext.value?.contract_payload?.contract_snapshot ||
-          null,
-      },
-      { timeoutMs: 30000 },
-    )
-  } catch (syncError) {
-    console.warn('[contract-result-ready-for-payment-warning]', {
-      reservationId: effectiveReservationId.value,
-      contractId: effectiveContractId.value,
-      message: syncError?.message || 'No se pudo persistir payment_pending.',
-    })
-    return null
-  } finally {
-    syncingReadyForPayment.value = false
-  }
-}
-
-async function loadContractStatus({ silent = false } = {}) {
-  if (!silent) {
-    loading.value = true
-  }
+async function loadContractStatus({ silent = false, reset = false } = {}) {
+  if (reset) { pollCount = 0; pollLimitReached.value = false }
+  clearPoll()
+  requestController?.abort()
+  requestController = new AbortController()
+  if (!silent) loading.value = true
   error.value = ''
-  clearContractStatusPollTimer()
-
   try {
-    if (docusignReturnedAsCompleted.value) {
-      const persistedReservation = await persistReadyForPayment()
-
-      if (persistedReservation && typeof persistedReservation === 'object') {
-        contract.value = {
-          ...persistedReservation,
-          contract:
-            persistedReservation.contract && typeof persistedReservation.contract === 'object'
-              ? persistedReservation.contract
-              : contract.value?.contract || null,
-          frontend_state: {
-            ...persistedReservation.frontend_state,
-            ready_for_payment: true,
-            next_action: 'go_to_history',
-            docusign_status: 'completed',
-          },
-          docusign_status: 'completed',
-        }
+    if (!effectiveContractId.value) throw new Error('No encontramos el identificador del contrato para validar la firma.')
+    pollCount += 1
+    const response = await contractApi.getContractStatus(effectiveContractId.value, { timeoutMs: 20000, signal: requestController.signal })
+    if (requestController.signal.aborted) return
+    contract.value = response?.data && !response.contract ? response.data : response
+    if (signatureVerified.value && returnEvent.value) {
+      const nextQuery = { ...route.query }; delete nextQuery.event
+      await router.replace({ query: nextQuery })
+      clearPendingContractContext({ reservationId: effectiveReservationId.value, contractId: effectiveContractId.value })
+    }
+    if (effectiveReservationId.value) {
+      try {
+        const auth = await api.get(`/cliente/reservas/${encodeURIComponent(effectiveReservationId.value)}/autorizacion-pago`, { timeoutMs: 15000, signal: requestController.signal })
+        paymentAuthorization.value = auth?.data || auth
+        authorizationError.value = ''
+      } catch (authError) {
+        paymentAuthorization.value = authError?.payload?.data || authError?.payload || { authorized: false }
+        authorizationError.value = Number(authError?.status) === 409 ? '' : (authError?.message || 'No se pudo consultar la autorización financiera.')
       }
     }
-
-    if (!effectiveContractId.value) {
-      if (docusignReturnedAsCompleted.value && effectiveReservationId.value) {
-        contract.value = {
-          docusign_status: 'completed',
-          status: 'completed',
-          frontend_state: {
-            ui_status: 'completed',
-            docusign_status: 'completed',
-            ready_for_payment: true,
-            next_action: 'go_to_history',
-            status_message: 'DocuSign devolvio confirmacion de firma. Ya puedes continuar a tu historial.',
-          },
-        }
-        queueAutoContinue()
-        return
-      }
-
-      throw new Error('No encontramos el identificador del contrato para validar la firma.')
-    }
-
-    const response = await contractApi.getContractStatus(effectiveContractId.value, { timeoutMs: 30000 })
-    const nestedContract = response?.contract || response?.data?.contract || null
-    contract.value =
-      nestedContract && typeof nestedContract === 'object'
-        ? {
-            ...response,
-            ...nestedContract,
-            contract: nestedContract,
-          }
-        : response || null
-
-    if (docusignCompleted.value) {
-      clearResolvedDocuSignQuery()
-      clearPendingContractContext({
-        reservationId: effectiveReservationId.value,
-        contractId: effectiveContractId.value,
-      })
-      emitWorkflowSync({
-        scope: 'reservation-workflow',
-        reservationId: effectiveReservationId.value,
-        requestId: effectiveReservationId.value,
-        nextStage: 'payment_pending',
-      })
-    }
-
-    queueAutoContinue()
+    if (!signatureVerified.value || paymentAuthorization.value === null) queuePoll()
   } catch (loadError) {
-    error.value = loadError?.message || 'No pudimos consultar el estado del contrato.'
-    queueContractStatusPoll()
-  } finally {
-    if (!silent) {
-      loading.value = false
+    if (loadError?.name !== 'AbortError' && !requestController.signal.aborted) {
+      error.value = loadError?.message || 'No pudimos consultar el estado contractual en Laravel.'
+      queuePoll()
     }
-    if (!docusignCompleted.value) {
-      queueContractStatusPoll()
-    }
-  }
+  } finally { if (!silent && !requestController?.signal.aborted) loading.value = false }
 }
-
-function clearAutoContinueTimer() {
-  if (!autoContinueTimer) return
-  window.clearTimeout(autoContinueTimer)
-  autoContinueTimer = null
-}
-
-function queueAutoContinue() {
-  if (!canNavigateToHistory.value || !docusignCompleted.value) return
-  clearAutoContinueTimer()
-  autoContinueTimer = window.setTimeout(() => {
-    continuarHistorial()
-  }, 1200)
-}
-
-function clearResolvedDocuSignQuery() {
-  if (!docusignReturnedAsCompleted.value) return
-
-  const nextQuery = {
-    ...route.query,
-  }
-
-  delete nextQuery.event
-
-  router.replace({
-    query: nextQuery,
-  })
-}
-
-function buildSignedContractQuery() {
-  const query = {
-    contract_signed: '1',
-  }
-
-  if (contractId.value) {
-    query.contract_id = contractId.value
-  } else if (effectiveContractId.value) {
-    query.contract_id = effectiveContractId.value
-  }
-
-  if (effectiveReservationId.value) {
-    query.reservation_id = effectiveReservationId.value
-  }
-
-  return query
-}
-
 function continuarHistorial() {
-  clearAutoContinueTimer()
-
-  if (effectiveReservationId.value) {
-    router.push({
-      name: 'cliente-detalle',
-      params: {
-        section: 'historial',
-        id: effectiveReservationId.value,
-      },
-      query: docusignCompleted.value ? buildSignedContractQuery() : undefined,
-    })
-    return
-  }
-
-  router.push({
-    name: 'cliente',
-    params: { section: 'historial' },
-    query: docusignCompleted.value ? buildSignedContractQuery() : undefined,
-  })
+  if (effectiveReservationId.value) router.push({ name: 'cliente-detalle', params: { section: 'historial', id: effectiveReservationId.value } })
+  else router.push({ name: 'cliente', params: { section: 'historial' } })
 }
-
-function retryValidation() {
-  void loadContractStatus()
-}
-
+function retryValidation() { void loadContractStatus({ reset: true }) }
 onMounted(loadContractStatus)
-onBeforeUnmount(() => {
-  clearAutoContinueTimer()
-  clearContractStatusPollTimer()
-})
+onBeforeUnmount(() => { clearPoll(); requestController?.abort() })
 </script>
 
 <template>
@@ -459,9 +236,17 @@ onBeforeUnmount(() => {
             <span class="contract-result-detail__label">Fecha de firma</span>
             <span class="contract-result-detail__value">{{ signedAtDisplay }}</span>
           </div>
-          <div v-if="normalizedStatus" class="contract-result-detail">
+          <div v-if="docusignStatus" class="contract-result-detail">
             <span class="contract-result-detail__label">Estado</span>
             <span class="contract-result-detail__value">{{ normalizedStatusDisplay }}</span>
+          </div>
+          <div class="contract-result-detail">
+            <span class="contract-result-detail__label">PDF firmado</span>
+            <span class="contract-result-detail__value">{{ pdfReady ? 'Disponible' : 'Pendiente de recuperación' }}</span>
+          </div>
+          <div class="contract-result-detail">
+            <span class="contract-result-detail__label">Autorización financiera</span>
+            <span class="contract-result-detail__value">{{ paymentAllowed ? 'Autorizado por Laravel' : authorizationError || 'Pago bloqueado por Laravel' }}</span>
           </div>
         </div>
 
@@ -482,11 +267,20 @@ onBeforeUnmount(() => {
           <button
             v-if="visualStatus === 'success'"
             type="button"
+            class="contract-result-button contract-result-button--ghost"
+            :disabled="loading"
+            @click="retryValidation"
+          >
+            {{ loading ? 'Consultando…' : 'Volver a consultar estado y pago' }}
+          </button>
+
+          <button
+            v-if="visualStatus === 'success'"
+            type="button"
             class="contract-result-button contract-result-button--primary"
-            :disabled="syncingReadyForPayment"
             @click="continuarHistorial"
           >
-            {{ syncingReadyForPayment ? 'Preparando...' : 'Continuar' }}
+            Continuar al historial
           </button>
 
           <button

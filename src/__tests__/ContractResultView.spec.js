@@ -1,169 +1,68 @@
 /* @vitest-environment jsdom */
-
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ContractResultView from '../views/ContractResultView.vue'
 
-const {
-  pushMock,
-  replaceMock,
-  getContractStatusMock,
-  clearPendingContractContextMock,
-  downloadSignedContractPdfMock,
-  readPendingContractContextMock,
-  emitWorkflowSyncMock,
-} = vi.hoisted(() => ({
-  pushMock: vi.fn(),
-  replaceMock: vi.fn(),
-  getContractStatusMock: vi.fn(),
-  clearPendingContractContextMock: vi.fn(),
-  downloadSignedContractPdfMock: vi.fn(),
-  readPendingContractContextMock: vi.fn(),
-  emitWorkflowSyncMock: vi.fn(),
+const { pushMock, replaceMock, getContractStatusMock, clearPendingContractContextMock, readPendingContractContextMock, getApiMock } = vi.hoisted(() => ({
+  pushMock: vi.fn(), replaceMock: vi.fn(), getContractStatusMock: vi.fn(), clearPendingContractContextMock: vi.fn(), readPendingContractContextMock: vi.fn(), getApiMock: vi.fn(),
 }))
-
 vi.mock('vue-router', () => ({
-  useRoute: () => ({
-    query: {
-      reservation_id: 'reservation-9',
-      event: 'signing_complete',
-    },
-  }),
-  useRouter: () => ({
-    push: pushMock,
-    replace: replaceMock,
-  }),
+  useRoute: () => ({ query: { reservation_id: 'reservation-9', contract_id: 'contract-55', event: 'signing_complete' } }),
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
 }))
-
+vi.mock('../lib/api', () => ({ api: { get: getApiMock } }))
 vi.mock('../services/contractApi', () => ({
-  contractApi: {
-    getContractStatus: getContractStatusMock,
-  },
+  contractApi: { getContractStatus: getContractStatusMock },
   clearPendingContractContext: clearPendingContractContextMock,
-  downloadSignedContractPdf: downloadSignedContractPdfMock,
-  normalizeContractFrontendState: (payload = {}) => {
-    const status = String(payload?.docusign_status || payload?.status || '').trim().toLowerCase()
-
-    return {
-      docusign_status: status,
-      ui_status: status || 'generated',
-      status_message:
-        status === 'completed'
-          ? 'El contrato ya quedo listo para continuar a pago.'
-          : 'Esperando confirmacion de firma de DocuSign...',
-      signed_pdf_url: String(payload?.signed_pdf_url || '').trim(),
-    }
-  },
   readPendingContractContext: readPendingContractContextMock,
 }))
 
-vi.mock('../lib/workflowSync', () => ({
-  emitWorkflowSync: emitWorkflowSyncMock,
-}))
-
-describe('ContractResultView', () => {
+describe('ContractResultView authoritative verification', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    vi.clearAllMocks()
-    readPendingContractContextMock.mockReturnValue({
-      reservationId: 'reservation-9',
-      contractId: 'contract-55',
-    })
+    vi.useFakeTimers(); vi.clearAllMocks()
+    readPendingContractContextMock.mockReturnValue({ reservationId: 'reservation-9', contractId: 'contract-55' })
+    getApiMock.mockResolvedValue({ authorized: false, blocking_reasons: ['contract_not_completed'] })
   })
 
-  it('redirects signed contracts back into the payment step with reservation context intact', async () => {
-    getContractStatusMock.mockResolvedValue({
-      contract: {
-        id: 'contract-55',
-        docusign_status: 'completed',
-      },
-    })
-
-    mount(ContractResultView)
-
-    await flushPromises()
-    await vi.runAllTimersAsync()
-
-    expect(clearPendingContractContextMock).toHaveBeenCalledWith({
-      reservationId: 'reservation-9',
-      contractId: 'contract-55',
-    })
-    expect(emitWorkflowSyncMock).toHaveBeenCalledWith({
-      scope: 'reservation-workflow',
-      reservationId: 'reservation-9',
-      requestId: 'reservation-9',
-      nextStage: 'payment_pending',
-    })
-    expect(pushMock).toHaveBeenCalledWith({
-      name: 'cliente-detalle',
-      params: {
-        section: 'historial',
-        id: 'reservation-9',
-      },
-      query: {
-        contract_signed: '1',
-        contract_id: 'contract-55',
-        reservation_id: 'reservation-9',
-      },
-    })
-  })
-
-  it('allows payment continuation when docusign returns signing_complete before backend status refreshes', async () => {
-    getContractStatusMock.mockResolvedValue({
-      contract: {
-        id: 'contract-55',
-        docusign_status: 'generated',
-      },
-    })
-
+  it('does not treat the DocuSign return event as a completed contract', async () => {
+    getContractStatusMock.mockResolvedValue({ contract: { id: 'contract-55', docusign_status: 'sent' } })
     const wrapper = mount(ContractResultView)
-
     await flushPromises()
-    await vi.runAllTimersAsync()
-
-    expect(getContractStatusMock).toHaveBeenCalledWith('contract-55', { timeoutMs: 30000 })
-    expect(wrapper.text()).toContain('Contrato firmado correctamente.')
-    expect(pushMock).toHaveBeenCalledWith({
-      name: 'cliente-detalle',
-      params: {
-        section: 'historial',
-        id: 'reservation-9',
-      },
-      query: {
-        contract_signed: '1',
-        contract_id: 'contract-55',
-        reservation_id: 'reservation-9',
-      },
-    })
+    expect(wrapper.text()).toContain('El retorno de DocuSign es solo un aviso')
+    expect(wrapper.text()).not.toContain('Firma verificada por Laravel.')
+    expect(clearPendingContractContextMock).not.toHaveBeenCalled()
+    expect(pushMock).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
-  it('treats a contract with signed pdf available as completed even if docusign_status lags behind', async () => {
-    getContractStatusMock.mockResolvedValue({
-      contract: {
-        id: 'contract-55',
-        docusign_status: 'sent',
-        signed_pdf_url: 'https://example.com/contracts/contract-55-signed.pdf',
-      },
-    })
-
+  it('marks signature verified only from persisted backend state and distinguishes pending PDF and blocked payment', async () => {
+    getContractStatusMock.mockResolvedValue({ contract: { id: 'contract-55', docusign_status: 'completed', completed_at: '2026-12-17T10:00:00Z', signed_pdf_status: 'pending_retrieval' } })
     const wrapper = mount(ContractResultView)
-
     await flushPromises()
-    await vi.runAllTimersAsync()
-
-    expect(wrapper.text()).toContain('Contrato firmado correctamente.')
-    expect(pushMock).toHaveBeenCalledWith({
-      name: 'cliente-detalle',
-      params: {
-        section: 'historial',
-        id: 'reservation-9',
-      },
-      query: {
-        contract_signed: '1',
-        contract_id: 'contract-55',
-        reservation_id: 'reservation-9',
-      },
-    })
+    expect(wrapper.text()).toContain('Firma verificada por Laravel.')
+    expect(wrapper.text()).toContain('PDF firmado')
+    expect(wrapper.text()).toContain('Pendiente de recuperación')
+    expect(wrapper.text()).toContain('Pago bloqueado por Laravel')
+    expect(getApiMock).toHaveBeenCalledWith('/cliente/reservas/reservation-9/autorizacion-pago', expect.objectContaining({ timeoutMs: 15000 }))
+    expect(clearPendingContractContextMock).toHaveBeenCalled()
+    wrapper.unmount()
   })
 
+  it('shows a retryable connection error when Laravel contract status cannot be queried', async () => {
+    getContractStatusMock.mockRejectedValue(new Error('offline'))
+    const wrapper = mount(ContractResultView)
+    await flushPromises()
+    expect(wrapper.text()).toContain('offline')
+    expect(wrapper.text()).not.toContain('Firma verificada por Laravel.')
+    wrapper.unmount()
+  })
+
+  it('cancels pending polling when the view is abandoned', async () => {
+    getContractStatusMock.mockResolvedValue({ contract: { id: 'contract-55', docusign_status: 'sent' } })
+    const wrapper = mount(ContractResultView)
+    await flushPromises()
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(getContractStatusMock).toHaveBeenCalledTimes(1)
+  })
 })

@@ -23,7 +23,7 @@ const pageCounts = computed(() => {
 
 <template>
   <section class="ael-panel">
-    <p>
+    <p v-if="admin || page.data.length">
       <strong>{{ page.total }}</strong>
       {{ admin ? 'reservaciones para esta consulta' : 'reservaciones de este vuelo' }}
     </p>

@@ -26,15 +26,16 @@ const entry = (status = 'draft') => ({
   departure_at: '2070-06-10T16:00:00Z',
   arrival_at: '2070-06-10T17:30:00Z',
   publication: {
-    status,
+    status: status === 'deleted' ? 'draft' : status,
     display_status: status,
     archived_at: status === 'archived' ? '2070-01-01T00:00:00Z' : null,
     allowed_actions: ({
-      draft: ['edit', 'publish', 'cancel', 'delete'],
+      draft: ['edit', 'publish', 'cancel', 'delete', 'force_delete'],
       published: ['pause', 'cancel'],
       paused: ['edit', 'publish', 'cancel'],
-      cancelled: ['archive'],
-      archived: ['restore'],
+      cancelled: ['archive', 'force_delete'],
+      archived: ['restore', 'force_delete'],
+      deleted: ['force_delete'],
     })[status] || [],
     offered_seats: 3,
     price_per_seat_minor: 245000,
@@ -78,7 +79,8 @@ function button(label) {
 }
 
 async function submit(label) {
-  const submitter = button(label).element
+  const matches = wrapper.findAll('button').filter((item) => item.text() === label)
+  const submitter = (matches.find((item) => item.element.closest('dialog')) || matches[0]).element
   const form = submitter.closest('form')
   form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter }))
   await flushPromises()
@@ -118,6 +120,7 @@ beforeEach(() => {
   vi.spyOn(emptyLegApi, 'archive').mockResolvedValue(entry('archived'))
   vi.spyOn(emptyLegApi, 'restore').mockResolvedValue(entry('cancelled'))
   vi.spyOn(emptyLegApi, 'deleteDraft').mockResolvedValue({ deleted: true })
+  vi.spyOn(emptyLegApi, 'permanentlyDelete').mockResolvedValue({ deleted: true, id: 1 })
 })
 
 afterEach(() => {
@@ -136,7 +139,7 @@ describe('Empty Legs del proveedor', () => {
     })
     await open('/operador/empty-legs?page=2')
     expect(emptyLegApi.list).toHaveBeenCalledWith(2, 'all')
-    expect(wrapper.text()).toContain('En esta página')
+    expect(wrapper.text()).toContain('1 en esta página')
     expect(wrapper.text()).toContain('Pausado 1')
     expect(wrapper.text()).toContain('Página 2 de 3')
     expect(wrapper.get('[role=region]').attributes('tabindex')).toBe('0')
@@ -147,7 +150,7 @@ describe('Empty Legs del proveedor', () => {
 
   it('muestra el estado vacío', async () => {
     await open('/operador/empty-legs')
-    expect(wrapper.text()).toContain('Aún no tienes Empty Legs registrados.')
+    expect(wrapper.text()).toContain('Todavía no tienes vuelos en esta categoría.')
   })
 
   it('consulta los filtros en servidor y solo muestra las acciones autorizadas por Laravel', async () => {
@@ -174,7 +177,7 @@ describe('Empty Legs del proveedor', () => {
     await submit('Confirmar archivado')
     expect(emptyLegApi.archive).toHaveBeenCalledWith(1)
     expect(emptyLegApi.list).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).toContain('Aún no tienes Empty Legs registrados.')
+    expect(wrapper.text()).toContain('Todavía no tienes vuelos en esta categoría.')
   })
 
   it('elimina lógicamente un borrador solo después de confirmar', async () => {
@@ -203,6 +206,129 @@ describe('Empty Legs del proveedor', () => {
     expect(emptyLegApi.restore).toHaveBeenCalledWith(1)
     expect(router.currentRoute.value.query.status).toBeUndefined()
     expect(emptyLegApi.transition).not.toHaveBeenCalled()
+  })
+
+  it('mantiene visible y deshabilitada la eliminación archivada cuando Laravel informa el bloqueo', async () => {
+    const archivedBlocked = {
+      ...entry('archived'),
+      publication: {
+        ...entry('archived').publication,
+        allowed_actions: ['restore'],
+        blocked_actions: { force_delete: 'Este vuelo tiene reservaciones asociadas y no puede eliminarse.' },
+      },
+    }
+    emptyLegApi.list.mockResolvedValue(page([archivedBlocked]))
+    await open('/operador/empty-legs?status=archived')
+    const remove = button('Eliminar definitivamente')
+    expect(remove).toBeTruthy()
+    expect(remove.element.disabled).toBe(true)
+    expect(wrapper.text()).toContain('Este vuelo tiene reservaciones asociadas y no puede eliminarse.')
+    expect(emptyLegApi.permanentlyDelete).not.toHaveBeenCalled()
+  })
+
+  it('exige confirmación escrita y retira el borrador solo después de la respuesta exitosa de Laravel', async () => {
+    emptyLegApi.list.mockResolvedValueOnce(page([entry('draft')])).mockResolvedValueOnce(page([]))
+    const router = await open('/operador/empty-legs')
+    const dialog = wrapper.get('dialog[aria-labelledby="el-permanent-delete-title"]').element
+    dialog.showModal = vi.fn()
+    dialog.close = vi.fn()
+
+    await button('Eliminar definitivamente').trigger('click')
+    expect(dialog.showModal).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('MMMX → MMUN')
+    expect(wrapper.text()).toContain('Citation · XA-XXX')
+    expect(wrapper.text()).toContain('#1')
+    expect(wrapper.text()).toContain('10 jun 2070')
+    expect(wrapper.text()).toContain('no podrás recuperarlo ni restaurarlo')
+    expect(wrapper.get('dialog[aria-labelledby="el-permanent-delete-title"] button[type="submit"]').element.disabled).toBe(true)
+    await wrapper.get('input[name="confirmation"]').setValue('eliminar')
+    expect(wrapper.get('dialog[aria-labelledby="el-permanent-delete-title"] button[type="submit"]').element.disabled).toBe(true)
+    expect(emptyLegApi.permanentlyDelete).not.toHaveBeenCalled()
+
+    await wrapper.get('input[name="confirmation"]').setValue('ELIMINAR')
+    let resolveDelete
+    emptyLegApi.permanentlyDelete.mockReturnValueOnce(new Promise((resolve) => { resolveDelete = resolve }))
+    const pending = submit('Eliminar definitivamente')
+    await flushPromises()
+    expect(emptyLegApi.permanentlyDelete).toHaveBeenCalledExactlyOnceWith(1, 'ELIMINAR')
+    expect(wrapper.find('tbody tr').exists()).toBe(true)
+    resolveDelete({ deleted: true, id: 1 })
+    await pending
+    await vi.waitFor(() => expect(emptyLegApi.list).toHaveBeenCalledTimes(2))
+    expect(wrapper.text()).toContain('Vuelo #1 eliminado definitivamente.')
+    expect(wrapper.find('tbody tr').exists()).toBe(false)
+    expect(router.currentRoute.value.path).toBe('/operador/empty-legs')
+  })
+
+  it('conserva el registro visible y muestra el rechazo real del servidor', async () => {
+    emptyLegApi.list.mockResolvedValue(page([entry('cancelled')]))
+    await open('/operador/empty-legs?status=cancelled')
+    const dialog = wrapper.get('dialog[aria-labelledby="el-permanent-delete-title"]').element
+    dialog.showModal = vi.fn()
+    dialog.close = vi.fn()
+    await button('Eliminar definitivamente').trigger('click')
+    await wrapper.get('input[name="confirmation"]').setValue('ELIMINAR')
+    emptyLegApi.permanentlyDelete.mockRejectedValueOnce(
+      Object.assign(new Error('El Empty Leg conserva reservaciones históricas.'), { status: 409 }),
+    )
+    await submit('Eliminar definitivamente')
+    expect(wrapper.find('tbody tr').exists()).toBe(true)
+    expect(wrapper.get('[role="alert"]').text()).toContain('El Empty Leg conserva reservaciones históricas.')
+    expect(emptyLegApi.list).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['published', 'cancelled', 'archived'])(
+    'presenta el inventario y las acciones según la publicación %s',
+    async (status) => {
+      const item = entry(status)
+      Object.assign(item.publication, {
+        allowed_actions: status === 'archived' ? ['restore'] : [],
+        held_seats: 0,
+        confirmed_seats: 1,
+        available_seats: 2,
+      })
+      emptyLegApi.detail.mockResolvedValue(item)
+      await open('/operador/empty-legs/1')
+
+      expect(wrapper.findAll('.el-flight-route strong').map((airport) => airport.text()))
+        .toEqual(['MMMX', 'MMUN'])
+      expect(wrapper.get('.el-flight-route').text()).toMatch(/GMT.*GMT/)
+      expect(wrapper.get('.el-flight-history').element.open).toBe(false)
+      expect(wrapper.get('.el-more-actions').element.open).toBe(false)
+      expect(wrapper.get('.el-flight-detail > .el-actions').text()).toContain('ReservacionesFinanzasOperaciones')
+      expect(button('Eliminar definitivamente')).toBeUndefined()
+      expect(wrapper.find('.el-delete-note').exists()).toBe(status === 'archived')
+
+      const inventory = wrapper.get('.booking-inventory')
+      expect(inventory.get('[data-seats="confirmed_seats"] dd').text()).toBe('1')
+      expect(inventory.text()).toContain(status === 'published' ? 'Disponibles' : 'Fuera de venta')
+      expect(inventory.text()).not.toContain(status === 'published' ? 'Fuera de venta' : 'Disponibles')
+      expect(Boolean(button('Restaurar'))).toBe(status === 'archived')
+    },
+  )
+
+  it('ofrece eliminación definitiva desde el detalle y desde borradores eliminados', async () => {
+    emptyLegApi.detail.mockResolvedValue(entry('archived'))
+    const router = await open('/operador/empty-legs/1')
+    const menu = wrapper.get('.el-more-actions')
+    expect(menu.element.open).toBe(false)
+    menu.element.open = true
+    const dialog = wrapper.get('dialog[aria-labelledby="el-permanent-delete-title"]').element
+    dialog.showModal = vi.fn()
+    dialog.close = vi.fn()
+    await button('Eliminar definitivamente').trigger('click')
+    expect(menu.element.open).toBe(false)
+    expect(dialog.showModal).toHaveBeenCalledOnce()
+    await wrapper.get('input[name="confirmation"]').setValue('ELIMINAR')
+    await submit('Eliminar definitivamente')
+    expect(emptyLegApi.permanentlyDelete).toHaveBeenCalledWith(1, 'ELIMINAR')
+    expect(router.currentRoute.value.path).toBe('/operador/empty-legs')
+
+    emptyLegApi.list.mockResolvedValue(page([entry('deleted')]))
+    const deletedRouter = await open('/operador/empty-legs?status=deleted')
+    expect(emptyLegApi.list).toHaveBeenLastCalledWith(1, 'deleted')
+    expect(button('Eliminar definitivamente')).toBeTruthy()
+    expect(deletedRouter.currentRoute.value.query.status).toBe('deleted')
   })
 
   it('registra un borrador con aeronave propia, IDs canónicos e instantes UTC', async () => {
@@ -308,7 +434,7 @@ describe('Empty Legs del proveedor', () => {
 
   it.each([
     [403, 'Solo un proveedor aprobado'],
-    [404, 'No se encontró el Empty Leg'],
+    [404, 'Este vuelo ya no está disponible o no tienes acceso a él.'],
     [401, 'Tu sesión terminó'],
     [500, 'El servidor no pudo'],
     [undefined, 'No se pudo conectar'],

@@ -8,6 +8,8 @@ import { normalizeWorkflowLabel, resolveWorkflowState } from '../../utils/flight
 import { emitWorkflowSync, subscribeWorkflowSync } from '../../lib/workflowSync'
 import { resolveProviderRepresentativeName } from '../../lib/providerReview'
 import { isCrewUser, isOperatorProvider } from '../../utils/adminUserClassification'
+import CharterManualPaymentDialog from './CharterManualPaymentDialog.vue'
+import { getCharterManualPaymentCapabilities } from './charterManualPaymentsApi'
 import {
   buildAdminDashboardEmptyState,
   formatAdminCell,
@@ -23,6 +25,7 @@ const AdminCrewInFlightPage = defineAsyncComponent(() => import('./crew/in-fligh
 const AdminCrewLogbookPage = defineAsyncComponent(() => import('./crew/logbook/AdminCrewLogbookPage.vue'))
 const AdminCrewOperationsPage = defineAsyncComponent(() => import('./crew/operations/AdminCrewOperationsPage.vue'))
 const AdminContractsSection = defineAsyncComponent(() => import('./AdminContractsSection.vue'))
+const CharterFinanceWorkspace = defineAsyncComponent(() => import('./CharterFinanceWorkspace.vue'))
 const AdminExecutiveSection = defineAsyncComponent(() => import('./AdminExecutiveSection.vue'))
 const AdminImportsSection = defineAsyncComponent(() => import('./AdminImportsSection.vue'))
 const AdminCrewIncidentsPage = defineAsyncComponent(() => import('./crew/incidents/AdminCrewIncidentsPage.vue'))
@@ -123,6 +126,8 @@ const reservationFlowLoading = ref(false)
 const reservationFlowLoadingLabel = ref('')
 const reservationFlowErrorMessage = ref('')
 const reservationContentRefreshing = ref(false)
+const charterPaymentCapability = ref(false)
+const charterPaymentReservationId = ref(null)
 const clientTableRefreshing = ref(false)
 const clientTableQuery = reactive({
   page: 1,
@@ -2491,7 +2496,11 @@ async function loadPortalSection(section, options = {}) {
     return
   }
 
-  if (section === 'pagos' || section === 'pagos-proveedor') {
+  if (section === 'pagos') {
+    return
+  }
+
+  if (section === 'pagos-proveedor') {
     await reconcilePendingClientAccessPayments({ silent: true, signal: options.signal })
     const results = await Promise.allSettled([
       loadAircraft({ signal: options.signal }),
@@ -3293,64 +3302,34 @@ async function handleResumeReservationFlow({ reservationId, note }) {
   }
 }
 
-async function handleMarkManualReservationPaid({ reservationId }) {
-  const currentReservation = reservationRecords.value.find((item) => item.id === reservationId)
-  if (!currentReservation) return
+function handleMarkManualReservationPaid({ reservationId }) {
+  if (!charterPaymentCapability.value) {
+    ui.pushToast({ tone: 'error', title: 'Sin permiso financiero', message: 'Laravel no autorizó a este usuario para pagos Charter.' })
+    return
+  }
+  const record = reservationRecords.value.find((item) => String(item.reservationId || item.id) === String(reservationId))
+  if (!record) {
+    ui.pushToast({ tone: 'error', title: 'Reservación no disponible', message: 'Actualiza la lista de reservaciones desde Laravel.' })
+    return
+  }
+  charterPaymentReservationId.value = record.reservationId || record.id
+}
 
+async function handleOpenContractPayment({ reservationId }) {
+  if (!charterPaymentCapability.value) return
   try {
-    const { persistAdminReservationPatch } = await loadAdminReservationsModule()
-    reservationFlowLoading.value = true
-    reservationFlowLoadingLabel.value = 'Pago confirmado'
+    await requestPortalSectionLoad('reservas', { force: true })
+  } catch {
+    // Use already loaded official reservation data if a refresh is temporarily unavailable.
+  }
+  handleMarkManualReservationPaid({ reservationId })
+}
 
-    const updatedReservation = await persistAdminReservationPatch(
-      currentReservation,
-      {
-        status: 'payment_confirmed',
-        workflow_status: 'pago confirmado',
-        booking_status: 'confirmed',
-        contract_status: 'signed',
-        payment_status: 'paid',
-        payment_method: currentReservation.paymentMethod || 'assisted_cash',
-        admin_note: 'Pago asistido validado manualmente por administracion.',
-        payment_order: {
-          ...currentReservation.paymentOrder,
-          status: 'paid',
-          method: currentReservation.paymentMethod || 'assisted_cash',
-          payment_method: currentReservation.paymentMethod || 'assisted_cash',
-          validated_by_admin: true,
-          validated_at: new Date().toISOString(),
-        },
-      },
-      { timeoutMs: ADMIN_FLOW_UPDATE_TIMEOUT_MS },
-    )
-
-    updateReservationLocalState(reservationId, updatedReservation)
-    emitWorkflowSync({
-      scope: 'reservation-workflow',
-      reservationId,
-      nextStage: 'payment_confirmed',
-      action: 'manual-payment-confirmed',
-      source: adminPortalInstanceId,
-    })
-
-    pushReservationAudit(
-      `Pago asistido validado: reserva #${reservationId}`,
-      `${currentReservation.clientName} quedo marcada como pagada y confirmada por administracion.`,
-    )
-    ui.pushToast({
-      tone: 'success',
-      title: 'Pago validado',
-      message: `La reserva #${reservationId} ya quedo como pagada.`,
-    })
+async function refreshAfterCharterPayment() {
+  try {
+    await requestPortalSectionLoad('reservas', { force: true })
   } catch (error) {
-    ui.pushToast({
-      tone: 'error',
-      title: 'No se pudo marcar como pagado',
-      message: error?.message || 'El backend no confirmo la validacion del pago asistido.',
-    })
-  } finally {
-    reservationFlowLoading.value = false
-    reservationFlowLoadingLabel.value = ''
+    ui.pushToast({ tone: 'error', title: 'Pago registrado; actualización pendiente', message: error?.message || 'Laravel confirmó el pago, pero no pudimos refrescar el estado oficial de la reservación.' })
   }
 }
 
@@ -3632,6 +3611,9 @@ function handleRecordsSectionAction({ actionId, record }) {
 }
 
 onMounted(() => {
+  void getCharterManualPaymentCapabilities().then((capability) => {
+    charterPaymentCapability.value = capability.can_confirm === true
+  }).catch(() => { charterPaymentCapability.value = false })
   void requestPortalSectionLoad(props.section, { force: true })
   if (shouldWarmCrewSection(props.section)) {
     loadCrewSectionBackground({ allowUsersFallback: false })
@@ -3789,17 +3771,7 @@ watch(
     initial-tab="commercial"
     @refresh="refreshSubscriptionsPanel"
   />
-  <AdminSubscriptionsSection
-    v-else-if="section === 'pagos'"
-    :clients="clientUsers"
-    :aircraft="aircraft"
-    :aircraft-subscriptions="subscriptions"
-    :access-payments="accessPayments"
-    :billing-plans="billingPlans"
-    :subscription-payments="subscriptionPayments"
-    initial-tab="provider-payments"
-    @refresh="refreshSubscriptionsPanel"
-  />
+  <CharterFinanceWorkspace v-else-if="section === 'pagos'" />
   <AdminSubscriptionsSection
     v-else-if="section === 'pagos-proveedor'"
     :clients="clientUsers"
@@ -3888,6 +3860,7 @@ watch(
   <AdminReservationsSection
     v-else-if="section === 'reservas'"
     :reservations="reservationRecords"
+    :can-confirm-charter-payments="charterPaymentCapability"
     :audit-entries="reservationAuditEntries"
     :is-flow-loading="reservationFlowLoading"
     :flow-loading-label="reservationFlowLoadingLabel"
@@ -3907,6 +3880,7 @@ watch(
     :is-flow-loading="reservationFlowLoading"
     :flow-loading-label="reservationFlowLoadingLabel"
     :is-content-refreshing="reservationContentRefreshing"
+    :can-confirm-charter-payments="charterPaymentCapability"
     @update-flow="handleUpdateReservationFlow"
     @delay-flow="handleDelayReservationFlow"
     @resume-flow="handleResumeReservationFlow"
@@ -3916,6 +3890,8 @@ watch(
   <AdminContractsSection
     v-else-if="section === 'contratos'"
     :contracts="contracts"
+    :can-confirm-charter-payments="charterPaymentCapability"
+    @open-charter-payment="handleOpenContractPayment"
   />
   <AdminCrewIncidentsPage v-else-if="section === 'incidencias'" />
   <AdminRecordsSection
@@ -4003,6 +3979,13 @@ watch(
       Esta sección no tiene contrato sistema oficial activo dentro del panel administrador.
     </p>
   </section>
+  <CharterManualPaymentDialog
+    v-if="charterPaymentReservationId && reservationRecords.find((item) => String(item.reservationId || item.id) === String(charterPaymentReservationId))"
+    :reservation="reservationRecords.find((item) => String(item.reservationId || item.id) === String(charterPaymentReservationId))"
+    :can-confirm="charterPaymentCapability"
+    @close="charterPaymentReservationId = null"
+    @updated="refreshAfterCharterPayment"
+  />
 </template>
 
 <style scoped>

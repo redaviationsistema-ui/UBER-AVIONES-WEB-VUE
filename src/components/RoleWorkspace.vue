@@ -1,4 +1,5 @@
 <script setup>
+import '../features/operator/empty-legs/emptyLegPortal.css'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BrandLogo from './BrandLogo.vue'
@@ -60,6 +61,11 @@ const desktopMenuOpen = ref(false)
 const workspaceLoading = ref(false)
 const workspaceLoadingTarget = ref('')
 let workspaceLoadingResetTimer = null
+
+const isOperatorEmptyLegs = computed(() =>
+  props.activeRole === 'operator' &&
+  (props.section === 'empty-legs' || props.showEmptyLegBookings || props.showEmptyLegFinancial || props.showEmptyLegOperations),
+)
 
 const currentMenu = computed(() => roleSections[props.activeRole] ?? [])
 const currentSectionLabel = computed(
@@ -451,7 +457,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="workspace-shell" :class="{ 'workspace-empty-legs': section === 'empty-legs' }">
+  <div
+    class="workspace-shell"
+    :class="{
+      'workspace-empty-legs': section === 'empty-legs' || isOperatorEmptyLegs,
+    }"
+  >
     <section
       id="workspace"
       class="workspace"
@@ -460,6 +471,7 @@ onBeforeUnmount(() => {
         'workspace-client': isClientWorkspace,
         'workspace-workflow': usesWorkspaceMenu,
         'workspace-operator': activeRole === 'operator',
+        'workspace-operator-empty-legs': isOperatorEmptyLegs,
         'workspace-admin': isAdminWorkspace,
       }"
     >
@@ -692,10 +704,15 @@ onBeforeUnmount(() => {
 
         <template v-if="isSessionReady">
           <ClientPortal v-if="activeRole === 'client'" key="client-portal" :section="section" />
+          <div v-else-if="isOperatorEmptyLegs" class="operator-empty-legs-dense">
+            <EmptyLegFinancialWorkspace v-if="showEmptyLegFinancial" />
+            <EmptyLegOperationsWorkspace v-else-if="showEmptyLegOperations" />
+            <EmptyLegBookings v-else-if="showEmptyLegBookings" />
+            <EmptyLegPortal v-else />
+          </div>
           <EmptyLegFinancialWorkspace v-else-if="showEmptyLegFinancial" :admin="activeRole === 'admin'" />
           <EmptyLegOperationsWorkspace v-else-if="showEmptyLegOperations" :admin="activeRole === 'admin'" />
           <EmptyLegBookings v-else-if="showEmptyLegBookings" :admin="activeRole === 'admin'" />
-          <EmptyLegPortal v-else-if="activeRole === 'operator' && section === 'empty-legs'" />
           <OperatorPortal v-else-if="activeRole === 'operator'" :key="`operator-${section}`" :section="section" />
           <CrewPortal v-else-if="activeRole === 'crew'" :key="`crew-${section}`" :section="section" />
           <AdminEmptyLegs v-else-if="activeRole === 'admin' && section === 'empty-legs'" />
@@ -2796,6 +2813,11 @@ onBeforeUnmount(() => {
 <style scoped>
 .operator-notification-anchor { display: flex; align-items: center; flex: 0 0 40px; }
 .workspace-operator .workspace-menu-bar { grid-template-columns: minmax(230px, auto) minmax(0, 1fr) 40px auto; }
+.workspace-operator-empty-legs .workspace-menu-bar { grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1fr) 40px auto; }
+.workspace-operator-empty-legs .workspace-menu-hint { display: none; }
+.workspace-operator-empty-legs .workspace-menu-brand-copy,
+.workspace-operator-empty-legs .workspace-menu-brand-copy strong { min-width: 0; }
+.workspace-operator-empty-legs .workspace-menu-brand-copy strong { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1080px) {
   .workspace-operator .workspace-menu-bar { grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 10px; }
   .operator-notification-anchor { grid-column: 2; grid-row: 1; width: 44px; }

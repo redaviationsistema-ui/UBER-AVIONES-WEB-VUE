@@ -84,18 +84,21 @@ const dueDate = (value) => {
       Los importes cobrados corresponden al cliente y no representan liquidaciones ni fondos
       disponibles para el proveedor.
     </p>
-    <p class="financial-limit">
+    <p v-if="admin || !financial || financial.status === 'review_required'" class="financial-limit">
       Los importes cobrados corresponden al cliente; no representan fondos disponibles para retiro.
     </p>
     <p v-if="admin" class="financial-limit">El recurso administrativo actual no expone intentos de pago ni reembolsos asociados a esta reservación.</p>
-    <template v-else><section class="history" aria-label="Historial de pagos">
+    <details v-else class="booking-payment-history">
+      <summary>Historial de pagos y devoluciones</summary>
+      <section class="history" aria-label="Historial de pagos">
       <h3>Pagos</h3><p v-if="historyError" role="alert">{{ historyError }}</p>
       <p v-else-if="!payments.length">No hay pagos registrados.</p>
       <ul v-else><li v-for="payment in payments" :key="payment.id"><strong>{{ payment.purpose }} · {{ payment.status }}</strong><span>{{ display(payment.amount_requested_minor) }} solicitado · {{ display(payment.amount_received_minor) }} recibido</span><small>{{ payment.paid_at || payment.created_at || 'Fecha no disponible' }}</small>
         <ul v-if="payment.refunds?.length"><li v-for="refund in payment.refunds" :key="refund.id">Devolución {{ refund.status }} · {{ display(refund.amount_minor) }} · {{ refund.reason || 'Motivo no disponible' }} · {{ refund.refunded_at || refund.requested_at || 'Fecha no disponible' }}</li></ul>
       </li></ul>
     </section>
-    <section class="history" aria-label="Historial de devoluciones"><h3>Devoluciones</h3><p v-if="!refunds.length">No hay devoluciones registradas.</p><ul v-else><li v-for="refund in refunds" :key="refund.id">{{ refund.status }} · {{ display(refund.amount_minor) }} · {{ refund.reason || 'Motivo no disponible' }} · {{ refund.refunded_at || refund.requested_at || 'Fecha no disponible' }}</li></ul></section></template>
+    <section class="history" aria-label="Historial de devoluciones"><h3>Devoluciones</h3><p v-if="!refunds.length">No hay devoluciones registradas.</p><ul v-else><li v-for="refund in refunds" :key="refund.id">{{ refund.status }} · {{ display(refund.amount_minor) }} · {{ refund.reason || 'Motivo no disponible' }} · {{ refund.refunded_at || refund.requested_at || 'Fecha no disponible' }}</li></ul></section>
+    </details>
   </section>
 </template>
 

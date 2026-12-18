@@ -83,9 +83,16 @@ export function toUtc(wall, zone) {
   return new Date(matches[0]).toISOString()
 }
 
-export function dateLabel(instant, zone) {
+export function dateLabel(instant, zone, zoneDisplay) {
   if (!instant) return '—'
   const timeZone = validZone(zone) || 'UTC'
+  if (zoneDisplay === 'shortOffset') {
+    return new Intl.DateTimeFormat('es-MX', {
+      year: 'numeric', month: 'short', day: 'numeric',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      timeZone, timeZoneName: 'shortOffset',
+    }).format(new Date(instant))
+  }
   return `${new Intl.DateTimeFormat('es-MX', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -107,6 +114,7 @@ export const statusLabels = {
   expired: 'Vencido',
   completed: 'Completado',
   archived: 'Archivado',
+  deleted: 'Eliminado',
 }
 
 export const actionsByStatus = {

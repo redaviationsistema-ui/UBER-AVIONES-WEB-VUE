@@ -53,6 +53,39 @@ const labels = {
   net_received_minor: 'Neto recibido', outstanding_minor: 'Pendiente efectivo', pending_refund_obligations_minor: 'Obligaciones de devolución',
   open_exceptions: 'Excepciones abiertas', processing_payments: 'Pagos en proceso', settled_bookings: 'Reservaciones liquidadas',
 }
+const recordLabels = {
+  id: 'Referencia', booking_id: 'Reservación', payment_id: 'Pago relacionado', purpose: 'Concepto', status: 'Estado',
+  currency: 'Moneda', amount_requested_minor: 'Importe solicitado', amount_received_minor: 'Importe recibido',
+  amount_received_currency: 'Moneda recibida', amount_minor: 'Importe', reason: 'Motivo', reason_details: 'Descripción',
+  failure_code: 'Resultado', code: 'Resultado', type: 'Tipo de incidencia', details: 'Información adicional',
+  resolution_note: 'Nota de resolución', requested_at: 'Fecha de solicitud', paid_at: 'Fecha de pago',
+  refunded_at: 'Fecha de reembolso', resolved_at: 'Fecha de resolución', created_at: 'Fecha de registro',
+}
+const stateLabels = {
+  creating: 'En preparación', pending: 'Pendiente', requires_action: 'Requiere acción', processing: 'En proceso',
+  succeeded: 'Completado', failed: 'No completado', cancelled: 'Cancelado', canceled: 'Cancelado',
+  requested: 'Solicitado', succeeded_partial: 'Completado parcialmente', open: 'Pendiente de revisión',
+  resolved: 'Resuelto', review_required: 'Pendiente de revisión', refund_pending: 'Reembolso en proceso',
+  deposit: 'Anticipo', full: 'Pago completo', balance: 'Saldo', payment: 'Pago', refund: 'Reembolso',
+  invalid_payment: 'Pago no válido', late_payment: 'Pago fuera de plazo', dispute: 'Disputa',
+}
+function recordLabel(key) { return recordLabels[key] || 'Información' }
+function recordValue(key, value) {
+  if (value == null) return 'No disponible'
+  if (key === 'failure_code' || key === 'code') return stateLabels[value] || 'Requiere revisión'
+  if (key === 'reason') return stateLabels[value] || 'Información registrada'
+  if (key === 'status' || key === 'purpose' || key === 'type') return stateLabels[value] || 'Estado actualizado'
+  if (key === 'details') return 'Información registrada'
+  if (typeof value === 'object') return 'Información registrada'
+  return String(value)
+}
+const filterLabels = {
+  provider_id: 'Proveedor', publication_id: 'Publicación', booking_id: 'Reservación', operational_status: 'Estado operativo',
+  financial_status: 'Estado financiero', currency: 'Moneda', booking_from: 'Reservaciones desde', booking_to: 'Reservaciones hasta',
+  per_page: 'Resultados por página', purpose: 'Concepto del pago', payment_status: 'Estado del pago', payment_from: 'Pagos desde',
+  payment_to: 'Pagos hasta', refund_status: 'Estado del reembolso', refund_from: 'Reembolsos desde', refund_to: 'Reembolsos hasta',
+  exception_status: 'Estado de la incidencia', exception_type: 'Tipo de incidencia',
+}
 function display(value, currency) {
   if (!Number.isSafeInteger(value) || value < 0) return 'No disponible'
   return amount(value, currency)
@@ -104,7 +137,7 @@ watch(() => [route.fullPath, props.admin, capabilities.value, capabilityLoading.
   loading.value = true
   if (props.admin && capabilities.value?.capabilities?.can_view_financials !== true) {
     loading.value = false
-    error.value = capabilityError.value || (capabilityLoading.value ? 'Verificando capabilities de finanzas…' : 'Laravel no autorizó la consulta financiera.')
+    error.value = capabilityError.value || (capabilityLoading.value ? 'Verificando permisos financieros…' : 'Tu cuenta no tiene permiso para consultar esta información financiera.')
     return
   }
   const signal = controller.signal
@@ -147,7 +180,7 @@ async function requestRefund() {
   }
   if (!refundConfirmed.value) { actionNotice.value = 'Confirma explícitamente el importe y el motivo antes de continuar.'; return }
   if (refundPendingPayload && (refundPendingPayload.amount_minor !== amountMinor || refundPendingPayload.reason !== reason)) {
-    actionNotice.value = 'Existe una solicitud de respuesta incierta. Conserva el mismo importe y motivo para reutilizar la clave idempotente después de consultar Laravel.'
+    actionNotice.value = 'Existe una solicitud de respuesta incierta. Conserva el mismo importe y motivo para reutilizar la clave idempotente después de consultar el estado del pago.'
     return
   }
   refundPendingPayload ||= { amount_minor: amountMinor, reason }
@@ -156,18 +189,18 @@ async function requestRefund() {
     const result = await adminEmptyLegApi.requestRefund(resourceId.value, { amount_minor: amountMinor, reason }, makeRefundKey())
     refundIdempotencyKey = ''; refundPendingPayload = null
     refundAmountMinor.value = ''; refundReason.value = ''; refundConfirmed.value = false
-    actionNotice.value = 'Laravel aceptó la obligación de reembolso y devolvió su estado autoritativo.'
+    actionNotice.value = 'La solicitud de reembolso fue registrada.'
     await router.push({ name: 'admin-empty-leg-finance-resource', params: { kind: 'reembolsos', resourceId: result.refund.id } })
   } catch (failure) {
     const payment = await reloadPaymentAfterUncertain()
     const existing = payment?.refunds?.find((refund) => Number(refund.amount_minor) === amountMinor && refund.reason_details === reason)
     if (existing) {
       refundIdempotencyKey = ''; refundPendingPayload = null
-      actionNotice.value = 'La obligación ya aparece en el historial de Laravel; se abrió su detalle.'
+      actionNotice.value = 'La solicitud ya estaba registrada; abrimos su detalle.'
       await router.push({ name: 'admin-empty-leg-finance-resource', params: { kind: 'reembolsos', resourceId: existing.id } })
     } else {
       actionNotice.value = failure?.status === 403
-        ? 'Laravel negó la operación. La autorización de sesión ya no permite este reembolso.'
+        ? 'Tu cuenta ya no tiene autorización para solicitar este reembolso.'
         : 'No se confirmó la respuesta. Se consultó de nuevo el pago; revisa su historial antes de actuar. Para reintentar debes confirmar y reutilizar el mismo importe, motivo y clave idempotente.'
     }
   } finally { actionBusy.value = false }
@@ -175,14 +208,14 @@ async function requestRefund() {
 async function reconcilePayment() {
   if (actionBusy.value || !can('can_reconcile_payments')) return
   actionBusy.value = true; actionNotice.value = ''
-  try { const result = await adminEmptyLegApi.reconcilePayment(resourceId.value); data.value = { payment: result.payment }; actionNotice.value = `Conciliación consultada por Laravel: ${result.outcome}.` }
+  try { const result = await adminEmptyLegApi.reconcilePayment(resourceId.value); data.value = { payment: result.payment }; actionNotice.value = `Pago consultado. Resultado: ${stateLabels[result.outcome] || 'actualizado'}.` }
   catch { await reloadPaymentAfterUncertain(); actionNotice.value = 'No se confirmó la conciliación. Se volvió a consultar el pago antes de permitir otro intento.' }
   finally { actionBusy.value = false }
 }
 async function reconcileRefund() {
   if (actionBusy.value || !can('can_reconcile_refunds')) return
   actionBusy.value = true; actionNotice.value = ''
-  try { const result = await adminEmptyLegApi.reconcileRefund(resourceId.value); data.value = { refund: result.refund }; actionNotice.value = `Conciliación consultada por Laravel: ${result.outcome}.` }
+  try { const result = await adminEmptyLegApi.reconcileRefund(resourceId.value); data.value = { refund: result.refund }; actionNotice.value = `Pago consultado. Resultado: ${stateLabels[result.outcome] || 'actualizado'}.` }
   catch { try { data.value = await adminEmptyLegApi.financialRefund(resourceId.value) } catch { /* La consulta también puede fallar; no repetir la escritura automáticamente. */ } actionNotice.value = 'No se confirmó la conciliación. El reembolso fue consultado nuevamente.' }
   finally { actionBusy.value = false }
 }
@@ -191,7 +224,7 @@ async function resolveException() {
   const note = resolutionNote.value.trim()
   if (note.length < 10 || note.length > 2000) { actionNotice.value = 'La nota de resolución debe tener entre 10 y 2,000 caracteres.'; return }
   actionBusy.value = true; actionNotice.value = ''
-  try { const result = await adminEmptyLegApi.resolveException(resourceId.value, note); data.value = { exception: result.exception }; actionNotice.value = 'Laravel registró la resolución auditada.'; resolutionNote.value = '' }
+  try { const result = await adminEmptyLegApi.resolveException(resourceId.value, note); data.value = { exception: result.exception }; actionNotice.value = 'La incidencia quedó resuelta y registrada.'; resolutionNote.value = '' }
   catch { try { data.value = await adminEmptyLegApi.financialException(resourceId.value) } catch { /* La consulta también puede fallar; no repetir la escritura automáticamente. */ } actionNotice.value = 'No se confirmó la resolución. La excepción fue consultada nuevamente.' }
   finally { actionBusy.value = false }
 }
@@ -199,43 +232,44 @@ async function resolveException() {
 
 <template>
   <main class="elfw ael-panel" aria-label="Finanzas Empty Legs">
-    <header><div><p class="eyebrow">EMPTY LEGS · {{ admin ? 'ADMINISTRACIÓN' : 'PROVEEDOR' }}</p><h1>{{ title }}</h1></div>
+    <header><div><p v-if="admin" class="eyebrow">EMPTY LEGS · ADMINISTRACIÓN</p><h1>{{ title }}</h1></div>
       <nav v-if="admin" aria-label="Secciones financieras"><RouterLink to="/admin/empty-legs/finanzas">Resumen</RouterLink><RouterLink to="/admin/empty-legs/finanzas/pagos">Pagos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/reembolsos">Reembolsos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/excepciones">Excepciones</RouterLink><RouterLink v-if="can('can_view_charter_exceptions')" to="/admin/empty-legs/finanzas/charter">Charter</RouterLink></nav>
       <nav v-else><RouterLink to="/operador/empty-legs">Publicaciones</RouterLink><RouterLink to="/operador/empty-legs/finanzas">Resumen general</RouterLink></nav>
     </header>
     <section v-if="admin" class="elfw-capabilities" aria-label="Autorización financiera">
-      <p v-if="capabilityLoading" role="status">Verificando autorización financiera con Laravel…</p>
+      <p v-if="capabilityLoading" role="status">Verificando tus permisos financieros…</p>
       <p v-else-if="capabilityError" class="elfw-error" role="alert">{{ capabilityError }} Las escrituras siguen bloqueadas.</p>
       <template v-else-if="capabilities?.capabilities">
-        <strong>Autorización confirmada por Laravel</strong>
+        <strong>Permisos financieros confirmados</strong>
         <span>Consulta: {{ can('can_view_financials') ? 'permitida' : 'bloqueada' }}</span>
         <span>Reembolsos: {{ can('can_request_refunds') ? 'autorizados' : 'bloqueados' }}</span>
         <span>Conciliación de pagos: {{ can('can_reconcile_payments') ? 'autorizada' : 'bloqueada' }}</span>
         <span>Conciliación de reembolsos: {{ can('can_reconcile_refunds') ? 'autorizada' : 'bloqueada' }}</span>
         <span>Resolución Empty Legs: {{ can('can_resolve_exceptions') ? 'autorizada' : 'bloqueada' }}</span>
-        <span>Conciliación Charter: bloqueada (Laravel no publica capability específica)</span>
+        <span>Verificación de pagos Charter: bloqueada</span>
       </template>
     </section>
     <p v-if="error" class="elfw-error" role="alert">{{ error }}</p>
     <p v-else-if="loading" role="status">Cargando información…</p>
     <template v-else>
-      <template v-if="kind === 'summary'"><section v-for="(summary, currency) in currencies" :key="currency" class="currency-summary" :aria-label="`Resumen ${currency}`">
+      <div v-if="kind === 'summary' && Object.keys(currencies).length" class="elfw-currencies"><section v-for="(summary, currency) in currencies" :key="currency" class="currency-summary" :aria-label="`Resumen ${currency}`">
         <h2>{{ currency }}</h2><dl><div v-for="(label, key) in labels" :key="key"><dt>{{ label }}</dt><dd>{{ key.endsWith('_minor') ? display(summary[key], currency) : valueFor(summary, key) }}</dd></div></dl>
-      </section></template>
-      <p v-if="kind === 'summary'" class="elfw-note">Los cobros corresponden al cliente y no representan saldo liquidable ni fondos disponibles para retiro del proveedor.</p>
-      <template v-if="admin && kind === 'summary'"><div class="elfw-links"><RouterLink to="/admin/empty-legs/finanzas/pagos">Revisar pagos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/reembolsos">Revisar reembolsos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/excepciones">Revisar excepciones Empty Legs</RouterLink><RouterLink v-if="can('can_view_charter_exceptions')" to="/admin/empty-legs/finanzas/charter">Consultar excepciones Charter</RouterLink></div><p class="elfw-note">Cada acción de escritura depende de su capability devuelta por Laravel y de la autorización definitiva del backend.</p></template>
+      </section></div>
+      <p v-if="!admin && kind === 'summary' && !Object.keys(currencies).length" role="status">No hay movimientos financieros.</p>
+      <p v-else-if="kind === 'summary'" class="elfw-note">Los cobros corresponden al cliente y no representan saldo liquidable ni fondos disponibles para retiro del proveedor.</p>
+      <template v-if="admin && kind === 'summary'"><div class="elfw-links"><RouterLink to="/admin/empty-legs/finanzas/pagos">Revisar pagos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/reembolsos">Revisar reembolsos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/excepciones">Revisar incidencias Empty Legs</RouterLink><RouterLink v-if="can('can_view_charter_exceptions')" to="/admin/empty-legs/finanzas/charter">Consultar incidencias Charter</RouterLink></div><p class="elfw-note">Cada acción financiera se habilita únicamente con el permiso correspondiente y la autorización de tu cuenta.</p></template>
       <template v-if="kind !== 'summary'">
-        <form v-if="admin && !resourceId && filterKeys.length" class="elfw-filters" @submit.prevent="applyFilters"><label v-for="key in filterKeys" :key="key">{{ key.replaceAll('_', ' ') }}<select v-if="key === 'currency'" v-model="filters[key]"><option value="">Todas</option><option value="MXN">MXN</option><option value="USD">USD</option></select><input v-else :type="key.endsWith('_from') || key.endsWith('_to') ? 'date' : 'text'" v-model="filters[key]" :inputmode="key.endsWith('_id') || key === 'per_page' ? 'numeric' : undefined"></label><button type="submit">Aplicar filtros</button><button type="button" @click="filters = {}; applyFilters()">Limpiar</button></form>
-        <article v-if="resourceId" class="elfw-detail"><h2>Detalle</h2><dl><template v-for="key in fields(detailRecord)" :key="key"><dt>{{ key.replaceAll('_', ' ') }}</dt><dd>{{ ['amount_minor','amount_received_minor','amount_requested_minor'].includes(key) ? display(detailRecord[key], detailRecord.currency) : typeof detailRecord[key] === 'object' ? JSON.stringify(detailRecord[key]) : String(detailRecord[key]) }}</dd></template></dl><p v-if="admin && !can('can_request_refunds') && !can('can_reconcile_payments') && !can('can_reconcile_refunds') && !can('can_resolve_exceptions')" class="elfw-note">Vista de consulta autorizada. Laravel mantiene bloqueadas todas las escrituras financieras para esta sesión.</p></article>
+        <form v-if="admin && !resourceId && filterKeys.length" class="elfw-filters" @submit.prevent="applyFilters"><label v-for="key in filterKeys" :key="key">{{ filterLabels[key] || 'Filtro' }}<select v-if="key === 'currency'" v-model="filters[key]"><option value="">Todas</option><option value="MXN">MXN</option><option value="USD">USD</option></select><input v-else :type="key.endsWith('_from') || key.endsWith('_to') ? 'date' : 'text'" v-model="filters[key]" :inputmode="key.endsWith('_id') || key === 'per_page' ? 'numeric' : undefined"></label><button type="submit">Aplicar filtros</button><button type="button" @click="filters = {}; applyFilters()">Limpiar</button></form>
+        <article v-if="resourceId" class="elfw-detail"><h2>Detalle</h2><dl><template v-for="key in fields(detailRecord)" :key="key"><dt>{{ recordLabel(key) }}</dt><dd>{{ ['amount_minor','amount_received_minor','amount_requested_minor'].includes(key) ? display(detailRecord[key], detailRecord.currency) : recordValue(key, detailRecord[key]) }}</dd></template></dl><p v-if="admin && !can('can_request_refunds') && !can('can_reconcile_payments') && !can('can_reconcile_refunds') && !can('can_resolve_exceptions')" class="elfw-note">Vista de consulta autorizada. Las acciones financieras permanecen bloqueadas para esta sesión.</p></article>
         <section v-if="admin && resourceId && kind === 'pagos' && can('can_request_refunds')" class="elfw-action" aria-label="Solicitar reembolso autorizado">
-          <h2>Solicitar reembolso autorizado por Laravel</h2><p>Importe en unidades monetarias menores ({{ (data?.payment || data)?.currency || 'moneda no disponible' }}). Laravel validará el importe recibido y obligaciones previas.</p>
-          <form @submit.prevent="requestRefund"><label>Importe menor<input v-model="refundAmountMinor" type="number" min="1" step="1" required :disabled="actionBusy"></label><label>Motivo<textarea v-model="refundReason" minlength="5" maxlength="1000" required :disabled="actionBusy"></textarea></label><label class="elfw-confirm"><input v-model="refundConfirmed" type="checkbox" :disabled="actionBusy"> Confirmo el importe y el motivo de esta solicitud.</label><button type="submit" :disabled="actionBusy || !refundConfirmed">{{ actionBusy ? 'Consultando Laravel…' : 'Solicitar reembolso' }}</button></form>
+          <h2>Solicitar reembolso</h2><p>Importe expresado en unidades menores de {{ (data?.payment || data)?.currency || 'la moneda correspondiente' }}. El sistema validará el importe recibido y las obligaciones previas.</p>
+          <form @submit.prevent="requestRefund"><label>Importe en unidades menores<input v-model="refundAmountMinor" type="number" min="1" step="1" required :disabled="actionBusy"></label><label>Motivo<textarea v-model="refundReason" minlength="5" maxlength="1000" required :disabled="actionBusy"></textarea></label><label class="elfw-confirm"><input v-model="refundConfirmed" type="checkbox" :disabled="actionBusy"> Confirmo el importe y el motivo de esta solicitud.</label><button type="submit" :disabled="actionBusy || !refundConfirmed">{{ actionBusy ? 'Enviando solicitud…' : 'Solicitar reembolso' }}</button></form>
         </section>
-        <section v-if="admin && resourceId && kind === 'pagos' && can('can_reconcile_payments')" class="elfw-action"><h2>Conciliación de pago</h2><p>Consulta el PaymentIntent existente; esta acción no crea un cobro.</p><button :disabled="actionBusy" @click="reconcilePayment">{{ actionBusy ? 'Consultando…' : 'Consultar conciliación' }}</button></section>
-        <section v-if="admin && resourceId && kind === 'reembolsos' && can('can_reconcile_refunds')" class="elfw-action"><h2>Conciliación de devolución</h2><p>Consulta la devolución existente; no crea una devolución nueva.</p><button :disabled="actionBusy" @click="reconcileRefund">{{ actionBusy ? 'Consultando…' : 'Consultar conciliación' }}</button></section>
-        <section v-if="admin && resourceId && kind === 'excepciones' && can('can_resolve_exceptions') && (data?.exception || data)?.status === 'open'" class="elfw-action"><h2>Resolver excepción financiera</h2><form @submit.prevent="resolveException"><label>Nota auditada (10–2,000 caracteres)<textarea v-model="resolutionNote" minlength="10" maxlength="2000" required :disabled="actionBusy"></textarea></label><button type="submit" :disabled="actionBusy">{{ actionBusy ? 'Consultando Laravel…' : 'Resolver excepción' }}</button></form></section>
+        <section v-if="admin && resourceId && kind === 'pagos' && can('can_reconcile_payments')" class="elfw-action"><h2>Verificación de pago</h2><p>Consulta el pago registrado. Esta acción no crea un cargo.</p><button :disabled="actionBusy" @click="reconcilePayment">{{ actionBusy ? 'Consultando…' : 'Verificar pago' }}</button></section>
+        <section v-if="admin && resourceId && kind === 'reembolsos' && can('can_reconcile_refunds')" class="elfw-action"><h2>Verificación de reembolso</h2><p>Consulta el reembolso registrado. Esta acción no crea una devolución nueva.</p><button :disabled="actionBusy" @click="reconcileRefund">{{ actionBusy ? 'Consultando…' : 'Verificar reembolso' }}</button></section>
+        <section v-if="admin && resourceId && kind === 'excepciones' && can('can_resolve_exceptions') && (data?.exception || data)?.status === 'open'" class="elfw-action"><h2>Resolver incidencia financiera</h2><form @submit.prevent="resolveException"><label>Nota de resolución (10–2,000 caracteres)<textarea v-model="resolutionNote" minlength="10" maxlength="2000" required :disabled="actionBusy"></textarea></label><button type="submit" :disabled="actionBusy">{{ actionBusy ? 'Guardando…' : 'Resolver incidencia' }}</button></form></section>
         <p v-if="admin && resourceId && actionNotice" class="elfw-note" role="status">{{ actionNotice }}</p>
-        <template v-else><p v-if="!rows.length" role="status">No hay registros para estos filtros.</p><div v-else class="elfw-table-wrap"><table><thead><tr><th v-for="key in fields(rows[0])" :key="key">{{ key.replaceAll('_',' ') }}</th><th>Acceso</th></tr></thead><tbody><tr v-for="row in rows" :key="row.id"><td v-for="key in fields(row)" :key="key">{{ key.endsWith('_minor') ? valueFor(row,key) : row[key] }}</td><td><RouterLink v-if="detailPath(row)" :to="detailPath(row)">Detalle</RouterLink><span v-else>Consulta</span></td></tr></tbody></table></div><div class="elfw-pages"><button :disabled="page <= 1" @click="navigatePage(page - 1)">Anterior</button><span>Página {{ data?.current_page || data?.data?.current_page || page }} de {{ data?.last_page || data?.data?.last_page || page }}</span><button :disabled="page >= (data?.last_page || data?.data?.last_page || page)" @click="navigatePage(page + 1)">Siguiente</button></div></template>
+        <template v-else><p v-if="!rows.length" role="status">No hay movimientos para estos filtros.</p><div v-else class="elfw-table-wrap"><table><thead><tr><th v-for="key in fields(rows[0])" :key="key">{{ recordLabel(key) }}</th><th>Acceso</th></tr></thead><tbody><tr v-for="row in rows" :key="row.id"><td v-for="key in fields(row)" :key="key">{{ key.endsWith('_minor') ? valueFor(row,key) : recordValue(key,row[key]) }}</td><td><RouterLink v-if="detailPath(row)" :to="detailPath(row)">Detalle</RouterLink><span v-else>Consulta</span></td></tr></tbody></table></div><div class="elfw-pages"><button :disabled="page <= 1" @click="navigatePage(page - 1)">Anterior</button><span>Página {{ data?.current_page || data?.data?.current_page || page }} de {{ data?.last_page || data?.data?.last_page || page }}</span><button :disabled="page >= (data?.last_page || data?.data?.last_page || page)" @click="navigatePage(page + 1)">Siguiente</button></div></template>
       </template>
     </template>
   </main>

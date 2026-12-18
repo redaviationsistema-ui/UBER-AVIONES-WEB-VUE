@@ -8,6 +8,12 @@ export const statuses = {
   completed: 'Completado',
 }
 
+export const rescheduleStatusLabels = {
+  proposed: 'Pendiente',
+  accepted: 'Aceptado',
+  rejected: 'Rechazado',
+}
+
 export function validId(value) {
   return /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value))
 }
@@ -56,7 +62,7 @@ export function bookingError(error, admin, detail = false) {
     case 409:
       return 'La información cambió. Actualiza la consulta.'
     case 422:
-      return 'Laravel rechazó los filtros o parámetros de búsqueda.'
+      return 'Revisa los filtros o datos de búsqueda e inténtalo de nuevo.'
     case 429:
       return 'Hay demasiadas solicitudes. Espera un momento antes de reintentar.'
     case 503:

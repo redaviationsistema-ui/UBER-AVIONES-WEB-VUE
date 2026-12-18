@@ -9,6 +9,7 @@ import '../../admin/empty-legs/adminEmptyLegs.css'
 import EmptyLegCompletionAction from './EmptyLegCompletionAction.vue'
 import { emptyLegApi } from '../../operator/empty-legs/emptyLegApi'
 import { adminEmptyLegApi } from '../../admin/empty-legs/adminEmptyLegApi'
+import { emptyLegNotificationGroups, emptyLegNotificationLabel } from './emptyLegNotificationCatalog'
 
 const props = defineProps({ admin: Boolean })
 const router = useRouter()
@@ -39,11 +40,6 @@ const operationalLegError = ref('')
 const operationalLegLoading = ref(false)
 let epoch = 0
 
-const notificationTypes = [
-  'empty_legs.publication.published', 'empty_legs.publication.paused', 'empty_legs.publication.resumed', 'empty_legs.publication.cancelled',
-  'empty_legs.booking.held', 'empty_legs.booking.expiry_reminder', 'empty_legs.booking.expired', 'empty_legs.booking.cancelled', 'empty_legs.booking.passengers_updated', 'empty_legs.payment.verified', 'empty_legs.booking.confirmed', 'empty_legs.booking.balance_reminder', 'empty_legs.booking.balance_settled',
-  'empty_legs.refund.requested', 'empty_legs.refund.completed', 'empty_legs.refund.review_required', 'empty_legs.financial.exception', 'empty_legs.reschedule.proposed', 'empty_legs.reschedule.accepted', 'empty_legs.reschedule.rejected', 'empty_legs.flight.reminder', 'empty_legs.flight.completed',
-]
 const countText = computed(() => unread.value == null ? 'No disponible' : String(unread.value))
 const listRoute = computed(() => props.admin ? '/admin/empty-legs' : '/renta/operador/empty-legs')
 
@@ -51,7 +47,10 @@ function dataOf(notification) {
   const data = notification?.data && typeof notification.data === 'object' ? notification.data : notification?.payload
   return data && typeof data === 'object' ? data : {}
 }
-function notificationLabel(item) { return item?.title || 'Actualización Empty Legs' }
+function notificationLabel(item) { return emptyLegNotificationLabel(item?.type) }
+function statusLabel(value) {
+  return ({ proposed: 'Propuesto', accepted: 'Aceptado', rejected: 'Rechazado', held: 'Apartado vigente', expired: 'Vencido', confirmed: 'Confirmado', cancelled: 'Cancelado', completed: 'Completado', published: 'Publicado', paused: 'Pausado', draft: 'Borrador', pending: 'Pendiente', failed: 'No completado' })[value] || 'Estado actualizado'
+}
 function validPositiveId(value) {
   const id = Number(value)
   return Number.isSafeInteger(id) && id > 0 ? String(id) : ''
@@ -119,7 +118,7 @@ watch([() => route.query.empty_leg_id, () => props.admin, () => auth.token], asy
       ? await adminEmptyLegApi.detail(id, controller.signal)
       : await emptyLegApi.detail(id)
     if (!controller.signal.aborted && String(response?.id) === id) operationalLeg.value = response
-    else if (!controller.signal.aborted) operationalLegError.value = 'Laravel no devolvió el Empty Leg solicitado.'
+    else if (!controller.signal.aborted) operationalLegError.value = 'No se pudo consultar el vuelo solicitado. Actualiza la página e inténtalo de nuevo.'
   } catch (failure) {
     if (!controller.signal.aborted) operationalLegError.value = errorFor.value(failure)
   } finally {
@@ -130,7 +129,7 @@ watch([() => route.query.empty_leg_id, () => props.admin, () => auth.token], asy
 async function openNotification(item) {
   const logical = dataOf(item)
   if (!String(item.type || '').startsWith('empty_legs.') || logical.domain !== 'empty_legs') {
-    error.value = 'Laravel devolvió una notificación fuera del dominio Empty Legs.'
+    error.value = 'Esta notificación no corresponde a una operación Empty Legs.'
     return
   }
   busyId.value = String(item.id)
@@ -143,7 +142,7 @@ async function openNotification(item) {
       const response = props.admin
         ? await adminEmptyLegOperationsApi.booking(bookingId)
         : await emptyLegOperationsApi.booking(bookingId)
-      if (String(response.booking?.id) !== bookingId) throw new Error('La API devolvió otra reservación.')
+      if (String(response.booking?.id) !== bookingId) throw new Error('No se pudo verificar la reservación solicitada.')
       const legId = validPositiveId(response.booking?.empty_leg?.id)
       if (!props.admin && !legId) throw new Error('La reservación no contiene el Empty Leg correspondiente.')
       target = props.admin
@@ -154,9 +153,9 @@ async function openNotification(item) {
       if (!legId) throw new Error('La notificación no contiene una publicación válida.')
       target = props.admin ? { name: 'admin-empty-legs', params: { id: legId } } : { name: 'operator-empty-legs', params: { id: legId } }
     } else {
-      throw new Error('El destino de esta notificación no está habilitado en el portal.')
+      throw new Error('No hay una sección disponible para abrir este aviso.')
     }
-    try { await api.value.markRead(item.id); item.read_at = item.read_at || new Date().toISOString(); await refreshUnread() } catch { notice.value = 'No se pudo confirmar el marcado como leído; se abrió el recurso consultado en Laravel.' }
+    try { await api.value.markRead(item.id); item.read_at = item.read_at || new Date().toISOString(); await refreshUnread() } catch { notice.value = 'No pudimos actualizar el estado de lectura. Se abrió el recurso de todos modos.' }
     await router.push(target)
   } catch (failure) {
     error.value = errorFor.value(failure)
@@ -173,7 +172,7 @@ async function loadProviderProposals() {
   loading.value = true
   try {
     const [bookingResponse, result] = await Promise.all([emptyLegOperationsApi.booking(id), emptyLegOperationsApi.proposals(id)])
-    if (String(bookingResponse.booking?.id) !== id) throw new Error('La API devolvió otra reservación.')
+    if (String(bookingResponse.booking?.id) !== id) throw new Error('No se pudo verificar la reservación solicitada.')
     providerBooking.value = bookingResponse.booking
     providerProposals.value = result.proposals
   } catch (failure) {
@@ -190,7 +189,7 @@ async function goBooking(bookingId) {
     else {
       const result = await emptyLegOperationsApi.booking(id)
       const legId = validPositiveId(result.booking?.empty_leg?.id)
-      if (!legId) throw new Error('La reservación no tiene un Empty Leg válido.')
+      if (!legId) throw new Error('No se encontró el vuelo relacionado con esta reservación.')
       await router.push({ name: 'operator-empty-leg-bookings', params: { id: legId, bookingId: id } })
       return
     }
@@ -208,22 +207,22 @@ async function goLeg(legId) {
 <template>
   <section class="ael empty-leg-operations" :aria-busy="loading">
     <header class="ael-header">
-      <nav class="elo-nav" aria-label="Empty Legs">
+      <nav class="elo-nav" aria-label="Secciones de Empty Legs">
         <RouterLink :to="listRoute">{{ admin ? 'Publicaciones' : 'Mis Empty Legs' }}</RouterLink>
-        <RouterLink :to="admin ? '/admin/empty-legs/reservaciones' : '/renta/operador/empty-legs'">{{ admin ? 'Reservaciones' : 'Mis Empty Legs' }}</RouterLink>
+        <RouterLink v-if="admin" to="/admin/empty-legs/reservaciones">Reservaciones</RouterLink>
         <RouterLink :to="admin ? '/admin/empty-legs/finanzas' : '/operador/empty-legs/finanzas'">Finanzas</RouterLink>
       </nav>
-      <h1>Operación Empty Legs · {{ admin ? 'Administración' : 'Proveedor' }}</h1>
-      <p>Notificaciones internas, decisiones operativas y cierres autorizados por Laravel.</p>
+      <h1>Centro operativo</h1>
+      <p v-if="admin">Supervisa notificaciones, cambios de horario y vuelos realizados de toda la operación.</p>
       <div class="elo-tabs" role="tablist" aria-label="Secciones operativas">
-        <button :aria-selected="tab === 'notifications'" @click="tab = 'notifications'">Notificaciones <span v-if="unread !== null">({{ unread }})</span></button>
-        <button :aria-selected="tab === 'proposals'" @click="tab = 'proposals'">{{ admin ? 'Supervisión de propuestas' : 'Consultar propuestas' }}</button>
-        <button :aria-selected="tab === 'completions'" @click="tab = 'completions'">Finalizaciones</button>
+        <button :aria-label="unread === null ? 'Notificaciones' : `Notificaciones, sin leer en tu cuenta: ${countText}`" :aria-selected="tab === 'notifications'" @click="tab = 'notifications'">Notificaciones <span v-if="unread !== null">({{ unread }})</span></button>
+        <button :aria-selected="tab === 'proposals'" @click="tab = 'proposals'">Cambios de horario</button>
+        <button :aria-selected="tab === 'completions'" @click="tab = 'completions'">Vuelos finalizados</button>
       </div>
     </header>
 
     <section v-if="route.query.empty_leg_id" class="ael-panel elo-completion-panel" aria-label="Finalización del vuelo">
-      <h2>Finalización del servicio</h2>
+      <h2 v-if="!operationalLeg || admin">Confirmar vuelo realizado</h2>
       <p v-if="operationalLegLoading" role="status">Consultando publicación autorizada…</p>
       <p v-else-if="operationalLegError" class="ael-error" role="alert">{{ operationalLegError }}</p>
       <EmptyLegCompletionAction v-else-if="operationalLeg" :leg="operationalLeg" :admin="admin" />
@@ -231,45 +230,48 @@ async function goLeg(legId) {
 
     <section v-if="tab === 'notifications'" class="ael-panel">
       <div class="elo-toolbar">
-        <h2>Centro de notificaciones</h2>
-        <label>Tipo
+        <h2 v-if="admin">Centro de notificaciones</h2>
+        <label>Notificaciones
           <select v-model="notificationType">
-            <option value="">Todos los tipos</option>
-            <option v-for="type in notificationTypes" :key="type" :value="type">{{ type.replace('empty_legs.', '') }}</option>
+            <option value="">Todas las notificaciones</option>
+            <optgroup v-for="group in emptyLegNotificationGroups" :key="group.label" :label="group.label">
+              <option v-for="[type, label] in group.events" :key="type" :value="type">{{ label }}</option>
+            </optgroup>
           </select>
         </label>
         <button class="ael-button" type="button" :disabled="loading" @click="revision++">Actualizar</button>
+        <span v-if="!loading && notifications?.data?.length" class="elo-results" role="status">
+          {{ notifications.total }} notificaciones · Sin leer en tu cuenta: {{ countText }} · página {{ notifications.current_page }} de {{ notifications.last_page }}
+        </span>
       </div>
-      <p>Sin leer: <strong>{{ countText }}</strong></p>
       <p v-if="loading" role="status">Cargando notificaciones…</p>
-      <p v-else-if="notifications && !notifications.data?.length" role="status">No hay notificaciones para este filtro.</p>
-      <p v-else-if="notifications" role="status">{{ notifications.total }} notificaciones · página {{ notifications.current_page }} de {{ notifications.last_page }}</p>
+      <p v-else-if="notifications && !notifications.data?.length" role="status">{{ notificationType ? 'No hay notificaciones para este tipo.' : 'Estás al día. No tienes notificaciones nuevas.' }}</p>
       <div v-if="notifications?.data?.length" class="ael-scroll" role="region" aria-label="Notificaciones Empty Legs" tabindex="0">
-        <table><thead><tr><th>Estado</th><th>Tipo</th><th>Notificación</th><th>Fecha UTC</th><th>Referencia</th><th>Acción</th></tr></thead>
-          <tbody><tr v-for="item in notifications.data" :key="item.id"><td>{{ item.read_at ? 'Leída' : 'Sin leer' }}</td><td>{{ item.type }}</td><td><strong>{{ notificationLabel(item) }}</strong><small>{{ item.message }}</small></td><td>{{ formatDate(item.created_at) }}</td><td>Reserva #{{ dataOf(item).booking_id || '—' }} · Vuelo #{{ dataOf(item).empty_leg_id || '—' }}</td><td><button class="ael-button" type="button" :disabled="busyId === String(item.id)" @click="openNotification(item)">{{ busyId === String(item.id) ? 'Consultando…' : 'Abrir recurso' }}</button></td></tr></tbody>
+        <table><thead><tr><th>Estado</th><th>Notificación</th><th>Fecha y hora</th><th>Referencia</th><th>Acción</th></tr></thead>
+          <tbody><tr v-for="item in notifications.data" :key="item.id"><td>{{ item.read_at ? 'Leída' : 'Sin leer' }}</td><td><strong>{{ notificationLabel(item) }}</strong><small>{{ item.message || 'Hay una actualización de este vuelo.' }}</small></td><td>{{ formatDate(item.created_at) }}</td><td>Reservación #{{ dataOf(item).booking_id || '—' }} · Vuelo #{{ dataOf(item).empty_leg_id || '—' }}</td><td><button class="ael-button" type="button" :disabled="busyId === String(item.id)" @click="openNotification(item)">{{ busyId === String(item.id) ? 'Abriendo…' : 'Ver detalles' }}</button></td></tr></tbody>
         </table>
       </div>
       <nav v-if="notifications && notifications.last_page > 1" class="ael-pagination" aria-label="Páginas de notificaciones"><button :disabled="notificationPage <= 1 || loading" @click="setPage('notifications', notificationPage - 1)">Anterior</button><span>Página {{ notifications.current_page }} de {{ notifications.last_page }}</span><button :disabled="notificationPage >= notifications.last_page || loading" @click="setPage('notifications', notificationPage + 1)">Siguiente</button></nav>
     </section>
 
     <section v-else-if="admin && tab === 'proposals'" class="ael-panel">
-      <div class="elo-toolbar"><h2>Propuestas de reprogramación</h2><label>Estado<select v-model="proposalStatus"><option value="">Todos</option><option value="proposed">Propuesta</option><option value="accepted">Aceptada</option><option value="rejected">Rechazada</option></select></label></div>
-      <p v-if="loading" role="status">Cargando propuestas…</p><p v-else-if="proposals && !proposals.data?.length" role="status">No hay propuestas para este filtro.</p>
-      <div v-if="proposals?.data?.length" class="ael-scroll" role="region" aria-label="Propuestas Empty Legs" tabindex="0"><table><thead><tr><th>Reserva</th><th>UUID</th><th>Horario original</th><th>Horario propuesto</th><th>Motivo</th><th>Estado</th><th>Decisión</th></tr></thead><tbody><tr v-for="item in proposals.data" :key="item.uuid"><td><button class="elo-link" @click="goBooking(item.booking_id)">#{{ item.booking_id }}</button></td><td>{{ item.uuid }}</td><td>{{ formatDate(item.original_departure_at) }} – {{ formatDate(item.original_arrival_at) }}</td><td>{{ formatDate(item.proposed_departure_at) }} – {{ formatDate(item.proposed_arrival_at) }}</td><td>{{ item.reason }}</td><td>{{ item.status }}</td><td>{{ formatDate(item.decided_at) }}</td></tr></tbody></table></div>
+      <div class="elo-toolbar"><h2>Cambios de horario</h2><label>Estado<select v-model="proposalStatus"><option value="">Todos</option><option value="proposed">Pendiente</option><option value="accepted">Aceptado</option><option value="rejected">Rechazado</option></select></label></div>
+      <p v-if="loading" role="status">Cargando cambios de horario…</p><p v-else-if="proposals && !proposals.data?.length" role="status">No hay solicitudes de cambio de horario pendientes.</p>
+      <div v-if="proposals?.data?.length" class="ael-scroll" role="region" aria-label="Cambios de horario Empty Legs" tabindex="0"><table><thead><tr><th>Reservación</th><th>Horario original</th><th>Horario propuesto</th><th>Motivo</th><th>Estado</th><th>Decisión</th></tr></thead><tbody><tr v-for="item in proposals.data" :key="item.uuid"><td><button class="elo-link" @click="goBooking(item.booking_id)">#{{ item.booking_id }}</button></td><td>{{ formatDate(item.original_departure_at) }} – {{ formatDate(item.original_arrival_at) }}</td><td>{{ formatDate(item.proposed_departure_at) }} – {{ formatDate(item.proposed_arrival_at) }}</td><td>{{ item.reason }}</td><td>{{ statusLabel(item.status) }}</td><td>{{ formatDate(item.decided_at) }}</td></tr></tbody></table></div>
       <nav v-if="proposals && proposals.last_page > 1" class="ael-pagination"><button :disabled="proposalPage <= 1 || loading" @click="setPage('proposals', proposalPage - 1)">Anterior</button><span>Página {{ proposals.current_page }} de {{ proposals.last_page }}</span><button :disabled="proposalPage >= proposals.last_page || loading" @click="setPage('proposals', proposalPage + 1)">Siguiente</button></nav>
     </section>
 
     <section v-else-if="!admin && tab === 'proposals'" class="ael-panel">
-      <h2>Consulta de propuestas por reservación</h2><form class="elo-toolbar" @submit.prevent="loadProviderProposals"><label>Reservación #<input v-model="bookingLookup" inputmode="numeric" pattern="[1-9][0-9]*" required></label><button class="ael-button" :disabled="loading">Consultar</button></form>
-      <p v-if="providerBooking">{{ providerBooking.status }} · Booking #{{ providerBooking.id }}</p>
-      <p v-if="providerProposals && !providerProposals.data?.length" role="status">No hay propuestas para esta reservación.</p>
-      <div v-if="providerProposals?.data?.length" class="ael-scroll"><table><thead><tr><th>UUID</th><th>Horario original</th><th>Horario propuesto</th><th>Motivo</th><th>Estado</th><th>Decisión</th></tr></thead><tbody><tr v-for="item in providerProposals.data" :key="item.uuid"><td>{{ item.uuid }}</td><td>{{ formatDate(item.original_departure_at) }} – {{ formatDate(item.original_arrival_at) }}</td><td>{{ formatDate(item.proposed_departure_at) }} – {{ formatDate(item.proposed_arrival_at) }}</td><td>{{ item.reason }}</td><td>{{ item.status }}</td><td>{{ formatDate(item.decided_at) }}</td></tr></tbody></table></div>
+      <form class="elo-toolbar" @submit.prevent="loadProviderProposals"><label>Identificador de reservación<input v-model="bookingLookup" inputmode="numeric" pattern="[1-9][0-9]*" required></label><button class="ael-button" :disabled="loading">Consultar</button></form>
+      <p v-if="providerBooking">{{ statusLabel(providerBooking.status) }} · Reservación #{{ providerBooking.id }}</p>
+      <p v-if="providerProposals && !providerProposals.data?.length" role="status">No hay solicitudes de cambio de horario pendientes.</p>
+      <div v-if="providerProposals?.data?.length" class="ael-scroll"><table><thead><tr><th>Reservación</th><th>Horario original</th><th>Horario propuesto</th><th>Motivo</th><th>Estado</th><th>Decisión</th></tr></thead><tbody><tr v-for="item in providerProposals.data" :key="item.uuid"><td>#{{ item.booking_id }}</td><td>{{ formatDate(item.original_departure_at) }} – {{ formatDate(item.original_arrival_at) }}</td><td>{{ formatDate(item.proposed_departure_at) }} – {{ formatDate(item.proposed_arrival_at) }}</td><td>{{ item.reason }}</td><td>{{ statusLabel(item.status) }}</td><td>{{ formatDate(item.decided_at) }}</td></tr></tbody></table></div>
     </section>
 
     <section v-else class="ael-panel">
-      <div class="elo-toolbar"><h2>Historial de finalizaciones</h2><button class="ael-button" :disabled="loading" @click="revision++">Actualizar</button></div>
-      <p v-if="loading" role="status">Cargando historial…</p><p v-else-if="completions && !completions.data?.length" role="status">No hay finalizaciones registradas.</p>
-      <div v-if="completions?.data?.length" class="ael-scroll" role="region" aria-label="Finalizaciones Empty Legs" tabindex="0"><table><thead><tr><th>Empty Leg</th><th>Proveedor</th><th>Realizada por</th><th>Fecha UTC</th><th>Nota</th><th>Detalle</th></tr></thead><tbody><tr v-for="item in completions.data" :key="item.id"><td>#{{ item.empty_leg_id }}</td><td>{{ providerLabel(item.empty_leg?.provider_id) }}</td><td>{{ item.completed_by_user_id }}</td><td>{{ formatDate(item.completed_at) }}</td><td>{{ item.completion_note }}</td><td><button class="elo-link" @click="goLeg(item.empty_leg_id)">Ver vuelo</button></td></tr></tbody></table></div>
+      <div class="elo-toolbar"><h2 v-if="admin">Vuelos finalizados</h2><button class="ael-button" :disabled="loading" @click="revision++">Actualizar</button></div>
+      <p v-if="loading" role="status">Cargando vuelos finalizados…</p><p v-else-if="completions && !completions.data?.length" role="status">No hay vuelos finalizados registrados.</p>
+      <div v-if="completions?.data?.length" class="ael-scroll" role="region" aria-label="Vuelos finalizados Empty Legs" tabindex="0"><table><thead><tr><th>Vuelo</th><th>Proveedor</th><th>Registrado por</th><th>Fecha y hora</th><th>Nota</th><th>Detalle</th></tr></thead><tbody><tr v-for="item in completions.data" :key="item.id"><td>#{{ item.empty_leg_id }}</td><td>{{ providerLabel(item.empty_leg?.provider_id) }}</td><td>{{ item.completed_by_name || 'Usuario autorizado' }}</td><td>{{ formatDate(item.completed_at) }}</td><td>{{ item.completion_note }}</td><td><button class="elo-link" @click="goLeg(item.empty_leg_id)">Ver vuelo</button></td></tr></tbody></table></div>
       <nav v-if="completions && completions.last_page > 1" class="ael-pagination"><button :disabled="completionPage <= 1 || loading" @click="setPage('completions', completionPage - 1)">Anterior</button><span>Página {{ completions.current_page }} de {{ completions.last_page }}</span><button :disabled="completionPage >= completions.last_page || loading" @click="setPage('completions', completionPage + 1)">Siguiente</button></nav>
     </section>
     <p v-if="notice" class="ael-notice" role="status">{{ notice }}</p>
@@ -278,5 +280,5 @@ async function goLeg(legId) {
 </template>
 
 <style scoped>
-.empty-leg-operations{max-width:1440px;margin:1rem auto;padding:clamp(.25rem,1.2vw,1rem);color:#142740}.elo-nav,.elo-tabs,.elo-toolbar{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}.elo-nav a,.elo-tabs button{border:1px solid #dce4ed;border-radius:.55rem;padding:.55rem .85rem;color:#102b49;background:#fff;text-decoration:none;font-weight:700}.elo-tabs{margin:1rem 0;padding-bottom:.75rem;border-bottom:1px solid #ffffff35}.elo-tabs [aria-selected="true"]{background:#102b49;color:#fff;border-color:#102b49}.elo-toolbar{justify-content:space-between;margin-bottom:.8rem}.elo-toolbar label{display:grid;gap:.35rem}.elo-toolbar input,.elo-toolbar select{padding:.55rem .7rem;border:1px solid #cbd6e2;border-radius:.55rem;font:inherit}.empty-leg-operations small{display:block;white-space:normal;max-width:28rem;color:#62738a;margin-top:.25rem}.elo-link{border:0;background:transparent;color:#163c63;text-decoration:underline;cursor:pointer}.ael-error{color:#8a2430}.ael-notice{color:#195442}.elo-completion-panel{border-left:3px solid #b99352}.empty-leg-operations [role="tablist"]{gap:.4rem}.empty-leg-operations .elo-nav a:hover,.empty-leg-operations .elo-tabs button:hover{box-shadow:0 5px 14px #102b491c}.empty-leg-operations .ael-scroll{max-width:100%}@media(max-width:48rem){.empty-leg-operations{padding:.25rem}.elo-toolbar>*{width:100%}.elo-nav a,.elo-tabs button{flex:1 1 auto;text-align:center}.empty-leg-operations .ael-panel{border-radius:.75rem}}
+.empty-leg-operations{max-width:1440px;margin:1rem auto;padding:clamp(.25rem,1.2vw,1rem);color:#142740}.empty-leg-operations .ael-header{padding:clamp(1rem,2.5vw,1.6rem);border-radius:1rem;background:#102b49;color:#fff;box-shadow:0 12px 30px #102b4926}.empty-leg-operations .ael-header h1{color:#fff;font-size:clamp(1.55rem,3vw,2.2rem)}.empty-leg-operations .ael-header>p{color:#e5edf6;line-height:1.5}.elo-nav,.elo-tabs,.elo-toolbar{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}.elo-nav a,.elo-tabs button{border:1px solid #dce4ed;border-radius:.55rem;padding:.55rem .85rem;color:#102b49;background:#fff;text-decoration:none;font-weight:700}.elo-tabs{margin:1rem 0;padding-bottom:.75rem;border-bottom:1px solid #ffffff35}.elo-tabs [aria-selected="true"]{background:#102b49;color:#fff;border-color:#102b49}.elo-toolbar{justify-content:space-between;margin-bottom:.8rem}.elo-toolbar label{display:grid;gap:.35rem}.elo-toolbar input,.elo-toolbar select{padding:.55rem .7rem;border:1px solid #cbd6e2;border-radius:.55rem;font:inherit}.empty-leg-operations small{display:block;white-space:normal;max-width:28rem;color:#62738a;margin-top:.25rem}.elo-link{border:0;background:transparent;color:#163c63;text-decoration:underline;cursor:pointer}.ael-error{color:#8a2430}.ael-notice{color:#195442}.elo-completion-panel{border-left:3px solid #b99352}.empty-leg-operations [role="tablist"]{gap:.4rem}.empty-leg-operations .elo-nav a:hover,.empty-leg-operations .elo-tabs button:hover{box-shadow:0 5px 14px #102b491c}.empty-leg-operations .ael-scroll{max-width:100%}@media(max-width:48rem){.empty-leg-operations{padding:.25rem}.empty-leg-operations .elo-toolbar>*{width:100%}.empty-leg-operations .elo-nav a,.empty-leg-operations .elo-tabs button{flex:1 1 auto;text-align:center}.empty-leg-operations .ael-panel{border-radius:.75rem}}
 </style>
