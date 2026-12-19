@@ -65,7 +65,7 @@ export function toUtc(wall, zone) {
   const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wall) ? `${wall}:00` : wall
   const localAsUtc = Date.parse(`${normalized}Z`)
   if (!validZone(zone) || !Number.isFinite(localAsUtc)) {
-    throw new Error('Indica fecha, hora y una zona IANA válida.')
+    throw new Error('Selecciona una zona horaria y una fecha válidas.')
   }
 
   const formatter = wallFormatter(zone)
@@ -88,9 +88,14 @@ export function dateLabel(instant, zone, zoneDisplay) {
   const timeZone = validZone(zone) || 'UTC'
   if (zoneDisplay === 'shortOffset') {
     return new Intl.DateTimeFormat('es-MX', {
-      year: 'numeric', month: 'short', day: 'numeric',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-      timeZone, timeZoneName: 'shortOffset',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+      timeZoneName: 'shortOffset',
     }).format(new Date(instant))
   }
   return `${new Intl.DateTimeFormat('es-MX', {

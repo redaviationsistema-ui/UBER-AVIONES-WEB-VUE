@@ -2,6 +2,7 @@ import { api } from '../../../lib/api'
 
 const endpoint = '/operator/empty-legs'
 const singleAttempt = { retryOtherBackends: false }
+let timezoneCatalogRequest
 
 export const emptyLegApi = {
   async list(page, status = 'all') {
@@ -17,9 +18,12 @@ export const emptyLegApi = {
     return api.get(`/operator/empty-leg-bookings/${id}`, { signal })
   },
   financialSummary(legId, signal) {
-    return api.get(legId
-      ? `/operator/empty-legs/${legId}/financial-summary`
-      : '/operator/empty-legs/financial-summary', { signal })
+    return api.get(
+      legId
+        ? `/operator/empty-legs/${legId}/financial-summary`
+        : '/operator/empty-legs/financial-summary',
+      { signal },
+    )
   },
   bookingPayments(id, signal) {
     return api.get(`/operator/empty-leg-bookings/${id}/payments`, { signal })
@@ -82,7 +86,35 @@ export const emptyLegApi = {
   },
   async airportZones() {
     const { airports } = await api.get('/public/airports')
-    return new Map(airports.map(({ id, timezone }) => [id, timezone]))
+    const zones = new Map()
+    const citiesByTimezone = new Map()
+    for (const airport of airports) {
+      zones.set(airport.id, airport.timezone)
+      if (
+        airport.timezone &&
+        (airport.city || airport.name) &&
+        !citiesByTimezone.has(airport.timezone)
+      ) {
+        citiesByTimezone.set(airport.timezone, {
+          city: airport.city || airport.name,
+          country: airport.country || '',
+        })
+      }
+    }
+    zones.citiesByTimezone = citiesByTimezone
+    return zones
+  },
+  async timezones() {
+    if (!timezoneCatalogRequest) {
+      timezoneCatalogRequest = api
+        .get('/public/timezones')
+        .then(({ timezones }) => timezones)
+        .catch((error) => {
+          timezoneCatalogRequest = null
+          throw error
+        })
+    }
+    return timezoneCatalogRequest
   },
 }
 

@@ -29,14 +29,15 @@ const entry = (status = 'draft') => ({
     status: status === 'deleted' ? 'draft' : status,
     display_status: status,
     archived_at: status === 'archived' ? '2070-01-01T00:00:00Z' : null,
-    allowed_actions: ({
-      draft: ['edit', 'publish', 'cancel', 'delete', 'force_delete'],
-      published: ['pause', 'cancel'],
-      paused: ['edit', 'publish', 'cancel'],
-      cancelled: ['archive', 'force_delete'],
-      archived: ['restore', 'force_delete'],
-      deleted: ['force_delete'],
-    })[status] || [],
+    allowed_actions:
+      {
+        draft: ['edit', 'publish', 'cancel', 'delete', 'force_delete'],
+        published: ['pause', 'cancel'],
+        paused: ['edit', 'publish', 'cancel'],
+        cancelled: ['archive', 'force_delete'],
+        archived: ['restore', 'force_delete'],
+        deleted: ['force_delete'],
+      }[status] || [],
     offered_seats: 3,
     price_per_seat_minor: 245000,
     currency: 'MXN',
@@ -115,6 +116,11 @@ beforeEach(() => {
       [20, destination.timezone],
     ]),
   )
+  vi.spyOn(emptyLegApi, 'timezones').mockResolvedValue([
+    'America/Mexico_City',
+    'America/Cancun',
+    'Europe/Madrid',
+  ])
   vi.spyOn(emptyLegApi, 'save').mockResolvedValue(entry())
   vi.spyOn(emptyLegApi, 'transition').mockResolvedValue(entry('published'))
   vi.spyOn(emptyLegApi, 'archive').mockResolvedValue(entry('archived'))
@@ -166,14 +172,18 @@ describe('Empty Legs del proveedor', () => {
   })
 
   it('confirma el archivado con la explicación de conservación y actualiza el listado', async () => {
-    emptyLegApi.list.mockResolvedValueOnce(page([entry('cancelled')])).mockResolvedValueOnce(page([]))
+    emptyLegApi.list
+      .mockResolvedValueOnce(page([entry('cancelled')]))
+      .mockResolvedValueOnce(page([]))
     await open('/operador/empty-legs')
     const dialog = wrapper.get('dialog[aria-labelledby="el-archive-title"]').element
     dialog.showModal = vi.fn()
     dialog.close = vi.fn()
     await button('Archivar').trigger('click')
     expect(dialog.showModal).toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Su historial de reservaciones y movimientos financieros permanecerá disponible.')
+    expect(wrapper.text()).toContain(
+      'Su historial de reservaciones y movimientos financieros permanecerá disponible.',
+    )
     expect(button('Confirmar archivado')).toBeTruthy()
     await submit('Confirmar archivado')
     expect(emptyLegApi.archive).toHaveBeenCalledWith(1)
@@ -189,7 +199,9 @@ describe('Empty Legs del proveedor', () => {
     dialog.close = vi.fn()
     await button('Eliminar borrador').trigger('click')
     expect(dialog.showModal).toHaveBeenCalled()
-    expect(wrapper.text()).toContain('El registro permanecerá conservado en el historial administrativo.')
+    expect(wrapper.text()).toContain(
+      'El registro permanecerá conservado en el historial administrativo.',
+    )
     await submit('Confirmar eliminación lógica')
     expect(emptyLegApi.deleteDraft).toHaveBeenCalledWith(1)
     expect(emptyLegApi.list).toHaveBeenCalledTimes(2)
@@ -198,9 +210,16 @@ describe('Empty Legs del proveedor', () => {
   it('restaura desde el filtro Archivados sin volver a publicar', async () => {
     const archived = {
       ...entry('cancelled'),
-      publication: { ...entry('cancelled').publication, display_status: 'archived', archived_at: '2070-01-01T00:00:00Z', allowed_actions: ['restore'] },
+      publication: {
+        ...entry('cancelled').publication,
+        display_status: 'archived',
+        archived_at: '2070-01-01T00:00:00Z',
+        allowed_actions: ['restore'],
+      },
     }
-    emptyLegApi.list.mockResolvedValueOnce(page([archived])).mockResolvedValueOnce(page([entry('cancelled')]))
+    emptyLegApi.list
+      .mockResolvedValueOnce(page([archived]))
+      .mockResolvedValueOnce(page([entry('cancelled')]))
     const router = await open('/operador/empty-legs?status=archived')
     await button('Restaurar').trigger('click')
     await flushPromises()
@@ -215,7 +234,9 @@ describe('Empty Legs del proveedor', () => {
       publication: {
         ...entry('archived').publication,
         allowed_actions: ['restore'],
-        blocked_actions: { force_delete: 'Este vuelo tiene reservaciones asociadas y no puede eliminarse.' },
+        blocked_actions: {
+          force_delete: 'Este vuelo tiene reservaciones asociadas y no puede eliminarse.',
+        },
       },
     }
     emptyLegApi.list.mockResolvedValue(page([archivedBlocked]))
@@ -223,7 +244,9 @@ describe('Empty Legs del proveedor', () => {
     const remove = button('Eliminar definitivamente')
     expect(remove).toBeTruthy()
     expect(remove.element.disabled).toBe(true)
-    expect(wrapper.text()).toContain('Este vuelo tiene reservaciones asociadas y no puede eliminarse.')
+    expect(wrapper.text()).toContain(
+      'Este vuelo tiene reservaciones asociadas y no puede eliminarse.',
+    )
     expect(emptyLegApi.permanentlyDelete).not.toHaveBeenCalled()
   })
 
@@ -239,7 +262,10 @@ describe('Empty Legs del proveedor', () => {
     }
     const eligible = {
       ...entry('archived'),
-      publication: { ...entry('archived').publication, allowed_actions: ['restore', 'force_delete'] },
+      publication: {
+        ...entry('archived').publication,
+        allowed_actions: ['restore', 'force_delete'],
+      },
     }
     emptyLegApi.list.mockResolvedValueOnce(page([blocked])).mockResolvedValue(page([eligible]))
     await open('/operador/empty-legs?status=archived')
@@ -272,14 +298,24 @@ describe('Empty Legs del proveedor', () => {
     expect(wrapper.text()).toContain('#1')
     expect(wrapper.text()).toContain('10 jun 2070')
     expect(wrapper.text()).toContain('no podrás recuperarlo ni restaurarlo')
-    expect(wrapper.get('dialog[aria-labelledby="el-permanent-delete-title"] button[type="submit"]').element.disabled).toBe(true)
+    expect(
+      wrapper.get('dialog[aria-labelledby="el-permanent-delete-title"] button[type="submit"]')
+        .element.disabled,
+    ).toBe(true)
     await wrapper.get('input[name="confirmation"]').setValue('eliminar')
-    expect(wrapper.get('dialog[aria-labelledby="el-permanent-delete-title"] button[type="submit"]').element.disabled).toBe(true)
+    expect(
+      wrapper.get('dialog[aria-labelledby="el-permanent-delete-title"] button[type="submit"]')
+        .element.disabled,
+    ).toBe(true)
     expect(emptyLegApi.permanentlyDelete).not.toHaveBeenCalled()
 
     await wrapper.get('input[name="confirmation"]').setValue('ELIMINAR')
     let resolveDelete
-    emptyLegApi.permanentlyDelete.mockReturnValueOnce(new Promise((resolve) => { resolveDelete = resolve }))
+    emptyLegApi.permanentlyDelete.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveDelete = resolve
+      }),
+    )
     const pending = submit('Eliminar definitivamente')
     await flushPromises()
     expect(emptyLegApi.permanentlyDelete).toHaveBeenCalledExactlyOnceWith(1, 'ELIMINAR')
@@ -305,7 +341,9 @@ describe('Empty Legs del proveedor', () => {
     )
     await submit('Eliminar definitivamente')
     expect(wrapper.find('tbody tr').exists()).toBe(true)
-    expect(wrapper.get('[role="alert"]').text()).toContain('El Empty Leg conserva reservaciones históricas.')
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      'El Empty Leg conserva reservaciones históricas.',
+    )
     expect(emptyLegApi.list).toHaveBeenCalledTimes(1)
   })
 
@@ -322,19 +360,25 @@ describe('Empty Legs del proveedor', () => {
       emptyLegApi.detail.mockResolvedValue(item)
       await open('/operador/empty-legs/1')
 
-      expect(wrapper.findAll('.el-flight-route strong').map((airport) => airport.text()))
-        .toEqual(['MMMX', 'MMUN'])
+      expect(wrapper.findAll('.el-flight-route strong').map((airport) => airport.text())).toEqual([
+        'MMMX',
+        'MMUN',
+      ])
       expect(wrapper.get('.el-flight-route').text()).toMatch(/GMT.*GMT/)
       expect(wrapper.get('.el-flight-history').element.open).toBe(false)
       expect(wrapper.get('.el-more-actions').element.open).toBe(false)
-      expect(wrapper.get('.el-flight-detail > .el-actions').text()).toContain('ReservacionesFinanzasOperaciones')
+      expect(wrapper.get('.el-flight-detail > .el-actions').text()).toContain(
+        'ReservacionesFinanzasOperaciones',
+      )
       expect(button('Eliminar definitivamente')).toBeUndefined()
       expect(wrapper.find('.el-delete-note').exists()).toBe(status === 'archived')
 
       const inventory = wrapper.get('.booking-inventory')
       expect(inventory.get('[data-seats="confirmed_seats"] dd').text()).toBe('1')
       expect(inventory.text()).toContain(status === 'published' ? 'Disponibles' : 'Fuera de venta')
-      expect(inventory.text()).not.toContain(status === 'published' ? 'Fuera de venta' : 'Disponibles')
+      expect(inventory.text()).not.toContain(
+        status === 'published' ? 'Fuera de venta' : 'Disponibles',
+      )
       expect(Boolean(button('Restaurar'))).toBe(status === 'archived')
     },
   )
@@ -368,12 +412,15 @@ describe('Empty Legs del proveedor', () => {
     expect(wrapper.get('select[name="aircraft_id"]').text()).toContain('XA-XXX')
     expect(wrapper.get('input[name=deposit_percent]').element.value).toBe('50')
     await fillCreation()
+    expect(wrapper.text()).toContain('1 h 30 min')
     await submit('Guardar borrador')
     expect(emptyLegApi.save).toHaveBeenCalledWith(
       {
         aircraft_id: 34,
         origin_airport_id: 10,
         destination_airport_id: 20,
+        origin_timezone: 'America/Mexico_City',
+        destination_timezone: 'America/Cancun',
         departure_at: '2070-06-10T16:00:00.000Z',
         arrival_at: '2070-06-10T17:30:00.000Z',
         booking_deadline_at: '2070-06-10T14:00:00.000Z',
@@ -496,6 +543,110 @@ describe('Empty Legs del proveedor', () => {
 })
 
 describe('unidades menores y zona aeroportuaria', () => {
+  it('busca zonas por ciudad, convierte los horarios y envía la selección para guardarla', async () => {
+    const airportZones = new Map()
+    airportZones.citiesByTimezone = new Map([
+      ['America/Mexico_City', { city: 'Ciudad de México', country: 'México' }],
+    ])
+    emptyLegApi.airportZones.mockResolvedValue(airportZones)
+    await open('/operador/empty-legs/nuevo')
+    expect(emptyLegApi.timezones).toHaveBeenCalledOnce()
+
+    await chooseAirport(0, origin)
+    await chooseAirport(1, destination)
+    expect(wrapper.text()).toContain('Selecciona la zona horaria')
+    const timezoneCombos = wrapper.findAll('[role=combobox]')
+    await timezoneCombos[0].trigger('click')
+    const searches = wrapper.findAll('input[type=search]')
+    await searches[0].setValue('Ciudad de México')
+    expect(wrapper.get('[role=option]').text()).toContain('Ciudad de México')
+    await searches[0].trigger('keydown', { key: 'ArrowDown' })
+    await searches[0].trigger('keydown', { key: 'Enter' })
+    await timezoneCombos[1].trigger('click')
+    await wrapper.get('input[placeholder="Buscar ciudad o zona horaria"]').setValue('Europe/Madrid')
+    await wrapper.get('[role=option]').trigger('click')
+    await wrapper.get('[name=aircraft_id]').setValue('34')
+    await wrapper.get('[name=departure_at]').setValue('2070-06-10T10:00:00')
+    await wrapper.get('[name=arrival_at]').setValue('2070-06-10T20:00:00')
+    await wrapper.get('[name=booking_deadline_at]').setValue('2070-06-10T08:00:00')
+    await wrapper.get('[name=price_per_seat_minor]').setValue('2,450.00')
+    await wrapper.get('[name=offered_seats]').setValue(3)
+    expect(wrapper.text()).not.toContain('Laravel')
+    expect(wrapper.text()).not.toContain('America/Mexico_City')
+    await submit('Guardar borrador')
+
+    const payload = emptyLegApi.save.mock.calls[0][0]
+    expect(payload.departure_at).toBe('2070-06-10T16:00:00.000Z')
+    expect(payload.arrival_at).toBe('2070-06-10T18:00:00.000Z')
+    expect(payload.booking_deadline_at).toBe('2070-06-10T14:00:00.000Z')
+    expect(payload.origin_timezone).toBe('America/Mexico_City')
+    expect(payload.destination_timezone).toBe('Europe/Madrid')
+  })
+
+  it('recupera las zonas y conserva las horas locales al editar una publicación existente', async () => {
+    emptyLegApi.detail.mockResolvedValue({
+      ...entry(),
+      origin_timezone: 'Europe/Madrid',
+      destination_timezone: 'Europe/London',
+    })
+    await open('/operador/empty-legs/1/editar')
+    expect(wrapper.get('[name=departure_at]').element.value).toBe('2070-06-10T18:00')
+    expect(wrapper.get('[name=arrival_at]').element.value).toBe('2070-06-10T18:30')
+    expect(wrapper.get('[name=booking_deadline_at]').element.value).toBe('2070-06-10T16:00')
+    await wrapper.get('[name=offered_seats]').setValue(4)
+    await submit('Guardar cambios')
+    expect(emptyLegApi.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin_timezone: 'Europe/Madrid',
+        destination_timezone: 'Europe/London',
+        departure_at: '2070-06-10T16:00:00.000Z',
+        arrival_at: '2070-06-10T17:30:00.000Z',
+        booking_deadline_at: '2070-06-10T14:00:00.000Z',
+      }),
+      1,
+    )
+  })
+
+  it('preserva el instante original si la hora local de una publicación cae en el cambio estacional ambiguo', async () => {
+    emptyLegApi.detail.mockResolvedValue({
+      ...entry(),
+      origin_timezone: 'America/New_York',
+      destination_timezone: 'America/New_York',
+      departure_at: '2030-11-03T05:30:00.000Z',
+      arrival_at: '2030-11-03T07:30:00.000Z',
+      publication: {
+        ...entry().publication,
+        booking_deadline_at: '2030-11-03T04:00:00.000Z',
+      },
+    })
+    await open('/operador/empty-legs/1/editar')
+    expect(wrapper.get('[name=departure_at]').element.value).toBe('2030-11-03T01:30')
+    await wrapper.get('[name=offered_seats]').setValue(4)
+    await submit('Guardar cambios')
+    expect(emptyLegApi.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        departure_at: '2030-11-03T05:30:00.000Z',
+        arrival_at: '2030-11-03T07:30:00.000Z',
+        booking_deadline_at: '2030-11-03T04:00:00.000Z',
+      }),
+      1,
+    )
+  })
+
+  it('muestra un error discreto y permite reintentar la carga del catálogo', async () => {
+    emptyLegApi.timezones
+      .mockRejectedValueOnce(new Error('Servicio temporalmente no disponible'))
+      .mockResolvedValueOnce(['Europe/Madrid'])
+    await open('/operador/empty-legs/nuevo')
+    expect(wrapper.text()).toContain('No se pudo cargar el catálogo dinámico de zonas horarias.')
+    await button('Reintentar').trigger('click')
+    await flushPromises()
+    expect(emptyLegApi.timezones).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain(
+      'No se pudo cargar el catálogo dinámico de zonas horarias.',
+    )
+  })
+
   it('convierte sin aritmética de punto flotante y respeta exponentes de moneda', () => {
     expect(toMinor('850', 'USD')).toBe(85000)
     expect(toMinor('2,450', 'MXN')).toBe(245000)
@@ -512,7 +663,7 @@ describe('unidades menores y zona aeroportuaria', () => {
     expect(toWallTime('2035-06-10T17:30:00Z', 'America/Cancun')).toBe('2035-06-10T12:30:00')
     expect(() => toUtc('2030-11-03T01:30', 'America/New_York')).toThrow(/ambigua/)
     expect(() => toUtc('2030-03-10T02:30', 'America/New_York')).toThrow(/inexistente/)
-    expect(() => toUtc('2035-06-10T10:00', '')).toThrow(/IANA/)
+    expect(() => toUtc('2035-06-10T10:00', '')).toThrow(/zona horaria/)
   })
 })
 
