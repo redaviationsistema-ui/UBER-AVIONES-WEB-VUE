@@ -17,6 +17,9 @@ export const emptyLegApi = {
   booking(id, signal) {
     return api.get(`/operator/empty-leg-bookings/${id}`, { signal })
   },
+  bookingContract(id, signal) {
+    return api.get(`/operator/empty-leg-bookings/${id}/contract`, { signal })
+  },
   financialSummary(legId, signal) {
     return api.get(
       legId

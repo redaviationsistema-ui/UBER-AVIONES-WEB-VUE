@@ -1,0 +1,64 @@
+import { api } from '../../../lib/api'
+
+const templatesEndpoint = '/admin/empty-leg-contract-templates'
+const contractsEndpoint = '/admin/empty-leg-contracts'
+
+export const emptyLegContractsApi = {
+  templates(query = {}, signal) {
+    return api.get(templatesEndpoint, { query, signal })
+  },
+  template(templateId, signal) {
+    return api.get(`${templatesEndpoint}/${encodeURIComponent(templateId)}`, { signal })
+  },
+  templateEvents(templateId, query = {}, signal) {
+    return api.get(`${templatesEndpoint}/${encodeURIComponent(templateId)}/events`, { query, signal })
+  },
+  summary(signal) {
+    return api.get(`${contractsEndpoint}/summary`, { signal })
+  },
+  contracts(query = {}, signal) {
+    return api.get(contractsEndpoint, { query, signal })
+  },
+  contract(contractId, signal) {
+    return api.get(`${contractsEndpoint}/${encodeURIComponent(contractId)}`, { signal })
+  },
+  contractEvents(contractId, query = {}, signal) {
+    return api.get(`${contractsEndpoint}/${encodeURIComponent(contractId)}/events`, { query, signal })
+  },
+  downloadPdf(contractId, signed = false, signal) {
+    const suffix = signed ? 'signed-pdf' : 'pdf'
+    return api.download(`${contractsEndpoint}/${encodeURIComponent(contractId)}/${suffix}`, {
+      signal,
+      retryOtherBackends: false,
+    })
+  },
+  createDraft(payload) {
+    return api.post(templatesEndpoint, payload)
+  },
+  submit(templateId) {
+    return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/submit`, {})
+  },
+  approve(templateId, approvalReference) {
+    return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/approve`, {
+      approval_reference: approvalReference,
+    })
+  },
+  activate(templateId) {
+    return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/activate`, {})
+  },
+  retire(templateId) {
+    return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/retire`, {})
+  },
+}
+
+export function emptyLegContractError(error) {
+  const status = Number(error?.status) || 0
+  if (status === 401) return 'Tu sesión terminó. Inicia sesión nuevamente.'
+  if (status === 403) return 'Laravel rechazó esta acción por permisos o separación de responsabilidades.'
+  if (status === 404) return 'El registro o documento ya no está disponible o no tienes acceso.'
+  if (status === 409) return 'El estado actual del registro no permite esta acción. Actualiza la información e inténtalo de nuevo.'
+  if (status === 422) return 'Revisa los datos requeridos por Laravel.'
+  if (!status) return 'No se pudo conectar con el servidor. La acción puede no haberse completado.'
+  if (status >= 500) return 'El servidor no está disponible por el momento.'
+  return 'El servidor no pudo completar la operación contractual.'
+}

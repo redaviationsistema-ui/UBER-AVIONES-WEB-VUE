@@ -8,7 +8,7 @@
     "dev:integration": "vite --mode integration",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run && npm run test:integration-guard",
     "test:integration-guard": "node --test scripts/integration-target-guard.test.mjs",
     "test:unit": "vitest",
     "lint": "run-s lint:*",

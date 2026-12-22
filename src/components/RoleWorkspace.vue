@@ -31,6 +31,9 @@ const EmptyLegFinancialWorkspace = defineAsyncComponent(
 const AdminEmptyLegs = defineAsyncComponent(
   () => import('../features/admin/empty-legs/AdminEmptyLegs.vue'),
 )
+const AdminEmptyLegContracts = defineAsyncComponent(
+  () => import('../features/admin/empty-legs/AdminEmptyLegContracts.vue'),
+)
 const AdminPortal = defineAsyncComponent(() => import('../features/admin/AdminPortal.vue'))
 const ClientPortal = defineAsyncComponent(() => import('../features/client/ClientPortal.vue'))
 const CrewPortal = defineAsyncComponent(() => import('../features/crew/CrewPortal.vue'))
@@ -48,6 +51,7 @@ const props = defineProps({
   showEmptyLegBookings: Boolean,
   showEmptyLegFinancial: Boolean,
   showEmptyLegOperations: Boolean,
+  showEmptyLegContracts: Boolean,
   profileForm: { type: Object, default: () => ({}) },
 })
 
@@ -715,6 +719,7 @@ onBeforeUnmount(() => {
           <EmptyLegBookings v-else-if="showEmptyLegBookings" :admin="activeRole === 'admin'" />
           <OperatorPortal v-else-if="activeRole === 'operator'" :key="`operator-${section}`" :section="section" />
           <CrewPortal v-else-if="activeRole === 'crew'" :key="`crew-${section}`" :section="section" />
+          <AdminEmptyLegContracts v-else-if="showEmptyLegContracts" />
           <AdminEmptyLegs v-else-if="activeRole === 'admin' && section === 'empty-legs'" />
           <AdminPortal v-else :key="`admin-${section}`" :section="section" />
         </template>

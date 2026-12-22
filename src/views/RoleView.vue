@@ -20,6 +20,7 @@ const routeToRole = {
   crew: 'crew',
   admin: 'admin',
   'admin-empty-legs': 'admin',
+  'admin-empty-leg-contracts': 'admin',
   'admin-empty-leg-operations': 'admin',
   'admin-empty-leg-bookings': 'admin',
   'admin-empty-leg-finances': 'admin',
@@ -50,6 +51,7 @@ const showEmptyLegOperations = computed(() => [
   'operator-empty-leg-operations',
   'admin-empty-leg-operations',
 ].includes(route.name))
+const showEmptyLegContracts = computed(() => route.name === 'admin-empty-leg-contracts')
 const section = computed(() => {
   if (showEmptyLegOperations.value) return 'empty-legs-operations'
   if (
@@ -60,6 +62,7 @@ const section = computed(() => {
       'operator-empty-leg-finances-overview',
       'operator-empty-leg-operations',
       'admin-empty-legs',
+      'admin-empty-leg-contracts',
       'admin-empty-leg-operations',
       'admin-empty-leg-finances',
       'admin-empty-leg-finance-resource',
@@ -87,5 +90,6 @@ const section = computed(() => {
     :show-empty-leg-bookings="showEmptyLegBookings"
     :show-empty-leg-financial="showEmptyLegFinancial"
     :show-empty-leg-operations="showEmptyLegOperations"
+    :show-empty-leg-contracts="showEmptyLegContracts"
   />
 </template>

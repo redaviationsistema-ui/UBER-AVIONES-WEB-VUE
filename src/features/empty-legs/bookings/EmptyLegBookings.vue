@@ -123,7 +123,23 @@ watch(
       }
 
       now.value = instant(response.server_time)
-      result.value = data
+      let contractState = response.contract_state || null
+      let contractStateError = ''
+      if (id && !admin) {
+        try {
+          const contractResponse = await emptyLegApi.bookingContract(id, signal)
+          if (!signal.aborted) contractState = contractResponse.contract_state || null
+        } catch (failure) {
+          if (!signal.aborted) {
+            contractStateError =
+              Number(failure?.status) === 401
+                ? 'Tu sesión terminó. Inicia sesión nuevamente.'
+                : 'No se pudo consultar el estado contractual de esta reservación.'
+          }
+        }
+      }
+      if (signal.aborted) return
+      result.value = id ? { ...data, contract_state: contractState, contract_state_error: contractStateError } : data
       const rows = id ? [data] : data.data
       const nextExpiry = Math.min(
         ...rows
@@ -175,6 +191,7 @@ watch(
           }"
           >Finanzas</RouterLink
         >
+        <RouterLink v-if="admin" to="/admin/empty-legs/contratos">Contratos</RouterLink>
         <RouterLink
           v-else-if="validId(legId)"
           :to="{

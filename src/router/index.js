@@ -306,6 +306,12 @@ const router = createRouter({
       meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
     },
     {
+      path: '/admin/empty-legs/contratos',
+      name: 'admin-empty-leg-contracts',
+      component: RoleView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
+    },
+    {
       path: '/admin/empty-legs/publicaciones/:id?',
       alias: '/admin/empty-legs',
       name: 'admin-empty-legs',

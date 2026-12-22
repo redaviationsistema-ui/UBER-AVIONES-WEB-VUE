@@ -77,6 +77,7 @@ watch(
         <RouterLink v-if="id" :to="listRoute">← Publicaciones</RouterLink>
         <RouterLink :to="{ name: 'admin-empty-leg-bookings' }">Reservaciones</RouterLink>
         <RouterLink :to="{ name: 'admin-empty-leg-finances' }">Finanzas</RouterLink>
+        <RouterLink to="/admin/empty-legs/contratos">Contratos</RouterLink>
       </nav>
       <h1>
         {{

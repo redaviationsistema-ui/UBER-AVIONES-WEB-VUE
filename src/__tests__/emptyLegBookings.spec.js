@@ -60,6 +60,11 @@ async function open(path) {
         component: EmptyLegBookings,
       },
       {
+        path: '/admin/empty-legs/contratos',
+        name: 'admin-empty-leg-contracts',
+        component: EmptyLegBookings,
+      },
+      {
         path: '/operador/empty-legs/:id/reservaciones/:bookingId?',
         name: 'operator-empty-leg-bookings',
         component: EmptyLegBookings,
@@ -105,6 +110,9 @@ describe('Supervisión de reservaciones de Empty Legs', () => {
     get
       .mockResolvedValueOnce(list([row()], 2, 21, 3))
       .mockResolvedValueOnce({ booking: row(), server_time: server })
+      .mockResolvedValueOnce({ contract_state: { booking_id: 61, status: 'pending_settlement', eligible: false, document_available: false, signature_status: 'not_started', reasons: [] } })
+      .mockResolvedValueOnce({ payments: [] })
+      .mockResolvedValueOnce({ refunds: [] })
     const { wrapper, router } = await open(operator + '?page=2&publication_page=3')
     expect(get).toHaveBeenCalledExactlyOnceWith(
       '/operator/empty-legs/13/bookings',
@@ -119,11 +127,64 @@ describe('Supervisión de reservaciones de Empty Legs', () => {
     expect(get).toHaveBeenCalledWith('/operator/empty-leg-bookings/61', expect.any(Object))
     expect(get).toHaveBeenCalledWith('/operator/empty-leg-bookings/61/payments', expect.any(Object))
     expect(get).toHaveBeenCalledWith('/operator/empty-leg-bookings/61/refunds', expect.any(Object))
+    expect(get).toHaveBeenCalledWith('/operator/empty-leg-bookings/61/contract', expect.any(Object))
     expect(wrapper.get('h1').text()).toContain('#61')
     const back = wrapper.findAll('nav a').find((link) => link.text() === 'Reservaciones')
     expect(back.attributes('href')).toBe(operator + '?page=2&publication_page=3')
     expect(wrapper.text()).not.toContain('Nombre que')
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Actualizar', 'Actualizar propuestas'])
+  })
+
+  it('muestra en proveedor únicamente el estado contractual permitido y no ofrece operaciones administrativas', async () => {
+    get
+      .mockResolvedValueOnce({ booking: row(61), server_time: server })
+      .mockResolvedValueOnce({
+        contract_state: {
+          booking_id: 61,
+          status: 'template_pending',
+          eligible: false,
+          signature_status: 'not_started',
+          document_available: false,
+          reasons: ['approved_template_unavailable'],
+          contract_id: null,
+          actions: { view: true, view_document: false, download_signed_document: false, generate: false, sign: false },
+        },
+      })
+      .mockResolvedValueOnce({ payments: [] })
+      .mockResolvedValueOnce({ refunds: [] })
+    const { wrapper } = await open(operator + '/61')
+
+    expect(get).toHaveBeenCalledWith('/operator/empty-leg-bookings/61/contract', expect.any(Object))
+    expect(wrapper.text()).toContain('Plantilla pendiente')
+    expect(wrapper.text()).toContain('documentación contractual todavía no está disponible')
+    expect(wrapper.text()).not.toContain('Nombre que el portal no debe mostrar')
+    expect(wrapper.text()).not.toContain('Descargar')
+    expect(wrapper.text()).not.toContain('Aprobar')
+    expect(wrapper.find('a[href*="contract_id"]').exists()).toBe(false)
+  })
+
+  it('muestra el estado contractual real en booking admin y enlaza al contrato existente', async () => {
+    get.mockResolvedValue({
+      booking: row(61, { financial_status: 'paid' }),
+      server_time: server,
+      contract_state: {
+        booking_id: 61,
+        contract: null,
+        contract_id: 31,
+        status: 'document_available',
+        eligible: true,
+        signature_status: 'not_started',
+        document_available: true,
+        reasons: [],
+        actions: { view: true, view_history: true, generate: false, view_document: true, sign: false },
+      },
+    })
+    const { wrapper } = await open(admin + '/61')
+
+    expect(wrapper.text()).toContain('Documento disponible')
+    expect(wrapper.text()).toContain('Elegible')
+    expect(wrapper.get('a[href="/admin/empty-legs/contratos?contract_id=31"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('estado, elegibilidad ni acciones contractuales')
   })
 
   it.each([403, 404])('representa un rechazo HTTP %s sin datos', async (status) => {
