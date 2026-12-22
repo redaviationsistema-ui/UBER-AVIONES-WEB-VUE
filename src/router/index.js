@@ -20,6 +20,7 @@ const DisponibilidadSobrecargosAdminView = () =>
 const AircraftRentView = () => import('../views/AircraftRentView.vue')
 const LanguageView = () => import('../views/LanguageView.vue')
 const AccessDeniedView = () => import('../views/AccessDeniedView.vue')
+const AdminFinancialAccessView = () => import('../features/admin/financial-access/AdminFinancialAccessView.vue')
 
 const PUBLIC_ACCESS = 'public'
 const GUEST_ACCESS = 'guest'
@@ -219,6 +220,24 @@ const router = createRouter({
       name: 'crew',
       component: RoleView,
       meta: buildAuthenticatedMeta('crew', { hideTopbar: true }),
+    },
+    {
+      path: '/admin/permisos-financieros/auditoria',
+      name: 'admin-financial-permissions-audit',
+      component: AdminFinancialAccessView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/admin/usuarios/:id/permisos-financieros',
+      name: 'admin-user-financial-permissions',
+      component: AdminFinancialAccessView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
+    },
+    {
+      path: '/admin/permisos-financieros',
+      name: 'admin-financial-permissions',
+      component: AdminFinancialAccessView,
+      meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
     },
     {
       path: '/admin/sobrecargos',

@@ -74,6 +74,7 @@ export const roleSections = {
     { id: 'incidencias', label: 'Incidencias', icon: 'alert', path: '/admin/sobrecargos/incidencias' },
     { id: 'documentos', label: 'Documentos', icon: 'clipboard' },
     { id: 'auditoria', label: 'Auditoria', icon: 'history' },
+    { id: 'permisos-financieros', label: 'Configuración financiera', icon: 'wallet', path: '/admin/permisos-financieros' },
     { id: 'reportes', label: 'Reportes', icon: 'chart' },
     { id: 'configuracion', label: 'Configuracion', icon: 'grid' },
   ],
@@ -107,7 +108,7 @@ export const roleSectionGroups = {
       ids: ['proveedores', 'aeronaves', 'disponibilidad-aeronaves', 'vuelos', 'empty-legs', 'empty-legs-operations', 'empty-legs-finanzas', 'pagos-proveedor', 'liberaciones', 'documentos'],
     },
     { label: 'Sobrecargos', ids: ['sobrecargos', 'disponibilidad', 'sobrecargo-operaciones', 'sobrecargos-en-vuelo', 'sobrecargos-bitacora', 'incidencias'] },
-    { label: 'Control Interno', ids: ['ejecutivo', 'importaciones', 'usuarios', 'auditoria', 'reportes', 'configuracion'] },
+    { label: 'Control Interno', ids: ['ejecutivo', 'importaciones', 'usuarios', 'auditoria', 'permisos-financieros', 'reportes', 'configuracion'] },
   ],
 }
 

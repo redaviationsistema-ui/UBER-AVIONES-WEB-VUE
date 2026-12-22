@@ -18,6 +18,8 @@ import {
 import { resolveBestCompanyDisplayName } from '../lib/companyDisplay'
 import { useAuthStore } from '../stores/auth'
 import { useUiStore } from '../stores/ui'
+import { financialAccessApi } from '../features/admin/financial-access/financialAccessApi'
+import { financialConfigurationMenuVisible } from '../features/admin/financial-access/financialAccessPolicy'
 
 const EmptyLegBookings = defineAsyncComponent(
   () => import('../features/empty-legs/bookings/EmptyLegBookings.vue'),
@@ -63,6 +65,7 @@ const activeMenuGroup = ref('')
 const mobileMenuOpen = ref(false)
 const desktopMenuOpen = ref(false)
 const workspaceLoading = ref(false)
+const financialConfigurationVisible = ref(false)
 const workspaceLoadingTarget = ref('')
 let workspaceLoadingResetTimer = null
 
@@ -71,7 +74,9 @@ const isOperatorEmptyLegs = computed(() =>
   (props.section === 'empty-legs' || props.showEmptyLegBookings || props.showEmptyLegFinancial || props.showEmptyLegOperations),
 )
 
-const currentMenu = computed(() => roleSections[props.activeRole] ?? [])
+const currentMenu = computed(() => (roleSections[props.activeRole] ?? []).filter((item) =>
+  item.id !== 'permisos-financieros' || financialConfigurationVisible.value,
+))
 const currentSectionLabel = computed(
   () =>
     currentMenu.value.find((item) => item.id === props.section)?.label ||
@@ -434,6 +439,32 @@ async function handleLogout() {
   router.push({ name: 'home' })
 }
 
+async function loadFinancialConfigurationCapability() {
+  financialConfigurationVisible.value = false
+  if (props.activeRole !== 'admin') return
+  if (!auth.initialized || !auth.isAuthenticated) return
+  try {
+    const response = await financialAccessApi.capabilities()
+    financialConfigurationVisible.value = financialConfigurationMenuVisible(response?.capabilities)
+  } catch {
+    financialConfigurationVisible.value = false
+  }
+}
+
+watch(
+  () => [props.activeRole, auth.initialized, auth.isAuthenticated, auth.user?.id],
+  () => { void loadFinancialConfigurationCapability() },
+  { immediate: true },
+)
+
+function handleFinancialCapabilitiesUpdated() {
+  void loadFinancialConfigurationCapability()
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('skygroup:financial-capabilities-updated', handleFinancialCapabilitiesUpdated)
+}
+
 watch(
   () => [auth.initialized, auth.initializing, auth.isAuthenticated],
   ([initialized, initializing, isAuthenticated]) => {
@@ -457,6 +488,9 @@ watch(
 
 onBeforeUnmount(() => {
   clearWorkspaceLoading()
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('skygroup:financial-capabilities-updated', handleFinancialCapabilitiesUpdated)
+  }
 })
 </script>
 

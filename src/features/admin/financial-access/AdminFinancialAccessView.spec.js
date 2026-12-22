@@ -1,0 +1,242 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  route: { name: 'admin-financial-permissions', params: {} },
+  auth: { user: { id: 1 } },
+  api: {
+    capabilities: vi.fn(), administrators: vi.fn(), financialEnvironment: vi.fn(), clients: vi.fn(), catalog: vi.fn(), forUser: vi.fn(), audit: vi.fn(),
+    testAccounts: vi.fn(), testProviders: vi.fn(), testAudit: vi.fn(), providersDirectory: vi.fn(),
+    assign: vi.fn(), revoke: vi.fn(), authorizeAccount: vi.fn(), revokeAccount: vi.fn(),
+    authorizeProvider: vi.fn(), revokeProvider: vi.fn(),
+  },
+}))
+
+vi.mock('vue-router', () => ({ useRoute: () => mocks.route }))
+vi.mock('../../../stores/auth', () => ({ useAuthStore: () => mocks.auth }))
+vi.mock('../../../stores', () => ({ pinia: {} }))
+vi.mock('./financialAccessApi', () => ({
+  financialAccessApi: mocks.api,
+  financialAccessError: (error) => Number(error?.status) === 503
+    ? 'El módulo de configuración financiera todavía no está disponible.'
+    : Number(error?.status) === 403 ? 'Laravel rechazó esta operación por falta de permisos.' : error?.message || 'Error',
+}))
+
+import AdminFinancialAccessView from './AdminFinancialAccessView.vue'
+
+const admin = { id: 2, name: 'Finanzas', email: 'finance@example.test', role: 'admin', status: 'active' }
+const adminPage = { administrators: { data: [admin], current_page: 1, last_page: 1 } }
+const baseCapabilities = {
+  can_view_financial_permissions: true,
+  can_assign_financial_permissions: true,
+  can_revoke_financial_permissions: true,
+  can_manage_financial_permissions: true,
+  can_view_test_accounts: true,
+  can_authorize_test_accounts: true,
+  can_revoke_test_accounts: true,
+  can_view_test_providers: true,
+  can_authorize_test_providers: true,
+  can_revoke_test_providers: true,
+  can_view_test_access_audit: true,
+}
+
+function resolveDefaultApi() {
+  mocks.api.capabilities.mockResolvedValue({ capabilities: baseCapabilities })
+  mocks.api.administrators.mockResolvedValue(adminPage)
+  mocks.api.financialEnvironment.mockResolvedValue({ financial_environment: {
+    environment: 'demo', stripe_mode_allowed: 'test', products: { charter: true, empty_legs: true },
+    availability: { charter_payments: true, empty_legs_payments: false },
+    configuration: { credentials_compatible: true, webhook_configured: true, database_isolated: true, operational: true },
+    restrictions: { mode_is_server_selected: true, existing_reservation_modes_are_unchanged: true }, unavailable_reasons: [],
+  } })
+  mocks.api.clients.mockResolvedValue({ clients: { data: [{ id: 3, name: 'Cliente TEST', email: 'client@example.test', role: 'client', status: 'active' }], current_page: 1, last_page: 1 } })
+  mocks.api.catalog.mockResolvedValue({ permissions: [
+    { code: 'empty_legs.payments.read', product: 'empty_legs', description: 'Consultar pagos' },
+    { code: 'financial_permissions.assign', product: 'platform', description: 'Administrar permisos' },
+    { code: 'charter.refunds.create', product: 'charter', description: 'Charter independiente' },
+  ] })
+  mocks.api.forUser.mockResolvedValue({ assignments: [] })
+  mocks.api.audit.mockResolvedValue({ audit: [] })
+  mocks.api.testAccounts.mockResolvedValue({ accounts: [] })
+  mocks.api.testProviders.mockResolvedValue({ providers: [] })
+  mocks.api.testAudit.mockResolvedValue({ audit: [] })
+  mocks.api.providersDirectory.mockResolvedValue({ providers: { data: [{ id: 44, provider_id: 44, company_name: 'Proveedor TEST' }], current_page: 1, last_page: 1 } })
+  mocks.api.assign.mockResolvedValue({ success: true })
+  mocks.api.revoke.mockResolvedValue({ success: true })
+  mocks.api.authorizeAccount.mockResolvedValue({ success: true })
+  mocks.api.revokeAccount.mockResolvedValue({ success: true })
+  mocks.api.authorizeProvider.mockResolvedValue({ success: true })
+  mocks.api.revokeProvider.mockResolvedValue({ success: true })
+}
+
+async function view() {
+  const wrapper = mount(AdminFinancialAccessView)
+  await flushPromises()
+  return wrapper
+}
+
+describe('AdminFinancialAccessView permissions and TEST access', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.route.name = 'admin-financial-permissions'
+    mocks.route.params = {}
+    mocks.auth.user = { id: 1 }
+    resolveDefaultApi()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+  })
+
+  it('loads the real catalog and groups it by Laravel product', async () => {
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(3)').trigger('click')
+    await wrapper.get('button.user').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Empty Legs')
+    expect(wrapper.text()).toContain('Administración financiera')
+    expect(mocks.api.catalog).toHaveBeenCalledOnce()
+  })
+
+  it('shows the connected DEMO or LIVE mode from Laravel without a local mode toggle', async () => {
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    expect(wrapper.text()).toContain('DEMO')
+    expect(wrapper.text()).toContain('Stripe TEST')
+    expect(wrapper.text()).toContain('No es el entorno conectado.')
+    expect(wrapper.findAll('button').some((button) => /Cambiar|Usar DEMO|Usar LIVE/.test(button.text()))).toBe(false)
+  })
+
+  it('allows consultation while a read capability alone cannot authorize or revoke TEST access', async () => {
+    mocks.api.capabilities.mockResolvedValue({ capabilities: {
+      can_view_test_accounts: true, can_view_test_providers: true,
+    } })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(4)').trigger('click')
+    expect(mocks.api.testAccounts).toHaveBeenCalledOnce()
+    expect(wrapper.findAll('button').some((button) => /Autorizar TEST|Revocar TEST/.test(button.text()) && button.element.disabled)).toBe(true)
+  })
+
+  it('authorizes a TEST client only with its dedicated capability and an explicit reason', async () => {
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(4)').trigger('click')
+    await wrapper.get('textarea').setValue('Validación de pago TEST')
+    await wrapper.findAll('button').find((button) => button.text() === 'Autorizar TEST').trigger('click')
+    await flushPromises()
+    expect(mocks.api.authorizeAccount).toHaveBeenCalledWith(3, 'Validación de pago TEST')
+    expect(wrapper.text()).toContain('Laravel confirmó la operación.')
+  })
+
+  it('keeps provider authorization separate from account authorization', async () => {
+    mocks.api.capabilities.mockResolvedValue({ capabilities: {
+      can_view_test_accounts: true,
+      can_authorize_test_accounts: true,
+      can_view_test_providers: true,
+    } })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(5)').trigger('click')
+    await wrapper.get('textarea').setValue('Validación de proveedor TEST')
+    const action = wrapper.findAll('button').find((button) => button.text() === 'Autorizar TEST')
+    expect(action.element.disabled).toBe(true)
+    await action.trigger('click')
+    expect(mocks.api.authorizeProvider).not.toHaveBeenCalled()
+    expect(mocks.api.authorizeAccount).not.toHaveBeenCalled()
+  })
+
+  it('revokes an active TEST client authorization using its persisted authorization ID', async () => {
+    mocks.api.testAccounts.mockResolvedValue({ accounts: [{ id: 91, user_id: 3, active: true, reason: 'Razón previa' }] })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(4)').trigger('click')
+    await wrapper.get('textarea').setValue('La prueba ya terminó')
+    await wrapper.findAll('button').find((button) => button.text() === 'Revocar TEST').trigger('click')
+    await flushPromises()
+    expect(mocks.api.revokeAccount).toHaveBeenCalledWith(91, 'La prueba ya terminó')
+  })
+
+  it('does not repeat a TEST write while it is in flight', async () => {
+    let finish
+    mocks.api.authorizeAccount.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(4)').trigger('click')
+    await wrapper.get('textarea').setValue('Prueba de pago autorizada')
+    const button = wrapper.findAll('button').find((item) => item.text() === 'Autorizar TEST')
+    await button.trigger('click')
+    await flushPromises()
+    await button.trigger('click')
+    expect(mocks.api.authorizeAccount).toHaveBeenCalledTimes(1)
+    finish({ success: true })
+    await flushPromises()
+  })
+
+  it('assigns an individual permission only after a confirmed server request with a reason', async () => {
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(3)').trigger('click')
+    await wrapper.get('button.user').trigger('click')
+    await wrapper.get('textarea').setValue('Necesario para conciliación diaria')
+    const assignButton = wrapper.findAll('button').find((button) => button.text() === 'Asignar')
+    await assignButton.trigger('click')
+    await flushPromises()
+    expect(mocks.api.assign).toHaveBeenCalledWith(2, 'empty_legs.payments.read', 'Necesario para conciliación diaria')
+    expect(wrapper.text()).toContain('Laravel confirmó la operación.')
+  })
+
+  it('does not report success when Laravel rejects an assignment with 403', async () => {
+    mocks.api.assign.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }))
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(3)').trigger('click')
+    await wrapper.get('button.user').trigger('click')
+    await wrapper.get('textarea').setValue('Motivo de permiso administrativo')
+    await wrapper.findAll('button').find((button) => button.text() === 'Asignar').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Laravel rechazó esta operación')
+    expect(wrapper.text()).not.toContain('Laravel confirmó la operación.')
+  })
+
+  it('allows revocation only when Laravel returns the exact revoke capability', async () => {
+    mocks.api.forUser.mockResolvedValue({ assignments: [{ id: 10, is_active: true, permission: { code: 'empty_legs.payments.read' } }] })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(3)').trigger('click')
+    await wrapper.get('button.user').trigger('click')
+    expect(wrapper.findAll('button').find((button) => button.text() === 'Revocar').element.disabled).toBe(false)
+    await wrapper.get('textarea').setValue('Terminar acceso financiero temporal')
+    await wrapper.findAll('button').find((button) => button.text() === 'Revocar').trigger('click')
+    await flushPromises()
+    expect(mocks.api.revoke).toHaveBeenCalledWith(2, 'empty_legs.payments.read', 'Terminar acceso financiero temporal')
+  })
+
+  it('blocks all actions when capabilities return HTTP 503', async () => {
+    mocks.api.capabilities.mockRejectedValue(Object.assign(new Error('Unavailable'), { status: 503 }))
+    const wrapper = await view()
+    expect(wrapper.text()).toContain('El módulo de configuración financiera todavía no está disponible.')
+    await wrapper.get('nav button:nth-child(3)').trigger('click')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Asignar' && !button.element.disabled)).toBe(false)
+    expect(mocks.api.assign).not.toHaveBeenCalled()
+    expect(mocks.api.authorizeAccount).not.toHaveBeenCalled()
+  })
+
+  it('identifies an undeployed financial environment endpoint and keeps the view blocked', async () => {
+    mocks.api.financialEnvironment.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }))
+    const wrapper = await view()
+    expect(wrapper.text()).toContain('Laravel desplegado todavía no publica GET /api/v1/admin/financial-environment.')
+    expect(wrapper.text()).toContain('El estado de pagos no se puede confirmar')
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    expect(wrapper.text()).toContain('las operaciones financieras permanecen bloqueadas.')
+  })
+
+  it('prevents self escalation even when the actor has assignment capability', async () => {
+    mocks.route.name = 'admin-user-financial-permissions'
+    mocks.route.params = { id: '1' }
+    mocks.api.administrators.mockResolvedValue({ administrators: { data: [{ ...admin, id: 1 }], current_page: 1, last_page: 1 } })
+    mocks.api.forUser.mockResolvedValue({ assignments: [] })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(3)').trigger('click')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Asignar' && !button.element.disabled)).toBe(false)
+    expect(mocks.api.assign).not.toHaveBeenCalled()
+  })
+
+  it('does not expose Charter permission changes through the Empty Legs financial manager', async () => {
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(3)').trigger('click')
+    await wrapper.get('button.user').trigger('click')
+    const charterButton = wrapper.findAll('button').find((button) => button.text() === 'Asignar' && button.element.parentElement?.textContent.includes('charter.refunds.create'))
+    expect(charterButton.element.disabled).toBe(true)
+    expect(mocks.api.assign).not.toHaveBeenCalledWith(2, 'charter.refunds.create', expect.any(String))
+  })
+})
