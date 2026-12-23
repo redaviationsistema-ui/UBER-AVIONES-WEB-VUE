@@ -40,15 +40,33 @@ const baseCapabilities = {
   can_view_test_access_audit: true,
 }
 
+function environmentContract({ test = true, live = false, testConnectivity = false, liveConnectivity = false } = {}) {
+  const mode = (configured, connectivityVerified) => ({
+    credentials_compatible: configured,
+    webhook_configured: configured,
+    connectivity_verified: connectivityVerified,
+  })
+  const availability = (configured) => ({ configured, empty_legs: configured, charter: configured })
+  return { financial_environment: {
+    environment: 'unknown', stripe_mode_allowed: 'per_booking',
+    products: { charter: true, empty_legs: true },
+    availability: { stripe_test: availability(test), stripe_live: availability(live) },
+    configuration: {
+      database_driver: 'pgsql', test_live_isolated_by_persisted_reservation_scope: true,
+      operational: false,
+      stripe_test: mode(test, testConnectivity), stripe_live: mode(live, liveConnectivity),
+    },
+    unavailable_reasons: {
+      test: test ? [] : ['stripe_test_credentials_incompatible'],
+      live: live ? [] : ['stripe_live_credentials_incompatible'],
+    },
+  } }
+}
+
 function resolveDefaultApi() {
   mocks.api.capabilities.mockResolvedValue({ capabilities: baseCapabilities })
   mocks.api.administrators.mockResolvedValue(adminPage)
-  mocks.api.financialEnvironment.mockResolvedValue({ financial_environment: {
-    environment: 'demo', stripe_mode_allowed: 'test', products: { charter: true, empty_legs: true },
-    availability: { charter_payments: true, empty_legs_payments: false },
-    configuration: { credentials_compatible: true, webhook_configured: true, database_isolated: true, operational: true },
-    restrictions: { mode_is_server_selected: true, existing_reservation_modes_are_unchanged: true }, unavailable_reasons: [],
-  } })
+  mocks.api.financialEnvironment.mockResolvedValue(environmentContract())
   mocks.api.clients.mockResolvedValue({ clients: { data: [{ id: 3, name: 'Cliente TEST', email: 'client@example.test', role: 'client', status: 'active' }], current_page: 1, last_page: 1 } })
   mocks.api.catalog.mockResolvedValue({ permissions: [
     { code: 'empty_legs.payments.read', product: 'empty_legs', description: 'Consultar pagos' },
@@ -95,13 +113,59 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     expect(mocks.api.catalog).toHaveBeenCalledOnce()
   })
 
-  it('shows the connected DEMO or LIVE mode from Laravel without a local mode toggle', async () => {
+  it('shows TEST and LIVE concurrently and explains per-booking mode selection', async () => {
     const wrapper = await view()
     await wrapper.get('nav button:nth-child(2)').trigger('click')
-    expect(wrapper.text()).toContain('DEMO')
-    expect(wrapper.text()).toContain('Stripe TEST')
-    expect(wrapper.text()).toContain('No es el entorno conectado.')
+    expect(wrapper.text()).toContain('STRIPE TEST')
+    expect(wrapper.text()).toContain('STRIPE LIVE')
+    expect(wrapper.text()).toContain('Laravel determina el modo Stripe según la clasificación de cada reservación.')
+    expect(wrapper.text()).toContain('STRIPE TESTDisponible')
     expect(wrapper.findAll('button').some((button) => /Cambiar|Usar DEMO|Usar LIVE/.test(button.text()))).toBe(false)
+  })
+
+  it('reports TEST available and LIVE unavailable from the independent availability objects', async () => {
+    mocks.api.financialEnvironment.mockResolvedValue(environmentContract({ test: true, live: false }))
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    const text = wrapper.text()
+    expect(text).toContain('STRIPE TEST')
+    expect(text).toContain('STRIPE LIVE')
+    expect(text).toContain('stripe_live_credentials_incompatible')
+    expect(text).toContain('Conectividad verificadaNo verificada')
+  })
+
+  it('reports LIVE available and TEST unavailable', async () => {
+    mocks.api.financialEnvironment.mockResolvedValue(environmentContract({ test: false, live: true }))
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    expect(wrapper.text()).toContain('STRIPE TESTNo disponible')
+    expect(wrapper.text()).toContain('STRIPE LIVEDisponible')
+  })
+
+  it('shows both modes as unavailable when Laravel reports both configured values false', async () => {
+    mocks.api.financialEnvironment.mockResolvedValue(environmentContract({ test: false, live: false }))
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    expect(wrapper.text()).toContain('STRIPE TESTNo disponible')
+    expect(wrapper.text()).toContain('STRIPE LIVENo disponible')
+  })
+
+  it('shows connectivity as not verified when connectivity_verified is false', async () => {
+    mocks.api.financialEnvironment.mockResolvedValue(environmentContract({ testConnectivity: false, liveConnectivity: false }))
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    expect(wrapper.findAll('.stripe-mode-card').every((card) => card.text().includes('Conectividad verificadaNo verificada'))).toBe(true)
+  })
+
+  it('rejects the previous or incompatible single-mode contract without inventing parallel state', async () => {
+    mocks.api.financialEnvironment.mockResolvedValue({ financial_environment: {
+      environment: 'demo', stripe_mode_allowed: 'test', products: { charter: true, empty_legs: true },
+      availability: { charter_payments: true, empty_legs_payments: true }, configuration: { operational: true }, unavailable_reasons: [],
+    } })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    expect(wrapper.text()).toContain('contrato de entorno financiero compatible')
+    expect(wrapper.text()).not.toContain('STRIPE LIVE')
   })
 
   it('allows consultation while a read capability alone cannot authorize or revoke TEST access', async () => {
@@ -241,15 +305,11 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     const wrapper = await view()
     await wrapper.get('nav button:nth-child(2)').trigger('click')
     expect(wrapper.text()).toContain('Usa «Actualizar» para volver a intentar')
-    mocks.api.financialEnvironment.mockResolvedValue({ financial_environment: {
-      environment: 'live', stripe_mode_allowed: 'live', products: { charter: true, empty_legs: true },
-      availability: { charter_payments: false, empty_legs_payments: false },
-      configuration: { operational: false, credentials_compatible: false }, unavailable_reasons: [],
-    } })
+    mocks.api.financialEnvironment.mockResolvedValue(environmentContract({ test: false, live: true, liveConnectivity: true }))
     await wrapper.findAll('nav button').find((button) => button.text() === 'Actualizar').trigger('click')
     await flushPromises()
     expect(wrapper.text()).not.toContain('Usa «Actualizar» para volver a intentar')
-    expect(wrapper.text()).toContain('Entorno conectado según Laravel.')
+    expect(wrapper.text()).toContain('STRIPE LIVE')
   })
 
   it('prevents self escalation even when the actor has assignment capability', async () => {
