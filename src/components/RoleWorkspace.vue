@@ -37,6 +37,7 @@ const AdminEmptyLegContracts = defineAsyncComponent(
   () => import('../features/admin/empty-legs/AdminEmptyLegContracts.vue'),
 )
 const AdminPortal = defineAsyncComponent(() => import('../features/admin/AdminPortal.vue'))
+const AdminFinancialAccessView = defineAsyncComponent(() => import('../features/admin/financial-access/AdminFinancialAccessView.vue'))
 const ClientPortal = defineAsyncComponent(() => import('../features/client/ClientPortal.vue'))
 const CrewPortal = defineAsyncComponent(() => import('../features/crew/CrewPortal.vue'))
 const EmptyLegPortal = defineAsyncComponent(
@@ -260,6 +261,11 @@ const workspaceAdminIcons = {
     'M4 8.5h16',
     'M6 6h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2z',
     'M8 15h4',
+  ],
+  'permisos-financieros': [
+    'M5.5 6A1.5 1.5 0 0 0 4 7.5v9A1.5 1.5 0 0 0 5.5 18h13a1.5 1.5 0 0 0 1.5-1.5V9.75A1.75 1.75 0 0 0 18.25 8H7V7.5a.5.5 0 0 1 .5-.5H19V5.5H5.5Z',
+    'M20 11v5.5a.5.5 0 0 1-.5.5h-14a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5h12.75a.25.25 0 0 1 .25.25V10h-3.5a1.5 1.5 0 0 0 0 3H20Z',
+    'M16.5 10.75a.5.5 0 1 0 0 1h2v-1h-2Z',
   ],
   pagos: [
     'M3.5 7.5h17',
@@ -755,6 +761,7 @@ onBeforeUnmount(() => {
           <CrewPortal v-else-if="activeRole === 'crew'" :key="`crew-${section}`" :section="section" />
           <AdminEmptyLegContracts v-else-if="showEmptyLegContracts" />
           <AdminEmptyLegs v-else-if="activeRole === 'admin' && section === 'empty-legs'" />
+          <AdminFinancialAccessView v-else-if="activeRole === 'admin' && section === 'permisos-financieros'" />
           <AdminPortal v-else :key="`admin-${section}`" :section="section" />
         </template>
       </section>

@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { RouterLinkStub, mount } from '@vue/test-utils'
+import { RouterLinkStub, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const pushMock = vi.fn()
@@ -41,13 +41,19 @@ vi.mock('../lib/companyDisplay', () => ({
   resolveBestCompanyDisplayName: () => 'Sky Group',
 }))
 
+vi.mock('../features/admin/financial-access/financialAccessApi', () => ({
+  financialAccessApi: {
+    capabilities: vi.fn(async () => ({ capabilities: { can_view_financial_permissions: true } })),
+  },
+}))
+
 describe('RoleWorkspace admin navigation', () => {
   afterEach(() => {
     pushMock.mockReset()
     replaceMock.mockReset()
   })
 
-  it('pushes the admin route when a desktop admin submenu card is clicked', async () => {
+  it('navigates from Control Interno to the dedicated financial route with its icon', async () => {
     const RoleWorkspace = (await import('../components/RoleWorkspace.vue')).default
 
     const wrapper = mount(RoleWorkspace, {
@@ -61,26 +67,47 @@ describe('RoleWorkspace admin navigation', () => {
           RouterLink: RouterLinkStub,
           BrandLogo: true,
           AdminPortal: true,
+          AdminFinancialAccessView: { template: '<div data-test="financial-view">Financial access view</div>' },
         },
       },
     })
+    await flushPromises()
 
-    const groupButton = wrapper
-      .findAll('button.workspace-menu-group')
-      .find((node) => node.text().includes('Cliente y Comercial'))
+    const controlInternal = wrapper.findAll('button.workspace-menu-group')
+      .find((node) => node.text().includes('Control Interno'))
+    await controlInternal.trigger('click')
 
-    expect(groupButton).toBeTruthy()
+    const financialLink = wrapper.findAllComponents(RouterLinkStub)
+      .find((node) => node.text().includes('Configuración financiera'))
 
-    await groupButton.trigger('click')
+    expect(financialLink).toBeTruthy()
+    expect(financialLink.props('to')).toEqual({ name: 'admin-financial-permissions' })
+    expect(financialLink.find('[data-section="permisos-financieros"] svg').exists()).toBe(true)
+    await financialLink.trigger('click')
+    expect(pushMock).toHaveBeenCalledWith({ name: 'admin-financial-permissions' })
+  })
 
-    const targetLink = wrapper
-      .findAllComponents(RouterLinkStub)
-      .find((node) => node.props('to')?.name === 'admin' && node.props('to')?.params?.section === 'clientes')
+  it('renders AdminFinancialAccessView inside the global admin workspace', async () => {
+    const RoleWorkspace = (await import('../components/RoleWorkspace.vue')).default
+    const wrapper = mount(RoleWorkspace, {
+      props: {
+        activeRole: 'admin',
+        role: { id: 'admin', label: 'Admin' },
+        section: 'permisos-financieros',
+      },
+      global: {
+        stubs: {
+          RouterLink: RouterLinkStub,
+          BrandLogo: true,
+          AdminPortal: true,
+          AdminFinancialAccessView: { template: '<div data-test="financial-view">Financial access view</div>' },
+        },
+      },
+    })
+    await flushPromises()
 
-    expect(targetLink).toBeTruthy()
-
-    await targetLink.trigger('click')
-
-    expect(pushMock).toHaveBeenCalledWith({ name: 'admin', params: { section: 'clientes' } })
+    expect(wrapper.find('[data-test="financial-view"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Esta sección no tiene contrato sistema oficial activo')
+    expect(wrapper.find('nav.workspace-menu-groups').exists()).toBe(true)
   })
 })

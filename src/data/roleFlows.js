@@ -238,6 +238,7 @@ export function resolveRoleSectionRoute(role, sectionOrItem) {
 
   if (role === 'admin') {
     if (sectionId === 'empty-legs') return { name: 'admin-empty-legs', params: { id: '' } }
+    if (sectionId === 'permisos-financieros') return { name: 'admin-financial-permissions' }
     return {
       name: 'admin',
       params: sectionId ? { section: sectionId } : {},

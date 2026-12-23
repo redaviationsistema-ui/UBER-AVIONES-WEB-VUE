@@ -30,6 +30,9 @@ const routeToRole = {
   'admin-incidencias-grupo': 'admin',
   'admin-incidencias-reporte': 'admin',
   'admin-incidencias-evidencias': 'admin',
+  'admin-financial-permissions': 'admin',
+  'admin-user-financial-permissions': 'admin',
+  'admin-financial-permissions-audit': 'admin',
 }
 
 const activeRole = computed(() => routeToRole[route.name] ?? 'client')
@@ -53,6 +56,9 @@ const showEmptyLegOperations = computed(() => [
 ].includes(route.name))
 const showEmptyLegContracts = computed(() => route.name === 'admin-empty-leg-contracts')
 const section = computed(() => {
+  if (route.name === 'admin-financial-permissions' || route.name === 'admin-user-financial-permissions' || route.name === 'admin-financial-permissions-audit') {
+    return 'permisos-financieros'
+  }
   if (showEmptyLegOperations.value) return 'empty-legs-operations'
   if (
     showEmptyLegBookings.value ||

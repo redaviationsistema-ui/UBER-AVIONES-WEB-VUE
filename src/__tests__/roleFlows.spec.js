@@ -4,6 +4,7 @@ import {
   buildMenuGroups,
   findMenuGroupBySection,
   resolveRoleSectionPath,
+  resolveRoleSectionRoute,
   validateRoleSectionsConfig,
 } from '../data/roleFlows'
 
@@ -39,6 +40,13 @@ describe('roleFlows helpers', () => {
     expect(resolveRoleSectionPath('admin', 'incidencias')).toBe(
       '/admin/sobrecargos/incidencias',
     )
+  })
+
+  it('routes financial configuration through its dedicated registered route', () => {
+    expect(resolveRoleSectionPath('admin', 'permisos-financieros')).toBe('/admin/permisos-financieros')
+    expect(resolveRoleSectionRoute('admin', 'permisos-financieros')).toEqual({
+      name: 'admin-financial-permissions',
+    })
   })
 
   it('validates the current role configuration', () => {

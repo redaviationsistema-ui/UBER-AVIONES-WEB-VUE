@@ -80,6 +80,55 @@ describe('admin router policy', () => {
     expect(crewIncidentsRoute.meta.requiresAuth).toBe(true)
   })
 
+  it('resolves all financial URLs to the workspace route with admin-only guards, including direct reload URLs', async () => {
+    const router = await loadRouterWithAuthStore({
+      token: 'session-token',
+      loaded: true,
+      initialized: true,
+      isAuthenticated: true,
+      user: { id: 7, role: 'admin' },
+      dashboardPath: '/admin/ejecutivo',
+      initialize: vi.fn(),
+      loadCurrentUser: vi.fn(),
+      hasAdminAccess: vi.fn(() => true),
+      hasRole: vi.fn(() => true),
+    })
+    const executiveWorkspaceComponent = router.resolve('/admin/ejecutivo').matched[0].components.default
+    const urls = [
+      ['/admin/permisos-financieros', 'admin-financial-permissions'],
+      ['/admin/usuarios/42/permisos-financieros', 'admin-user-financial-permissions'],
+      ['/admin/permisos-financieros/auditoria', 'admin-financial-permissions-audit'],
+    ]
+
+    for (const [url, name] of urls) {
+      const resolved = router.resolve(url)
+      expect(resolved.name).toBe(name)
+      expect(resolved.matched[0].components.default).toBe(executiveWorkspaceComponent)
+      expect(resolved.meta).toMatchObject({ requiresAuth: true, requiresAdmin: true, exactRole: true })
+      await router.push(url)
+      expect(router.currentRoute.value.name).toBe(name)
+    }
+  })
+
+  it('redirects non-admin users away from direct financial URLs', async () => {
+    const router = await loadRouterWithAuthStore({
+      token: 'session-token',
+      loaded: true,
+      initialized: true,
+      isAuthenticated: true,
+      user: { id: 12, role: 'client' },
+      dashboardPath: '/cliente/reservar',
+      initialize: vi.fn(),
+      loadCurrentUser: vi.fn(),
+      hasAdminAccess: vi.fn(() => false),
+      hasRole: vi.fn((role) => role === 'client'),
+    })
+
+    await router.push('/admin/permisos-financieros')
+
+    expect(router.currentRoute.value.name).toBe('cliente')
+  })
+
   it.each(['client', 'operator', 'admin'])(
     'enforces the Empty Legs route for the %s role',
     async (role) => {

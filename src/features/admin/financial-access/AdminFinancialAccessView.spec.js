@@ -220,6 +220,38 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     expect(wrapper.text()).toContain('las operaciones financieras permanecen bloqueadas.')
   })
 
+  it('keeps environment 403 independent and states the missing read authorization', async () => {
+    mocks.api.financialEnvironment.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }))
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    expect(wrapper.text()).toContain('Se requiere la capacidad financial_permissions.read')
+    expect(wrapper.text()).toContain('permanecen bloqueados')
+  })
+
+  it('reports an environment 503 without treating it as an empty financial response', async () => {
+    mocks.api.financialEnvironment.mockRejectedValue(Object.assign(new Error('Unavailable'), { status: 503 }))
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    expect(wrapper.text()).toContain('temporalmente no disponible (HTTP 503)')
+    expect(wrapper.text()).not.toContain('No es el entorno conectado.')
+  })
+
+  it('offers a retry after an environment connection error', async () => {
+    mocks.api.financialEnvironment.mockRejectedValueOnce(new Error('Network error'))
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(2)').trigger('click')
+    expect(wrapper.text()).toContain('Usa «Actualizar» para volver a intentar')
+    mocks.api.financialEnvironment.mockResolvedValue({ financial_environment: {
+      environment: 'live', stripe_mode_allowed: 'live', products: { charter: true, empty_legs: true },
+      availability: { charter_payments: false, empty_legs_payments: false },
+      configuration: { operational: false, credentials_compatible: false }, unavailable_reasons: [],
+    } })
+    await wrapper.findAll('nav button').find((button) => button.text() === 'Actualizar').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Usa «Actualizar» para volver a intentar')
+    expect(wrapper.text()).toContain('Entorno conectado según Laravel.')
+  })
+
   it('prevents self escalation even when the actor has assignment capability', async () => {
     mocks.route.name = 'admin-user-financial-permissions'
     mocks.route.params = { id: '1' }
