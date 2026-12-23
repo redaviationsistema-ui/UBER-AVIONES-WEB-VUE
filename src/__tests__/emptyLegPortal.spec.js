@@ -18,6 +18,45 @@ vi.mock('../lib/airportSearch', () => ({ searchCatalogAirports: vi.fn() }))
 const origin = { id: 10, icao: 'MMMX', name: 'México', timezone: 'America/Mexico_City' }
 const destination = { id: 20, icao: 'MMUN', name: 'Cancún', timezone: 'America/Cancun' }
 const aircraft = { id: 34, model: 'Citation', registration: 'XA-XXX', capacity: 6 }
+
+const testInventoryPayload = (overrides = {}) => ({
+  provider_id: 77,
+  provider_authorized_scope: 'test',
+  provider_authorized_scopes: ['test'],
+  feature_enabled: true,
+  generator_available: true,
+  source_aircraft: [{
+    id: 345,
+    manufacturer: 'Gulfstream',
+    model: 'G280',
+    category: 'Midsize Jet',
+    capacity: 8,
+    range_km: 5000,
+    speed_kmh: 850,
+    images: [{ kind: 'gallery', title: 'Cabina', image_url: 'https://example.test/aircraft.jpg', is_main: true }],
+    publication_eligibility: { state: 'preflight', aircraft_preflight_eligible: true, reason_codes: [], final_route_and_schedule_validation_required: true },
+    test_representation: { id: 456, manufacturer: 'Gulfstream', model: 'G280', category: 'Midsize Jet', capacity: 8, is_test: true },
+  }],
+  financial_environment: {
+    stripe_mode: 'test',
+    product_configuration: { product: 'empty_legs', bookings_enabled: true, payments_enabled: true, mode_payments_enabled: true },
+    credentials_compatible: true,
+    webhook_configured: true,
+    connectivity_verified: false,
+    payments_available: true,
+    unavailable_reasons: [],
+  },
+  unavailable_reasons: [],
+  ...overrides,
+})
+const providerCapabilities = (allowedScopes = ['live']) => ({
+  allowed_scopes: allowedScopes,
+  commercial: { status: allowedScopes.includes('live') ? 'approved' : 'pending', approved: allowedScopes.includes('live') },
+  test: { authorized: allowedScopes.includes('test'), generator_enabled: true, generator_available: allowedScopes.includes('test') },
+  scope_selection_required: allowedScopes.length > 1,
+  unavailable_reasons: { live: allowedScopes.includes('live') ? [] : ['provider_commercial_approval_required'], test: allowedScopes.includes('test') ? [] : ['empty_leg_test_provider_not_authorized'] },
+})
+
 const entry = (status = 'draft') => ({
   id: 1,
   aircraft,
@@ -109,7 +148,16 @@ beforeEach(() => {
   vi.spyOn(emptyLegApi, 'list').mockResolvedValue(page())
   vi.spyOn(emptyLegApi, 'detail').mockResolvedValue(entry())
   vi.spyOn(emptyLegApi, 'fleet').mockResolvedValue([aircraft])
+  vi.spyOn(emptyLegApi, 'providerCapabilities').mockResolvedValue(providerCapabilities())
+  vi.spyOn(emptyLegApi, 'testInventory').mockRejectedValue(Object.assign(new Error('not a TEST provider'), { status: 403 }))
   vi.spyOn(emptyLegApi, 'aircraftStatus').mockResolvedValue({ approved: true })
+  vi.spyOn(emptyLegApi, 'financialEnvironment').mockResolvedValue({ financial_environment: {
+    aircraft_id: 34, aircraft_scope: 'live', provider_authorized_scope: 'live',
+    provider_test_authorized: false, scope_compatible: true, stripe_mode: 'live',
+    product_configuration: { bookings_enabled: true, payments_enabled: true, mode_payments_enabled: true },
+    publication_eligibility: { aircraft_preflight_eligible: true, reason_codes: [], final_route_and_schedule_validation_required: true },
+    payments_available: true, stripe: { credentials_compatible: true, webhook_configured: true, connectivity_verified: false }, unavailable_reasons: [],
+  } })
   vi.spyOn(emptyLegApi, 'airportZones').mockResolvedValue(
     new Map([
       [10, origin.timezone],
@@ -410,9 +458,17 @@ describe('Empty Legs del proveedor', () => {
   it('registra un borrador con aeronave propia, IDs canónicos e instantes UTC', async () => {
     const router = await open('/operador/empty-legs/nuevo')
     expect(wrapper.get('select[name="aircraft_id"]').text()).toContain('XA-XXX')
+    await wrapper.get('select[name=aircraft_id]').setValue('34')
+    await vi.waitFor(() => expect(emptyLegApi.financialEnvironment).toHaveBeenCalledWith(34))
+    expect(wrapper.get('.el-financial-environment').text()).toContain('Publicación comercial — Stripe LIVE')
+    expect(wrapper.get('.el-financial-environment').text()).toContain('Conectividad con Stripe')
+    expect(wrapper.get('.el-financial-environment').text()).toContain('no garantiza aprobación definitiva')
     expect(wrapper.get('input[name=deposit_percent]').element.value).toBe('50')
     await fillCreation()
     expect(wrapper.text()).toContain('1 h 30 min')
+    expect(wrapper.get('.el-commercial-summary').text()).toContain('1,225.00 MXN')
+    expect(wrapper.get('.el-commercial-summary').text()).toContain('7,350.00 MXN')
+    expect(wrapper.get('.el-commercial-summary').text()).toContain('3,675.00 MXN')
     await submit('Guardar borrador')
     expect(emptyLegApi.save).toHaveBeenCalledWith(
       {
@@ -433,6 +489,201 @@ describe('Empty Legs del proveedor', () => {
     )
     expect(emptyLegApi.transition).not.toHaveBeenCalled()
     expect(router.currentRoute.value.path).toBe('/operador/empty-legs/1')
+  })
+
+
+  it.each([
+    ['test', 'Publicación de prueba — Stripe TEST'],
+    ['live', 'Publicación comercial — Stripe LIVE'],
+  ])('muestra únicamente el modo confirmado %s por Laravel', async (mode, title) => {
+    emptyLegApi.providerCapabilities.mockResolvedValueOnce(providerCapabilities([mode]))
+    if (mode === 'test') emptyLegApi.testInventory.mockResolvedValueOnce(testInventoryPayload())
+    emptyLegApi.financialEnvironment.mockResolvedValueOnce({ financial_environment: {
+      aircraft_id: 34, aircraft_scope: mode, provider_authorized_scope: mode,
+      provider_test_authorized: mode === 'test', scope_compatible: true, stripe_mode: mode,
+      product_configuration: { bookings_enabled: true, payments_enabled: true, mode_payments_enabled: true },
+      publication_eligibility: { aircraft_preflight_eligible: true, reason_codes: [], final_route_and_schedule_validation_required: true },
+      payments_available: mode === 'test', stripe: { credentials_compatible: true, webhook_configured: true, connectivity_verified: false }, unavailable_reasons: [],
+    } })
+    await open('/operador/empty-legs/nuevo')
+    if (mode === 'test') {
+      expect(wrapper.text()).toContain(title)
+      expect(wrapper.find('select[name=aircraft_id]').exists()).toBe(false)
+    } else {
+      await wrapper.get('select[name=aircraft_id]').setValue('34')
+      await vi.waitFor(() => expect(wrapper.text()).toContain(title))
+      expect(wrapper.find('select[name=aircraft_reference_id]').exists()).toBe(false)
+    }
+  })
+
+  it('permite elegir TEST o LIVE solo cuando Laravel devuelve autorización dual', async () => {
+    emptyLegApi.providerCapabilities.mockResolvedValueOnce(providerCapabilities(['live', 'test']))
+    emptyLegApi.testInventory.mockResolvedValueOnce(testInventoryPayload())
+    await open('/operador/empty-legs/nuevo')
+    const scope = wrapper.get('select[name=publication_scope]')
+    expect(scope.findAll('option').map((item) => item.element.value)).toEqual(['', 'live', 'test'])
+    await scope.setValue('test')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Publicación de prueba — Stripe TEST'))
+    expect(wrapper.find('select[name=aircraft_id]').exists()).toBe(false)
+    await scope.setValue('live')
+    await wrapper.get('select[name=aircraft_id]').setValue('34')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Publicación comercial — Stripe LIVE'))
+  })
+
+  it('ignora la respuesta antigua al cambiar rápidamente de aeronave', async () => {
+    const second = { ...aircraft, id: 35, registration: 'XA-YYY' }
+    emptyLegApi.fleet.mockResolvedValueOnce([aircraft, second])
+    let resolveFirst
+    emptyLegApi.financialEnvironment.mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve }))
+      .mockResolvedValueOnce({ financial_environment: { aircraft_id: 35, aircraft_scope: 'live', provider_authorized_scope: 'live', scope_compatible: true, stripe_mode: 'live', product_configuration: {}, publication_eligibility: {}, payments_available: true, stripe: {}, unavailable_reasons: [] } })
+    await open('/operador/empty-legs/nuevo')
+    const select = wrapper.get('select[name="aircraft_id"]')
+    await select.setValue('34')
+    await select.setValue('35')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Publicación comercial — Stripe LIVE'))
+    resolveFirst({ financial_environment: { aircraft_id: 34, aircraft_scope: 'live', provider_authorized_scope: 'live', scope_compatible: false, stripe_mode: null, product_configuration: {}, publication_eligibility: {}, payments_available: false, stripe: {}, unavailable_reasons: ['provider_commercial_approval_required'] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Publicación comercial — Stripe LIVE')
+    expect(wrapper.text()).not.toContain('provider_commercial_approval_required')
+  })
+
+  it.each([401, 403, 404, 503])('muestra error de consulta para HTTP %s con reintento', async (status) => {
+    emptyLegApi.financialEnvironment.mockRejectedValueOnce(Object.assign(new Error('failed'), { status }))
+    await open('/operador/empty-legs/nuevo')
+    await wrapper.get('select[name=aircraft_id]').setValue('34')
+    await vi.waitFor(() => expect(wrapper.get('.el-financial-environment').text()).toContain('Error de consulta'))
+    expect(wrapper.get('.el-financial-environment').text()).toContain(status === 503 ? 'temporalmente' : status === 404 ? 'no encontró' : status === 403 ? 'rechazó el acceso' : 'sesión no está autorizada')
+    expect(wrapper.find('button').exists()).toBe(true)
+  })
+
+  it('distingue ámbito incompatible, pagos indisponibles y preflight no elegible', async () => {
+    emptyLegApi.financialEnvironment.mockResolvedValueOnce({ financial_environment: {
+      aircraft_id: 34, aircraft_scope: 'live', provider_authorized_scope: 'test', provider_test_authorized: true,
+      scope_compatible: false, stripe_mode: 'live', product_configuration: { bookings_enabled: true, payments_enabled: true, mode_payments_enabled: true },
+      publication_eligibility: { aircraft_preflight_eligible: false, reason_codes: ['scope_mismatch'], final_route_and_schedule_validation_required: true },
+      payments_available: false, stripe: { credentials_compatible: false, webhook_configured: false, connectivity_verified: false }, unavailable_reasons: ['stripe_webhook_secret_required'],
+    } })
+    await open('/operador/empty-legs/nuevo')
+    await wrapper.get('select[name=aircraft_id]').setValue('34')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Ámbito incompatible'))
+    expect(wrapper.text()).toContain('Pagos no disponibles')
+    expect(wrapper.text()).toContain('No elegible')
+    expect(wrapper.text()).toContain('stripe_webhook_secret_required')
+    expect(wrapper.find('select[name="aircraft_id"]').exists()).toBe(true)
+  })
+
+
+  it('carga inventario y referencias TEST reales sin aeronave previa y publica con idempotencia', async () => {
+    emptyLegApi.providerCapabilities.mockResolvedValueOnce(providerCapabilities(['test']))
+    emptyLegApi.testInventory.mockResolvedValueOnce(testInventoryPayload({
+      financial_environment: {
+        stripe_mode: 'test', payments_enabled: true, mode_payments_enabled: false,
+        credentials_compatible: true, webhook_configured: false, connectivity_verified: false,
+        payments_available: false, unavailable_reasons: ['empty_legs_test_payments_disabled'],
+      },
+    }))
+    const router = await open('/operador/empty-legs/nuevo')
+    expect(emptyLegApi.testInventory).toHaveBeenCalledOnce()
+    expect(emptyLegApi.fleet).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Gulfstream G280')
+    expect(wrapper.text()).toContain('Publicación de prueba — Stripe TEST')
+    expect(wrapper.text()).toContain('Pagos no disponibles')
+    expect(wrapper.find('select[name=aircraft_id]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Guardar y publicar TEST')
+
+    await wrapper.get('[name=aircraft_reference_id]').setValue('345')
+    expect(wrapper.text()).toContain('Representación TEST reutilizable#456')
+    await chooseAirport(0, origin)
+    await chooseAirport(1, destination)
+    await wrapper.get('[name=departure_at]').setValue('2070-06-10T10:00:00')
+    await wrapper.get('[name=arrival_at]').setValue('2070-06-10T12:30:00')
+    await wrapper.get('[name=booking_deadline_at]').setValue('2070-06-10T08:00:00')
+    await wrapper.get('[name=price_per_seat_minor]').setValue('2,450.00')
+    await wrapper.get('[name=offered_seats]').setValue(3)
+    await submit('Guardar y publicar TEST')
+    const [fields, id, options] = emptyLegApi.save.mock.calls.at(-1)
+    expect(id).toBeUndefined()
+    expect(fields).toMatchObject({ aircraft_reference_id: 345, offered_seats: 3, price_per_seat_minor: 245000 })
+    expect(fields).not.toHaveProperty('aircraft_id')
+    expect(options.headers['Idempotency-Key']).toMatch(/^empty-leg-|^[0-9a-f-]{36}$/i)
+    expect(emptyLegApi.transition).toHaveBeenCalledWith(1, 'publish')
+    expect(router.currentRoute.value.path).toBe('/operador/empty-legs/1')
+  })
+
+  it('deshabilita generación TEST cuando Laravel informa feature flag apagada', async () => {
+    emptyLegApi.providerCapabilities.mockResolvedValueOnce(providerCapabilities(['test']))
+    emptyLegApi.testInventory.mockResolvedValueOnce(testInventoryPayload({
+      feature_enabled: false,
+      generator_available: false,
+      unavailable_reasons: ['empty_leg_test_auto_inventory_disabled'],
+    }))
+    await open('/operador/empty-legs/nuevo')
+    expect(wrapper.text()).toContain('empty_leg_test_auto_inventory_disabled')
+    expect(button('Guardar borrador TEST').element.disabled).toBe(true)
+    expect(button('Guardar y publicar TEST').element.disabled).toBe(true)
+    expect(emptyLegApi.save).not.toHaveBeenCalled()
+  })
+
+  it('consulta únicamente la flota LIVE para el proveedor comercial sin TEST', async () => {
+    await open('/operador/empty-legs/nuevo')
+    expect(emptyLegApi.testInventory).not.toHaveBeenCalled()
+    expect(emptyLegApi.fleet).toHaveBeenCalledOnce()
+    expect(wrapper.get('select[name=aircraft_id]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('synthetic-light-jet-v1')
+  })
+
+  it('conserva la clave de idempotencia en reintento de igual contenido y la cambia al cambiar escenario', async () => {
+    emptyLegApi.providerCapabilities.mockResolvedValueOnce(providerCapabilities(['test']))
+    emptyLegApi.testInventory.mockResolvedValueOnce(testInventoryPayload())
+    await open('/operador/empty-legs/nuevo')
+    await wrapper.get('[name=aircraft_reference_id]').setValue('345')
+    await chooseAirport(0, origin); await chooseAirport(1, destination)
+    await wrapper.get('[name=departure_at]').setValue('2070-06-10T10:00:00')
+    await wrapper.get('[name=arrival_at]').setValue('2070-06-10T12:30:00')
+    await wrapper.get('[name=booking_deadline_at]').setValue('2070-06-10T08:00:00')
+    await wrapper.get('[name=price_per_seat_minor]').setValue('2,450.00')
+    emptyLegApi.save.mockRejectedValueOnce(Object.assign(new Error('temporary'), { status: 503 }))
+    await submit('Guardar borrador TEST')
+    const firstKey = emptyLegApi.save.mock.calls.at(-1)[2].headers['Idempotency-Key']
+    await submit('Guardar borrador TEST')
+    expect(emptyLegApi.save.mock.calls.at(-1)[2].headers['Idempotency-Key']).toBe(firstKey)
+  })
+
+  it('muestra etiquetas de ámbito solo cuando el backend las incluye', async () => {
+    emptyLegApi.list.mockResolvedValue(page([{ ...entry(), is_test: true, financial_scope: 'test' }]))
+    await open('/operador/empty-legs')
+    expect(wrapper.get('.el-scope-badge').text()).toBe('TEST')
+    emptyLegApi.detail.mockResolvedValue({ ...entry(), is_test: false, financial_scope: 'live' })
+    await open('/operador/empty-legs/1')
+    expect(wrapper.get('.el-scope-badge').text()).toBe('LIVE')
+  })
+
+  it('recalculates per-seat and total deposit values when price, seats, or percentage change', async () => {
+    await open('/operador/empty-legs/nuevo')
+    await wrapper.get('[name=price_per_seat_minor]').setValue('2,450.00')
+    await wrapper.get('[name=offered_seats]').setValue(3)
+    await wrapper.get('[name=deposit_percent]').setValue(50)
+
+    const summary = wrapper.get('.el-commercial-summary')
+    expect(summary.text()).toContain('1,225.00 MXN')
+    expect(summary.text()).toContain('7,350.00 MXN')
+    expect(summary.text()).toContain('3,675.00 MXN')
+
+    await wrapper.get('[name=deposit_percent]').setValue(25)
+    await wrapper.get('[name=offered_seats]').setValue(4)
+    expect(summary.text()).toContain('612.50 MXN')
+    expect(summary.text()).toContain('1,837.50 MXN')
+    expect(summary.text()).toContain('9,800.00 MXN')
+    expect(summary.text()).toContain('2,450.00 MXN')
+  })
+
+  it('states that the authorized provider inventory is empty without fabricating TEST aircraft', async () => {
+    emptyLegApi.fleet.mockResolvedValue([])
+    await open('/operador/empty-legs/nuevo')
+    expect(wrapper.text()).toContain('Laravel no devolvió aeronaves comerciales para este proveedor.')
+    expect(wrapper.text()).toContain('no reclasifica ni genera aeronaves LIVE')
+    expect(wrapper.get('select[name="aircraft_id"]').findAll('option')).toHaveLength(1)
+    expect(button('Guardar borrador').element.disabled).toBe(true)
   })
 
   it('encadena alta y publicación una vez incluso ante doble envío', async () => {
@@ -464,7 +715,7 @@ describe('Empty Legs del proveedor', () => {
       Object.assign(new Error('Aeronave no disponible.'), { status: 409 }),
     )
     await submit('Guardar y publicar')
-    expect(wrapper.text()).toContain('El registro se guardó.')
+    expect(wrapper.text()).toContain('El borrador se guardó, pero la publicación falló.')
     expect(wrapper.text()).toContain('Aeronave no disponible.')
     expect(emptyLegApi.save).toHaveBeenCalledTimes(1)
     await router.push('/operador/empty-legs/1/editar')
@@ -513,7 +764,7 @@ describe('Empty Legs del proveedor', () => {
 
   it.each([
     [403, 'Solo un proveedor aprobado'],
-    [404, 'Este vuelo ya no está disponible o no tienes acceso a él.'],
+    [404, 'La autorización o el inventario TEST ya no está disponible en Laravel.'],
     [401, 'Tu sesión terminó'],
     [500, 'El servidor no pudo'],
     [undefined, 'No se pudo conectar'],
@@ -571,7 +822,6 @@ describe('unidades menores y zona aeroportuaria', () => {
     await wrapper.get('[name=booking_deadline_at]').setValue('2070-06-10T08:00:00')
     await wrapper.get('[name=price_per_seat_minor]').setValue('2,450.00')
     await wrapper.get('[name=offered_seats]').setValue(3)
-    expect(wrapper.text()).not.toContain('Laravel')
     expect(wrapper.text()).not.toContain('America/Mexico_City')
     await submit('Guardar borrador')
 

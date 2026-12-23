@@ -5,7 +5,6 @@ export const financialAccessApi = {
   administrators: (page = 1) => api.get('/admin/financial-permissions/admins', { query: { page } }),
   financialEnvironment: () => api.get('/admin/financial-environment'),
   clients: (page = 1) => api.get('/admin/clientes', { query: { page } }),
-  providersDirectory: (page = 1) => api.get('/admin/providers', { query: { page } }),
   forUser: (id) => api.get(`/admin/users/${encodeURIComponent(id)}/financial-permissions`),
   audit: (id) => api.get(`/admin/users/${encodeURIComponent(id)}/financial-permissions/audit`),
   testAudit: (query = {}) => api.get('/admin/empty-legs/test-access/audit', { query }),
@@ -24,7 +23,7 @@ export const financialAccessApi = {
   revokeAccount: (id, reason) => api.post(
     `/admin/empty-legs/test-access/accounts/${encodeURIComponent(id)}/revoke`, { reason },
   ),
-  testProviders: (query = {}) => api.get('/admin/empty-legs/test-access/providers', { query }),
+  testProviders: (page = 1) => api.get('/admin/empty-legs/test-access/providers', { query: { page } }),
   authorizeProvider: (provider_id, reason) => api.post('/admin/empty-legs/test-access/providers', { provider_id, reason }),
   revokeProvider: (id, reason) => api.post(
     `/admin/empty-legs/test-access/providers/${encodeURIComponent(id)}/revoke`, { reason },

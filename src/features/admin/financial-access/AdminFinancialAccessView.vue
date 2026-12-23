@@ -32,6 +32,7 @@ const administratorsLoaded = ref(false)
 const administratorsIssue = ref('')
 const accountsLoaded = ref(false)
 const providersLoaded = ref(false)
+const providersIssue = ref('')
 const auditLoaded = ref(false)
 const accounts = ref([])
 const providers = ref([])
@@ -105,25 +106,25 @@ function financialEnvironmentError(error) {
 function isFinancialEnvironmentContract(value) {
   const status = value?.financial_environment
   const modeState = (mode) => {
-    const configuration = status?.configuration?.[`stripe_${mode}`]
-    const availability = status?.availability?.[`stripe_${mode}`]
+    const configuration = status?.mode_configuration?.[`stripe_${mode}`]
+    const availability = status?.availability_by_mode?.[`stripe_${mode}`]
     return configuration && typeof configuration.credentials_compatible === 'boolean'
       && typeof configuration.webhook_configured === 'boolean'
       && typeof configuration.connectivity_verified === 'boolean'
       && availability && typeof availability.configured === 'boolean'
       && typeof availability.empty_legs === 'boolean'
       && typeof availability.charter === 'boolean'
-      && Array.isArray(status?.unavailable_reasons?.[mode])
+      && Array.isArray(status?.unavailable_reasons_by_mode?.[mode])
   }
   return Boolean(status && typeof status === 'object'
     && ['live', 'unknown'].includes(status.environment)
     && status.stripe_mode_allowed === 'per_booking'
     && status.products && typeof status.products.charter === 'boolean'
     && typeof status.products.empty_legs === 'boolean'
-    && status.availability && modeState('test') && modeState('live')
-    && status.configuration && typeof status.configuration.operational === 'boolean'
-    && typeof status.configuration.database_driver === 'string'
-    && typeof status.configuration.test_live_isolated_by_persisted_reservation_scope === 'boolean')
+    && status.availability_by_mode && modeState('test') && modeState('live')
+    && status.mode_configuration && typeof status.mode_configuration.operational === 'boolean'
+    && typeof status.mode_configuration.database_driver === 'string'
+    && typeof status.mode_configuration.test_live_isolated_by_persisted_reservation_scope === 'boolean')
 }
 
 function permissionCode(permission) { return permission?.code || permission?.permission_code || '' }
@@ -134,6 +135,16 @@ function hasPermission(code) {
 }
 function testAccountForUser(userId) { return accounts.value.find((row) => Number(row.user_id || row.user?.id) === Number(userId)) }
 function testProviderForId(providerId) { return providers.value.find((row) => Number(row.provider_id || row.provider?.id) === Number(providerId)) }
+function providerTestAuthorizationStatus(provider) {
+  if (provider?.authorization_status === 'active' || provider?.active === true) return 'Activa'
+  if (provider?.authorization_status === 'revoked' || provider?.active === false) return 'Revocada'
+  return 'Sin autorización'
+}
+function providerScopesLabel(provider) {
+  return Array.isArray(provider?.allowed_scopes) && provider.allowed_scopes.length
+    ? provider.allowed_scopes.map((scope) => scope.toUpperCase()).join(' + ')
+    : 'Sin ámbitos'
+}
 
 async function paginatedUsers() {
   const all = []
@@ -142,20 +153,6 @@ async function paginatedUsers() {
     const response = await api.administrators(page)
     const pageValue = response.administrators
     all.push(...rows(response, 'administrators'))
-    const lastPage = Number(pageValue?.last_page || pageValue?.meta?.last_page || response.meta?.last_page || page)
-    if (page >= lastPage) break
-    page += 1
-  }
-  return all
-}
-
-async function paginatedProviders() {
-  const all = []
-  let page = 1
-  while (page <= 100) {
-    const response = await api.providersDirectory(page)
-    const pageValue = response.providers
-    all.push(...rows(response, 'providers'))
     const lastPage = Number(pageValue?.last_page || pageValue?.meta?.last_page || response.meta?.last_page || page)
     if (page >= lastPage) break
     page += 1
@@ -177,6 +174,20 @@ async function paginatedClients() {
   return all
 }
 
+async function paginatedTestProviders() {
+  const all = []
+  let page = 1
+  while (page <= 100) {
+    const response = await api.testProviders(page)
+    const pageValue = response.providers
+    all.push(...rows(response, 'providers'))
+    const lastPage = Number(pageValue?.last_page || pageValue?.meta?.last_page || response.meta?.last_page || page)
+    if (page >= lastPage) break
+    page += 1
+  }
+  return all
+}
+
 async function loadCapabilities() {
   capabilityReady.value = false
   capabilities.value = null
@@ -190,6 +201,7 @@ async function load() {
   if (loading.value || busy.value) return
   loading.value = true
   error.value = ''
+  providersIssue.value = ''
   notice.value = ''
   try {
     await loadCapabilities()
@@ -198,7 +210,7 @@ async function load() {
       canViewPermissions.value ? api.catalog() : Promise.resolve(null),
       canViewPermissions.value ? api.financialEnvironment() : Promise.resolve(null),
       testAccessCapability(capabilities.value, 'account', 'read') ? api.testAccounts() : Promise.resolve(null),
-      testAccessCapability(capabilities.value, 'provider', 'read') ? api.testProviders() : Promise.resolve(null),
+      testAccessCapability(capabilities.value, 'provider', 'read') ? paginatedTestProviders() : Promise.resolve(null),
       cap('can_view_test_access_audit') ? api.testAudit() : Promise.resolve(null),
     ])
     catalogLoaded.value = catalogResult.status === 'fulfilled' && Boolean(catalogResult.value)
@@ -214,14 +226,17 @@ async function load() {
         : ''
     accountsLoaded.value = accountsResult.status === 'fulfilled' && Boolean(accountsResult.value)
     providersLoaded.value = providersResult.status === 'fulfilled' && Boolean(providersResult.value)
+    providersIssue.value = providersResult.status === 'rejected'
+      ? financialAccessError(providersResult.reason)
+      : ''
     auditLoaded.value = auditResult.status === 'fulfilled' && Boolean(auditResult.value)
     users.value = usersResult.status === 'fulfilled' && usersResult.value ? usersResult.value : []
     catalog.value = catalogLoaded.value ? rows(catalogResult.value, 'permissions') : []
     financialEnvironment.value = environmentLoaded.value ? environmentResult.value.financial_environment : null
     accounts.value = accountsLoaded.value ? rows(accountsResult.value, 'accounts') : []
-    providers.value = providersLoaded.value ? rows(providersResult.value, 'providers') : []
+    providers.value = providersLoaded.value ? providersResult.value : []
     directoryClients.value = []
-    directoryProviders.value = []
+    directoryProviders.value = providers.value
     accessAudit.value = auditLoaded.value ? rows(auditResult.value, 'audit') : []
     if (environmentResult.status === 'rejected') {
       error.value = financialEnvironmentError(environmentResult.reason)
@@ -244,16 +259,6 @@ async function load() {
   }
 }
 
-async function loadProviderDirectory() {
-  if (!canReadProviders.value) return []
-  try {
-    return await paginatedProviders()
-  } catch (caught) {
-    error.value = financialAccessError(caught)
-    throw caught
-  }
-}
-
 async function loadEligibleClients() {
   if (!canReadAccounts.value || directoryClients.value.length) return
   try {
@@ -267,9 +272,6 @@ async function switchTab(nextTab) {
   tab.value = nextTab
   error.value = ''
   if (nextTab === 'accounts') await loadEligibleClients()
-  if (nextTab === 'providers' && canReadProviders.value && !directoryProviders.value.length) {
-    directoryProviders.value = await loadProviderDirectory()
-  }
 }
 
 async function selectUser(user) {
@@ -303,8 +305,10 @@ async function refreshAfterMutation() {
     accountsLoaded.value = true
   }
   if (testAccessCapability(capabilities.value, 'provider', 'read')) {
-    providers.value = rows(await api.testProviders(), 'providers')
+    providers.value = await paginatedTestProviders()
+    directoryProviders.value = providers.value
     providersLoaded.value = true
+    providersIssue.value = ''
   }
   if (cap('can_view_test_access_audit')) {
     accessAudit.value = rows(await api.testAudit(), 'audit')
@@ -373,7 +377,7 @@ async function changeTestAccess(kind, candidate, existing) {
         ? api.revokeAccount(existing.id, reason.value.trim())
         : api.authorizeAccount(candidate.id, reason.value.trim())
       return revoke
-        ? api.revokeProvider(existing.id, reason.value.trim())
+        ? api.revokeProvider(existing.authorization_id || existing.id, reason.value.trim())
         : api.authorizeProvider(candidate.provider_id || candidate.id, reason.value.trim())
     },
   })
@@ -417,7 +421,7 @@ onMounted(() => {
         <article><span>Revocaciones de clientes TEST</span><strong>{{ canReadAccounts ? accounts.filter((row) => row.active === false).length : 'Sin acceso' }}</strong></article>
         <article><span>Revocaciones de proveedores TEST</span><strong>{{ canReadProviders ? providers.filter((row) => row.active === false).length : 'Sin acceso' }}</strong></article>
       </section>
-      <section class="surface summary-environment"><div><span>Entorno informado</span><strong>{{ environmentLoaded ? environmentMode.toUpperCase() : 'No disponible' }}</strong></div><div><span>Selección Stripe</span><strong>{{ environmentLoaded ? 'Por reservación' : 'No disponible' }}</strong></div><div><span>Stripe TEST</span><strong>{{ environmentLoaded ? boolStatus(environment.availability?.stripe_test?.configured) : 'No disponible' }}</strong></div><div><span>Stripe LIVE</span><strong>{{ environmentLoaded ? boolStatus(environment.availability?.stripe_live?.configured) : 'No disponible' }}</strong></div></section>
+      <section class="surface summary-environment"><div><span>Entorno informado</span><strong>{{ environmentLoaded ? environmentMode.toUpperCase() : 'No disponible' }}</strong></div><div><span>Selección Stripe</span><strong>{{ environmentLoaded ? 'Por reservación' : 'No disponible' }}</strong></div><div><span>Stripe TEST</span><strong>{{ environmentLoaded ? boolStatus(environment.availability_by_mode?.stripe_test?.configured) : 'No disponible' }}</strong></div><div><span>Stripe LIVE</span><strong>{{ environmentLoaded ? boolStatus(environment.availability_by_mode?.stripe_live?.configured) : 'No disponible' }}</strong></div></section>
       <nav v-if="cap('can_view_payments') || cap('can_view_refunds') || cap('can_reconcile_payments') || cap('can_reconcile_refunds')" class="related-links" aria-label="Módulos financieros autorizados"><span>Módulos Empty Legs autorizados:</span><RouterLink v-if="cap('can_view_payments') || cap('can_reconcile_payments')" to="/admin/empty-legs/finanzas/pagos">Pagos y conciliación</RouterLink><RouterLink v-if="cap('can_view_refunds') || cap('can_reconcile_refunds')" to="/admin/empty-legs/finanzas/reembolsos">Devoluciones y conciliación</RouterLink></nav>
       <p class="muted">Las métricas administrativas y la disponibilidad financiera se muestran por separado y solo con respuestas de Laravel.</p>
     </template>
@@ -429,16 +433,16 @@ onMounted(() => {
         <p class="notice booking-mode-note">Laravel determina el modo Stripe según la clasificación de cada reservación.</p>
         <div class="environment-grid stripe-modes">
           <article v-for="mode in [{key:'test', label:'STRIPE TEST', badge:'test-badge'},{key:'live', label:'STRIPE LIVE', badge:'live-badge'}]" :key="mode.key" class="environment-card stripe-mode-card">
-            <header><div><p class="eyebrow">ENTORNO {{ mode.key === 'test' ? 'DE PRUEBAS' : 'COMERCIAL' }}</p><h2>{{ mode.label }}</h2></div><span class="badge" :class="mode.badge">{{ boolStatus(environment.availability?.[`stripe_${mode.key}`]?.configured) }}</span></header>
+            <header><div><p class="eyebrow">ENTORNO {{ mode.key === 'test' ? 'DE PRUEBAS' : 'COMERCIAL' }}</p><h2>{{ mode.label }}</h2></div><span class="badge" :class="mode.badge">{{ boolStatus(environment.availability_by_mode?.[`stripe_${mode.key}`]?.configured) }}</span></header>
             <dl>
-              <dt>Compatibilidad de credenciales</dt><dd>{{ compatibilityStatus(environment.configuration?.[`stripe_${mode.key}`]?.credentials_compatible) }}</dd>
-              <dt>Webhook</dt><dd>{{ environment.configuration?.[`stripe_${mode.key}`]?.webhook_configured === true ? 'Configurado' : 'No disponible' }}</dd>
-              <dt>Conectividad verificada</dt><dd>{{ connectivityStatus(environment.configuration?.[`stripe_${mode.key}`]?.connectivity_verified) }}</dd>
-              <dt>Estado de configuración</dt><dd>{{ boolStatus(environment.availability?.[`stripe_${mode.key}`]?.configured) }}</dd>
-              <dt>Empty Legs</dt><dd>{{ boolStatus(environment.availability?.[`stripe_${mode.key}`]?.empty_legs) }}</dd>
-              <dt>Charter</dt><dd>{{ boolStatus(environment.availability?.[`stripe_${mode.key}`]?.charter) }}</dd>
+              <dt>Compatibilidad de credenciales</dt><dd>{{ compatibilityStatus(environment.mode_configuration?.[`stripe_${mode.key}`]?.credentials_compatible) }}</dd>
+              <dt>Webhook</dt><dd>{{ environment.mode_configuration?.[`stripe_${mode.key}`]?.webhook_configured === true ? 'Configurado' : 'No disponible' }}</dd>
+              <dt>Conectividad verificada</dt><dd>{{ connectivityStatus(environment.mode_configuration?.[`stripe_${mode.key}`]?.connectivity_verified) }}</dd>
+              <dt>Estado de configuración</dt><dd>{{ boolStatus(environment.availability_by_mode?.[`stripe_${mode.key}`]?.configured) }}</dd>
+              <dt>Empty Legs</dt><dd>{{ boolStatus(environment.availability_by_mode?.[`stripe_${mode.key}`]?.empty_legs) }}</dd>
+              <dt>Charter</dt><dd>{{ boolStatus(environment.availability_by_mode?.[`stripe_${mode.key}`]?.charter) }}</dd>
             </dl>
-            <div class="mode-reasons"><h3>Motivos de indisponibilidad</h3><ul v-if="environment.unavailable_reasons?.[mode.key]?.length"><li v-for="reason in environment.unavailable_reasons[mode.key]" :key="reason">{{ reason }}</li></ul><p v-else class="muted">Sin motivos reportados por Laravel.</p></div>
+            <div class="mode-reasons"><h3>Motivos de indisponibilidad</h3><ul v-if="environment.unavailable_reasons_by_mode?.[mode.key]?.length"><li v-for="reason in environment.unavailable_reasons_by_mode[mode.key]" :key="reason">{{ reason }}</li></ul><p v-else class="muted">Sin motivos reportados por Laravel.</p></div>
           </article>
         </div>
         <p class="muted">Esta vista solo informa el contrato de Laravel. No habilita pagos ni modifica la clasificación de reservaciones existentes.</p>
@@ -487,19 +491,29 @@ onMounted(() => {
     <section v-else-if="tab === 'accounts' || tab === 'providers'" class="surface">
       <span class="badge">ENTORNO TEST</span>
       <p class="muted">Una autorización TEST no cambia reservaciones, aeronaves, publicaciones ni contratos LIVE.</p>
-      <p v-if="tab === 'accounts' && !canReadAccounts || tab === 'providers' && !canReadProviders" class="muted">Laravel no confirmó capacidad de consulta para esta sección.</p>
+      <p v-if="tab === 'providers' && loading" class="muted" role="status">Cargando directorio de proveedores TEST…</p>
+      <p v-else-if="tab === 'accounts' && !canReadAccounts || tab === 'providers' && !testAccessCapability(capabilities, 'provider', 'read')" class="muted">Sin permiso: Laravel no confirmó capacidad de consulta para esta sección.</p>
+      <p v-else-if="tab === 'providers' && !providersLoaded && providersIssue" class="error" role="alert">Error al consultar el directorio TEST: {{ providersIssue }}</p>
+      <p v-else-if="tab === 'providers' && providersLoaded && !providerCandidates.length" class="muted" role="status">Consulta completada: no hay proveedores elegibles para administrar acceso TEST.</p>
+      <p v-else-if="tab === 'providers' && providersLoaded" class="muted" role="status">Directorio disponible: {{ providerCandidates.length }} proveedores.</p>
       <input v-model="query" aria-label="Buscar cuenta" placeholder="Buscar por nombre, correo o ID">
       <label class="reason">Motivo obligatorio<textarea v-model="reason" minlength="5" maxlength="500" placeholder="Motivo de autorización o revocación"></textarea></label>
-      <div class="table-wrap"><table><thead><tr><th>ID</th><th>Cuenta</th><th>Estado</th><th>TEST</th><th>Responsable</th><th>Motivo</th><th>Fecha</th><th>Acción</th></tr></thead><tbody>
+      <div class="table-wrap"><table><thead><tr><th>ID</th><th>{{ tab === 'providers' ? 'Proveedor' : 'Cuenta' }}</th><th>Estado comercial</th><th>Autorización TEST</th><th v-if="tab === 'providers'">Ámbitos</th><th v-if="tab === 'providers'">Flota comercial</th><th v-if="tab === 'providers'">Aeronaves sintéticas</th><th v-if="tab === 'providers'">Trazabilidad TEST</th><th v-if="tab === 'providers'">Publicaciones LIVE / TEST</th><th>Responsable TEST</th><th>Motivo TEST</th><th>Fecha TEST</th><th>Acción</th></tr></thead><tbody>
         <tr v-for="candidate in (tab === 'accounts' ? accountCandidates : providerCandidates)" :key="candidate.id || candidate.provider_id">
-          <td>{{ candidate.provider_id || candidate.id }}</td><td>{{ candidate.name || candidate.company_name || candidate.email || '—' }}</td><td>{{ candidate.status || candidate.estado || candidate.approval_status || '—' }}</td>
-          <td>{{ (tab === 'accounts' ? testAccountForUser(candidate.id) : testProviderForId(candidate.provider_id || candidate.id))?.active ? 'Autorizado' : 'Sin autorización' }}</td>
+          <td>{{ candidate.provider_id || candidate.id }}</td><td>{{ candidate.name || candidate.company_name || candidate.email || '—' }}</td><td>{{ candidate.approval_status || candidate.status || candidate.estado || '—' }}</td>
+          <td>{{ tab === 'accounts' ? (testAccountForUser(candidate.id)?.active ? 'Activa' : testAccountForUser(candidate.id) ? 'Revocada' : 'Sin autorización') : providerTestAuthorizationStatus(candidate) }}</td>
+          <td v-if="tab === 'providers'">{{ providerScopesLabel(candidate) }}</td>
+          <td v-if="tab === 'providers'">{{ candidate.aircraft_metrics?.commercial ?? '—' }}</td>
+          <td v-if="tab === 'providers'">{{ candidate.aircraft_metrics?.synthetic_test ?? '—' }}</td>
+          <td v-if="tab === 'providers'"><div v-for="aircraft in candidate.synthetic_aircraft || []" :key="aircraft.id">#{{ aircraft.id }} · {{ aircraft.manufacturer }} {{ aircraft.model }}<small v-if="aircraft.test_source_aircraft"> ← origen #{{ aircraft.test_source_aircraft.id }} · {{ aircraft.test_source_aircraft.manufacturer }} {{ aircraft.test_source_aircraft.model }}</small><small v-else> ← sin trazabilidad de origen (representación anterior)</small></div><span v-if="!candidate.synthetic_aircraft?.length">—</span></td>
+          <td v-if="tab === 'providers'">{{ candidate.commercial_publication_count ?? '—' }} / {{ candidate.test_publication_count ?? '—' }}</td>
           <td>{{ actorName(tab === 'accounts' ? testAccountForUser(candidate.id) || {} : testProviderForId(candidate.provider_id || candidate.id) || {}) }}</td>
           <td>{{ (tab === 'accounts' ? testAccountForUser(candidate.id) : testProviderForId(candidate.provider_id || candidate.id))?.reason || '—' }}</td>
           <td>{{ date((tab === 'accounts' ? testAccountForUser(candidate.id) : testProviderForId(candidate.provider_id || candidate.id))?.updated_at) }}</td>
           <td><button type="button" :disabled="busy || (tab === 'accounts' ? !(testAccountForUser(candidate.id)?.active ? canRevokeAccounts : canAuthorizeAccounts) : !(testProviderForId(candidate.provider_id || candidate.id)?.active ? canRevokeProviders : canAuthorizeProviders))" @click="changeTestAccess(tab === 'accounts' ? 'account' : 'provider', candidate, tab === 'accounts' ? testAccountForUser(candidate.id) : testProviderForId(candidate.provider_id || candidate.id))">{{ (tab === 'accounts' ? testAccountForUser(candidate.id) : testProviderForId(candidate.provider_id || candidate.id))?.active ? 'Revocar TEST' : 'Autorizar TEST' }}</button></td>
         </tr>
-        <tr v-if="!(tab === 'accounts' ? accountCandidates : providerCandidates).length"><td colspan="8">Sin candidatos disponibles o sin acceso de consulta.</td></tr>
+        <tr v-if="tab === 'accounts' && !accountCandidates.length"><td colspan="8">Sin clientes elegibles o sin acceso de consulta.</td></tr>
+        <tr v-if="tab === 'providers' && !providerCandidates.length && canReadProviders"><td colspan="13">La consulta autorizada no devolvió proveedores.</td></tr>
       </tbody></table></div>
     </section>
 

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   auth: { user: { id: 1 } },
   api: {
     capabilities: vi.fn(), administrators: vi.fn(), financialEnvironment: vi.fn(), clients: vi.fn(), catalog: vi.fn(), forUser: vi.fn(), audit: vi.fn(),
-    testAccounts: vi.fn(), testProviders: vi.fn(), testAudit: vi.fn(), providersDirectory: vi.fn(),
+    testAccounts: vi.fn(), testProviders: vi.fn(), testAudit: vi.fn(),
     assign: vi.fn(), revoke: vi.fn(), authorizeAccount: vi.fn(), revokeAccount: vi.fn(),
     authorizeProvider: vi.fn(), revokeProvider: vi.fn(),
   },
@@ -50,13 +50,13 @@ function environmentContract({ test = true, live = false, testConnectivity = fal
   return { financial_environment: {
     environment: 'unknown', stripe_mode_allowed: 'per_booking',
     products: { charter: true, empty_legs: true },
-    availability: { stripe_test: availability(test), stripe_live: availability(live) },
-    configuration: {
+    availability_by_mode: { stripe_test: availability(test), stripe_live: availability(live) },
+    mode_configuration: {
       database_driver: 'pgsql', test_live_isolated_by_persisted_reservation_scope: true,
       operational: false,
       stripe_test: mode(test, testConnectivity), stripe_live: mode(live, liveConnectivity),
     },
-    unavailable_reasons: {
+    unavailable_reasons_by_mode: {
       test: test ? [] : ['stripe_test_credentials_incompatible'],
       live: live ? [] : ['stripe_live_credentials_incompatible'],
     },
@@ -76,9 +76,8 @@ function resolveDefaultApi() {
   mocks.api.forUser.mockResolvedValue({ assignments: [] })
   mocks.api.audit.mockResolvedValue({ audit: [] })
   mocks.api.testAccounts.mockResolvedValue({ accounts: [] })
-  mocks.api.testProviders.mockResolvedValue({ providers: [] })
+  mocks.api.testProviders.mockResolvedValue({ providers: { data: [{ id: 44, provider_id: 44, company_name: 'Proveedor comercial sin TEST', approval_status: 'approved', access_enabled: true, active: null, authorization_status: 'not_authorized', aircraft_metrics: { commercial: 2, synthetic_test: 0 }, commercial_publication_count: 3, test_publication_count: 0 }], current_page: 1, last_page: 1 } })
   mocks.api.testAudit.mockResolvedValue({ audit: [] })
-  mocks.api.providersDirectory.mockResolvedValue({ providers: { data: [{ id: 44, provider_id: 44, company_name: 'Proveedor TEST' }], current_page: 1, last_page: 1 } })
   mocks.api.assign.mockResolvedValue({ success: true })
   mocks.api.revoke.mockResolvedValue({ success: true })
   mocks.api.authorizeAccount.mockResolvedValue({ success: true })
@@ -202,6 +201,71 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     await action.trigger('click')
     expect(mocks.api.authorizeProvider).not.toHaveBeenCalled()
     expect(mocks.api.authorizeAccount).not.toHaveBeenCalled()
+  })
+
+  it('shows commercial providers without existing TEST access from the TEST directory endpoint', async () => {
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(5)').trigger('click')
+    expect(wrapper.text()).toContain('Directorio disponible: 1 proveedores.')
+    expect(wrapper.text()).toContain('Proveedor comercial sin TEST')
+    expect(wrapper.text()).toContain('Sin autorización')
+    expect(wrapper.text()).toContain('2')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Autorizar TEST' && !button.element.disabled)).toBe(true)
+    expect(mocks.api.testProviders).toHaveBeenCalledWith(1)
+  })
+
+  it('distinguishes missing, active, and revoked TEST authorizations', async () => {
+    mocks.api.testProviders.mockResolvedValueOnce({ providers: { data: [
+      { id: 44, provider_id: 44, company_name: 'Sin TEST', active: null, authorization_status: 'not_authorized' },
+      { id: 45, provider_id: 45, company_name: 'TEST activa', active: true, authorization_status: 'active' },
+      { id: 46, provider_id: 46, company_name: 'TEST revocada', active: false, authorization_status: 'revoked', authorization_id: 946 },
+    ], current_page: 1, last_page: 1 } })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(5)').trigger('click')
+    const statuses = wrapper.findAll('tbody tr').slice(0, 3).map((row) => row.element.children[3].textContent)
+    expect(statuses).toEqual(['Sin autorización', 'Activa', 'Revocada'])
+  })
+
+  it('revokes TEST provider access using the authorization record ID from the directory row', async () => {
+    mocks.api.testProviders.mockResolvedValueOnce({ providers: { data: [{
+      id: 44, provider_id: 44, company_name: 'Proveedor con TEST', active: true,
+      authorization_id: 908, reason: 'Autorizado',
+    }], current_page: 1, last_page: 1 } })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(5)').trigger('click')
+    await wrapper.get('textarea').setValue('Se cierra la prueba TEST')
+    await wrapper.findAll('button').find((button) => button.text() === 'Revocar TEST').trigger('click')
+    await flushPromises()
+    expect(mocks.api.revokeProvider).toHaveBeenCalledWith(908, 'Se cierra la prueba TEST')
+  })
+
+  it('loads provider candidate pages returned by the authorized TEST directory', async () => {
+    mocks.api.testProviders
+      .mockResolvedValueOnce({ providers: { data: [{ id: 44, provider_id: 44, company_name: 'Proveedor página uno' }], current_page: 1, last_page: 2 } })
+      .mockResolvedValueOnce({ providers: { data: [{ id: 45, provider_id: 45, company_name: 'Proveedor página dos' }], current_page: 2, last_page: 2 } })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(5)').trigger('click')
+    expect(wrapper.text()).toContain('Proveedor página uno')
+    expect(wrapper.text()).toContain('Proveedor página dos')
+    expect(mocks.api.testProviders).toHaveBeenCalledWith(2)
+  })
+
+  it('distinguishes a confirmed empty provider directory from a read error and missing permission', async () => {
+    mocks.api.testProviders.mockResolvedValueOnce({ providers: { data: [], current_page: 1, last_page: 1 } })
+    const empty = await view()
+    await empty.get('nav button:nth-child(5)').trigger('click')
+    expect(empty.text()).toContain('no hay proveedores elegibles')
+
+    mocks.api.testProviders.mockRejectedValueOnce(Object.assign(new Error('backend unavailable'), { status: 503 }))
+    const failed = await view()
+    await failed.get('nav button:nth-child(5)').trigger('click')
+    expect(failed.get('[role=alert]').text()).toContain('Error al consultar el directorio TEST')
+
+    mocks.api.capabilities.mockResolvedValue({ capabilities: { can_view_test_providers: false } })
+    const denied = await view()
+    await denied.get('nav button:nth-child(5)').trigger('click')
+    expect(denied.text()).toContain('Sin permiso')
+    expect(mocks.api.testProviders).toHaveBeenCalledTimes(2)
   })
 
   it('revokes an active TEST client authorization using its persisted authorization ID', async () => {

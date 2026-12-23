@@ -274,13 +274,65 @@
 }
 .el-commercial-summary {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 0.65rem;
   margin-bottom: 0.85rem;
   padding: 0.8rem 0.9rem;
   border: 1px solid var(--el-border);
   border-radius: 0.75rem;
   background: var(--el-tint);
+}
+.el-financial-environment {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0 0 1.2rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--el-border);
+  border-left: 3px solid var(--el-gold);
+  border-radius: 0.75rem;
+  background: #fff;
+}
+.el-financial-environment__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.el-financial-environment__heading h3 {
+  margin: 0;
+  color: var(--el-accent);
+  font-size: 1rem;
+}
+.el-financial-environment__modes {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.el-financial-environment__mode {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.7rem;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+.el-financial-environment__mode--test {
+  color: #795500;
+  background: #fff3d6;
+}
+.el-financial-environment__mode--live {
+  color: #263e59;
+  background: #e9eef5;
+}
+.el-financial-environment__unknown {
+  color: #795500;
+  font-size: 0.88rem;
+}
+.el-financial-environment p {
+  margin: 0;
+  font-size: 0.82rem;
 }
 .el-commercial-summary > div {
   display: grid;
@@ -301,10 +353,7 @@
   .el-schedule-summary {
     grid-template-columns: minmax(0, 1fr);
   }
-  .el-commercial-summary {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-  }
+  .el-commercial-summary { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.5rem; }
 }
 .el-portal fieldset {
   border: 0;
@@ -1250,4 +1299,119 @@
   .operator-empty-legs-dense .elfw .currency-summary dl {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
   }
+}
+
+.el-financial-environment h4 {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.el-financial-environment__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.65rem;
+  margin: 0.85rem 0;
+}
+
+.el-financial-environment__details div {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--el-border, #dbe3ec);
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.el-financial-environment__details dt {
+  color: var(--el-muted, #627184);
+  font-size: 0.82rem;
+}
+
+.el-financial-environment__details dd {
+  margin: 0.2rem 0 0;
+  font-weight: 650;
+}
+
+.el-financial-environment__error {
+  color: #8b1e24;
+}
+
+.el-financial-environment__reasons {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.el-test-reference {
+  margin-top: 0.85rem;
+  padding: 0.9rem;
+  border: 1px solid #b8d8ef;
+  border-radius: 0.7rem;
+  background: #f1f8fd;
+}
+
+.el-test-reference h5 {
+  margin: 0 0 0.6rem;
+}
+
+.el-scope-badge {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 0.25rem;
+  padding: 0.16rem 0.48rem;
+  border: 1px solid #c4ced9;
+  border-radius: 999px;
+  color: #445366;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.el-scope-badge--test {
+  border-color: #9bc6e5;
+  background: #e6f3fc;
+  color: #13537f;
+}
+
+.el-test-inventory-summary {
+  margin: 0.7rem 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #b8d8ef;
+  border-radius: 0.7rem;
+  background: #f1f8fd;
+}
+
+.el-test-inventory-summary ul {
+  margin: 0.45rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.el-test-inventory-summary li + li {
+  margin-top: 0.35rem;
+}
+
+.el-test-source-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.45rem 0.8rem;
+  margin: 0.75rem 0;
+}
+
+.el-test-source-summary dt,
+.el-test-source-summary dd {
+  margin: 0;
+}
+
+.el-test-source-summary dt {
+  color: var(--el-muted, #627184);
+  font-size: 0.78rem;
+}
+
+.el-test-source-summary dd {
+  font-weight: 650;
+}
+
+.el-test-source-image {
+  display: block;
+  width: min(100%, 420px);
+  max-height: 220px;
+  margin: 0.6rem 0;
+  border-radius: 0.65rem;
+  object-fit: cover;
 }

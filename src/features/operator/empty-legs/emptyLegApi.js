@@ -11,6 +11,12 @@ export const emptyLegApi = {
   async detail(id) {
     return (await api.get(`${endpoint}/${id}`)).empty_leg
   },
+  async testInventory(signal) {
+    return (await api.get(`${endpoint}/test-inventory`, { signal })).test_inventory
+  },
+  async providerCapabilities(signal) {
+    return (await api.get(`${endpoint}/provider-capabilities`, { signal })).provider_capabilities
+  },
   bookings(id, page, signal) {
     return api.get(`${endpoint}/${id}/bookings`, { query: { page }, signal })
   },
@@ -34,11 +40,17 @@ export const emptyLegApi = {
   bookingRefunds(id, signal) {
     return api.get(`/operator/empty-leg-bookings/${id}/refunds`, { signal })
   },
-  async save(fields, id) {
+  async save(fields, id, options = {}) {
+    const requestOptions = { ...singleAttempt, ...options }
     const result = id
-      ? await api.patch(`${endpoint}/${id}`, fields, singleAttempt)
-      : await api.post(endpoint, fields, singleAttempt)
-    return result.empty_leg
+      ? await api.patch(`${endpoint}/${id}`, fields, requestOptions)
+      : await api.post(endpoint, fields, requestOptions)
+    if (id) return result.empty_leg
+    return {
+      ...result.empty_leg,
+      financial_scope: result.financial_scope,
+      test_inventory: result.test_inventory,
+    }
   },
   async transition(id, action, reason) {
     return (
@@ -71,17 +83,24 @@ export const emptyLegApi = {
     do {
       const result = await api.get('/operator/aircraft', { query: { page, per_page: 50 } })
       aircraft.push(
-        ...result.aircraft.map(({ id, model, registration, capacity }) => ({
-          id,
-          model,
-          registration,
-          capacity,
+        ...result.aircraft.map((aircraft) => ({
+          id: aircraft.id,
+          manufacturer: aircraft.manufacturer || '',
+          model: aircraft.model,
+          registration: aircraft.registration,
+          capacity: aircraft.capacity,
+          category: aircraft.category || '',
+          range_km: aircraft.range_km ?? null,
+          speed_kmh: aircraft.speed_kmh ?? null,
         })),
       )
       lastPage = result.meta.last_page
       page += 1
     } while (page <= lastPage)
     return aircraft
+  },
+  financialEnvironment(id, signal) {
+    return api.get(`/proveedor/aeronaves/${encodeURIComponent(id)}/financial-environment`, { signal })
   },
   async aircraftStatus(id) {
     const { aircraft } = await api.get(`/operator/aircraft/${id}`)
@@ -119,6 +138,13 @@ export const emptyLegApi = {
     }
     return timezoneCatalogRequest
   },
+}
+
+export function createEmptyLegIdempotencyKey() {
+  return (
+    globalThis.crypto?.randomUUID?.() ||
+    `empty-leg-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`
+  )
 }
 
 export function errorMessage(error) {

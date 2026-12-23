@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { financialAccessError } from './financialAccessApi'
+import { describe, expect, it, vi } from 'vitest'
+import { financialAccessApi, financialAccessError } from './financialAccessApi'
+
+const get = vi.hoisted(() => vi.fn())
+vi.mock('../../../lib/api', () => ({ api: { get } }))
 
 describe('financial access HTTP errors', () => {
   it.each([
@@ -17,5 +20,13 @@ describe('financial access HTTP errors', () => {
 
   it('reports connection errors without treating them as permission grants', () => {
     expect(financialAccessError(new Error('offline'))).toContain('No fue posible conectar')
+  })
+})
+
+describe('TEST provider directory request', () => {
+  it('uses the protected test-access endpoint and forwards pagination', async () => {
+    get.mockResolvedValueOnce({ providers: { data: [], current_page: 3, last_page: 3 } })
+    await financialAccessApi.testProviders(3)
+    expect(get).toHaveBeenCalledWith('/admin/empty-legs/test-access/providers', { query: { page: 3 } })
   })
 })

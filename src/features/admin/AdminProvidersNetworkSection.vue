@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { pickRecord, requestWithCandidates } from '../../lib/backendCrud'
 import { resolveRoleSectionPath } from '../../data/roleFlows'
@@ -37,6 +37,7 @@ const router = useRouter()
 const ui = useUiStore()
 const searchTerm = ref('')
 const selectedProvider = ref(null)
+const providerCapabilities = ref(null)
 const activeDocumentActionKey = ref('')
 const activeValidationActionKey = ref('')
 const activeRequirementActionKey = ref('')
@@ -54,6 +55,23 @@ let providerDocumentVersionsAbortController = null
 const ADMIN_PROVIDER_DETAIL_TIMEOUT_MS = 30000
 const ADMIN_PROVIDER_ACTIVITY_TIMEOUT_MS = 30000
 const ADMIN_PROVIDER_DOCUMENT_VERSIONS_TIMEOUT_MS = 20000
+
+const providerPermission = (key) => providerCapabilities.value?.[`can_${key}`] !== false
+onMounted(async () => {
+  try {
+    const response = await requestWithCandidates([
+      { method: 'get', path: '/admin/providers/capabilities', timeoutMs: 15000 },
+    ])
+    providerCapabilities.value = response.capabilities || null
+  } catch {
+    // Do not block existing administrators if an older backend has no capability endpoint.
+    // Laravel remains authoritative and will reject ungranted actions when enforcement is on.
+    providerCapabilities.value = {
+      can_read_directory: true, can_read_detail: true, can_approve: true,
+      can_request_changes: true, can_reject: true, can_suspend: true, can_read_audit: true,
+    }
+  }
+})
 
 
 function missingValidationLabelsText() {
@@ -1833,7 +1851,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="admin-validation-actions__button admin-validation-actions__button--primary"
-      :disabled="!estadoExpediente.botones.validarOperador.enabled"
+      :disabled="!providerPermission('approve') || !estadoExpediente.botones.validarOperador.enabled"
       @click="validateSelectedProvider"
     >
       {{ isValidationActionLoading(selectedProvider.id || selectedProvider.provider_id, 'validate') ? 'Validando operador...' : 'Validar operador' }}
@@ -1841,7 +1859,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="admin-validation-actions__button admin-validation-actions__button--warning"
-      :disabled="!estadoExpediente.botones.solicitarCambios.enabled"
+      :disabled="!providerPermission('request_changes') || !estadoExpediente.botones.solicitarCambios.enabled"
       @click="requestChangesSelectedProvider"
     >
       {{ isValidationActionLoading(selectedProvider.id || selectedProvider.provider_id, 'request_changes') ? 'Guardando...' : 'Solicitar cambios' }}
@@ -1849,7 +1867,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="admin-validation-actions__button admin-validation-actions__button--danger"
-      :disabled="!estadoExpediente.botones.cancelarValidacion.enabled"
+      :disabled="!providerPermission('reject') || !estadoExpediente.botones.cancelarValidacion.enabled"
       @click="rejectSelectedProvider"
     >
       {{ isValidationActionLoading(selectedProvider.id || selectedProvider.provider_id, 'reject') ? 'Cancelando...' : 'Cancelar validacion' }}

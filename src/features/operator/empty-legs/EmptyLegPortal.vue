@@ -4,7 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import PublicationInventory from '../../empty-legs/bookings/PublicationInventory.vue'
 import EmptyLegActions from './EmptyLegActions.vue'
 import EmptyLegForm from './EmptyLegForm.vue'
-import { emptyLegApi, errorMessage } from './emptyLegApi'
+import { createEmptyLegIdempotencyKey, emptyLegApi, errorMessage } from './emptyLegApi'
 import { airportLabel, dateLabel, money, statusLabels } from './emptyLegFields'
 import { inventorySummary } from '../../admin/empty-legs/adminEmptyLegDisplay'
 import './emptyLegPortal.css'
@@ -42,9 +42,12 @@ const loadError = ref('')
 const saveError = ref('')
 const fieldErrors = ref({})
 const notice = ref(null)
+let testCreateAttempt = null
 const listing = ref(null)
 const leg = ref(null)
 const fleet = ref([])
+const testInventory = ref(null)
+const providerCapabilities = ref(null)
 const zones = ref(new Map())
 const timezones = ref([])
 const timezonesUnavailable = ref(false)
@@ -121,6 +124,8 @@ watch(
     fieldErrors.value = {}
     listing.value = null
     leg.value = null
+    testInventory.value = null
+    providerCapabilities.value = null
     uncertainCreation.value = false
     try {
       if (isList.value) {
@@ -155,18 +160,42 @@ watch(
           .finally(() => {
             if (current) timezonesLoading.value = false
           })
-        const [ownedFleet, airportZones] = await Promise.all([
-          emptyLegApi.fleet(),
-          emptyLegApi.airportZones().catch(() => null),
-        ])
+        // Laravel resolves independent scope entitlements first. The frontend only loads
+        // the inventories allowed for this authenticated provider.
+        let authorizedTestInventory = null
+        let ownedFleet = []
+        const resolvedCapabilities = await emptyLegApi.providerCapabilities()
+        const allowedScopes = Array.isArray(resolvedCapabilities?.allowed_scopes)
+          ? resolvedCapabilities.allowed_scopes
+          : []
+        const requiredScope = record
+          ? record.is_test === true ? 'test' : 'live'
+          : null
+        if (requiredScope) {
+          if (!allowedScopes.includes(requiredScope)) throw Object.assign(new Error('El proveedor no está autorizado para el ámbito persistido de esta publicación.'), { status: 403 })
+          if (requiredScope === 'test') authorizedTestInventory = await emptyLegApi.testInventory()
+          else ownedFleet = await emptyLegApi.fleet()
+        } else {
+          const inventoryRequests = []
+          if (allowedScopes.includes('test')) inventoryRequests.push(emptyLegApi.testInventory().then((value) => { authorizedTestInventory = value }))
+          if (allowedScopes.includes('live')) inventoryRequests.push(emptyLegApi.fleet().then((value) => { ownedFleet = value }))
+          await Promise.all(inventoryRequests)
+        }
+        const airportZones = await emptyLegApi.airportZones().catch(() => null)
         if (current) {
           fleet.value = ownedFleet
           zones.value = airportZones || new Map()
+          testInventory.value = authorizedTestInventory
+          providerCapabilities.value = resolvedCapabilities
         }
         void timezoneCatalogRequest
       }
     } catch (error) {
-      if (current) loadError.value = errorMessage(error)
+      if (current) {
+        loadError.value = Number(error?.status) === 404
+          ? 'La autorización o el inventario TEST ya no está disponible en Laravel.'
+          : errorMessage(error)
+      }
     } finally {
       if (current) {
         loading.value = false
@@ -211,6 +240,12 @@ const pageCounts = computed(() => {
   }
   return counts
 })
+const financialScopeLabel = (item) => {
+  if (item?.is_test === true || item?.financial_scope === 'test') return 'TEST'
+  if (item?.is_test === false || item?.financial_scope === 'live') return 'LIVE'
+  return 'Ámbito no confirmado'
+}
+
 const emptyListingMessage = computed(() => {
   const messages = {
     archived: 'No tienes vuelos archivados.',
@@ -227,25 +262,47 @@ function clearFeedback() {
   fieldErrors.value = {}
 }
 
+function specificEmptyLegError(error) {
+  const code = `${error?.payload?.code || ''} ${error?.payload?.message || ''} ${error?.message || ''}`
+  if (/EMPTY_LEG_TEST_AUTO_INVENTORY_DISABLED/.test(code)) return 'La función de inventario automático TEST está deshabilitada en Laravel.'
+  if (/EMPTY_LEG_TEST_PROVIDER_NOT_AUTHORIZED/.test(code)) return 'El proveedor no tiene autorización TEST vigente en Laravel.'
+  if (/EMPTY_LEG_TEST_AIRCRAFT_REFERENCE_NOT_AUTHORIZED|aircraft_reference/.test(code)) return 'La referencia técnica TEST no está autorizada por Laravel.'
+  if (/IDEMPOTENCY_KEY_REUSED/.test(code)) return 'Conflicto de idempotencia: la misma clave se usó con otro escenario. Cambia el escenario para iniciar una operación nueva.'
+  return errorMessage(error)
+}
+
 async function save(fields, publish) {
-  if (busy.value || uncertainCreation.value) return
+  if (busy.value || (uncertainCreation.value && !testCreateAttempt)) return
   busy.value = true
   clearFeedback()
   const existingId = leg.value?.id
   const path = route.fullPath
   try {
-    let saved = await emptyLegApi.save(fields, existingId)
+    let requestOptions = {}
+    if (!existingId && fields.aircraft_reference_id) {
+      const fingerprint = JSON.stringify(fields)
+      if (!testCreateAttempt || testCreateAttempt.fingerprint !== fingerprint) {
+        testCreateAttempt = { fingerprint, key: createEmptyLegIdempotencyKey() }
+      }
+      requestOptions = { headers: { 'Idempotency-Key': testCreateAttempt.key } }
+    }
+    let saved = Object.keys(requestOptions).length
+      ? await emptyLegApi.save(fields, existingId, requestOptions)
+      : await emptyLegApi.save(fields, existingId)
+    testCreateAttempt = null
     if (route.fullPath !== path) return
+    const financialScope = saved.financial_scope || (saved.is_test === true ? 'test' : saved.is_test === false ? 'live' : undefined)
     if (publish) {
       try {
         saved = await emptyLegApi.transition(saved.id, 'publish')
+        if (financialScope) saved = { ...saved, financial_scope: financialScope, is_test: financialScope === 'test' }
         if (route.fullPath === path) notice.value = { id: saved.id, text: 'Empty Leg publicado.' }
       } catch (error) {
         if (route.fullPath === path)
           notice.value = {
             id: saved.id,
             error: true,
-            text: `El registro se guardó. No se pudo confirmar la publicación. ${errorMessage(error)}`,
+            text: `El borrador se guardó, pero la publicación falló. ${specificEmptyLegError(error)}`,
           }
       }
     } else {
@@ -258,10 +315,12 @@ async function save(fields, publish) {
     if (route.fullPath !== path) return
     fieldErrors.value = error.payload?.errors || {}
     const uncertain = !existingId && (!error.status || error.status >= 500)
-    uncertainCreation.value = uncertain
+    uncertainCreation.value = uncertain && !testCreateAttempt
     saveError.value = uncertain
-      ? `${errorMessage(error)} Consulta el listado para verificar si se creó el borrador antes de intentar otro registro.`
-      : errorMessage(error)
+      ? testCreateAttempt
+        ? `${specificEmptyLegError(error)} Puedes reintentar; se conservará la misma clave de idempotencia.`
+        : `${specificEmptyLegError(error)} Consulta el listado antes de reintentar la misma operación.`
+      : specificEmptyLegError(error)
   } finally {
     busy.value = false
   }
@@ -533,6 +592,11 @@ function changeStatus(event) {
                       >{{ airportLabel(item.origin_airport) }} →
                       {{ airportLabel(item.destination_airport) }}</strong
                     ><small>{{ item.aircraft.model }} · #{{ item.id }}</small>
+                    <span
+                      class="el-scope-badge"
+                      :class="{ 'el-scope-badge--test': financialScopeLabel(item) === 'TEST' }"
+                      >{{ financialScopeLabel(item) }}</span
+                    >
                   </td>
                   <td>
                     {{ dateLabel(item.departure_at, item.origin_airport.timezone, 'shortOffset')
@@ -613,7 +677,9 @@ function changeStatus(event) {
           :timezones="timezones"
           :timezones-loading="timezonesLoading"
           :timezones-unavailable="timezonesUnavailable"
-          :busy="busy || uncertainCreation"
+          :test-inventory="testInventory"
+          :provider-capabilities="providerCapabilities"
+          :busy="busy || (uncertainCreation && !testCreateAttempt)"
           :errors="fieldErrors"
           @save="save"
         />
@@ -628,6 +694,11 @@ function changeStatus(event) {
             <h2>
               {{ leg.aircraft.model }}
               <small v-if="leg.aircraft.registration">{{ leg.aircraft.registration }}</small>
+              <span
+                class="el-scope-badge"
+                :class="{ 'el-scope-badge--test': financialScopeLabel(leg) === 'TEST' }"
+                >{{ financialScopeLabel(leg) }}</span
+              >
             </h2>
             <span class="el-badge">{{
               statusLabels[leg.publication.display_status || leg.publication.status] ||
