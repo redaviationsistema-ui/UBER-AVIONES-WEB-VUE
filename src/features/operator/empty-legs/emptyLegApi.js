@@ -92,6 +92,12 @@ export const emptyLegApi = {
           category: aircraft.category || '',
           range_km: aircraft.range_km ?? null,
           speed_kmh: aircraft.speed_kmh ?? null,
+          images: (Array.isArray(aircraft.images) ? aircraft.images : [])
+            .filter((image) => image.visible_to_client === true && image.image_url)
+            .map((image) => ({
+              image_url: image.image_url,
+              is_main: Boolean(image.is_main),
+            })),
         })),
       )
       lastPage = result.meta.last_page

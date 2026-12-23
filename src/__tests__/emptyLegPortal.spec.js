@@ -17,22 +17,38 @@ vi.mock('../lib/airportSearch', () => ({ searchCatalogAirports: vi.fn() }))
 
 const origin = { id: 10, icao: 'MMMX', name: 'México', timezone: 'America/Mexico_City' }
 const destination = { id: 20, icao: 'MMUN', name: 'Cancún', timezone: 'America/Cancun' }
-const aircraft = { id: 34, model: 'Citation', registration: 'XA-XXX', capacity: 6 }
+const aircraft = {
+  id: 34,
+  manufacturer: 'Cessna',
+  model: 'Citation',
+  registration: 'XA-XXX',
+  capacity: 6,
+  images: [{ image_url: 'https://example.test/live-aircraft.jpg', is_main: true, visible_to_client: true }],
+}
 
 const testInventoryPayload = (overrides = {}) => ({
   provider_id: 77,
   provider_authorized_scope: 'test',
   provider_authorized_scopes: ['test'],
+  source_aircraft_available: true,
+  source_aircraft_status: 'available',
+  source_aircraft_count: 1,
   feature_enabled: true,
+  traceability_schema_available: true,
+  generator_schema_available: true,
   generator_available: true,
+  test_reference_aircraft_ids: [345],
+  generation_unavailable_reasons: [],
   source_aircraft: [{
     id: 345,
     manufacturer: 'Gulfstream',
     model: 'G280',
+    registration: 'XA-G280',
     category: 'Midsize Jet',
     capacity: 8,
     range_km: 5000,
     speed_kmh: 850,
+    test_reference_eligible: true,
     images: [{ kind: 'gallery', title: 'Cabina', image_url: 'https://example.test/aircraft.jpg', is_main: true }],
     publication_eligibility: { state: 'preflight', aircraft_preflight_eligible: true, reason_codes: [], final_route_and_schedule_validation_required: true },
     test_representation: { id: 456, manufacturer: 'Gulfstream', model: 'G280', category: 'Midsize Jet', capacity: 8, is_test: true },
@@ -513,6 +529,7 @@ describe('Empty Legs del proveedor', () => {
       await wrapper.get('select[name=aircraft_id]').setValue('34')
       await vi.waitFor(() => expect(wrapper.text()).toContain(title))
       expect(wrapper.find('select[name=aircraft_reference_id]').exists()).toBe(false)
+      expect(wrapper.get('.el-aircraft-selection-image').attributes('src')).toBe('https://example.test/live-aircraft.jpg')
     }
   })
 
@@ -615,10 +632,33 @@ describe('Empty Legs del proveedor', () => {
     emptyLegApi.testInventory.mockResolvedValueOnce(testInventoryPayload({
       feature_enabled: false,
       generator_available: false,
+      generation_unavailable_reasons: ['empty_leg_test_auto_inventory_disabled'],
       unavailable_reasons: ['empty_leg_test_auto_inventory_disabled'],
     }))
     await open('/operador/empty-legs/nuevo')
     expect(wrapper.text()).toContain('empty_leg_test_auto_inventory_disabled')
+    expect(button('Guardar borrador TEST').element.disabled).toBe(true)
+    expect(button('Guardar y publicar TEST').element.disabled).toBe(true)
+    expect(emptyLegApi.save).not.toHaveBeenCalled()
+  })
+
+  it('mantiene la flota visible y separa el aviso de generación cuando falta trazabilidad', async () => {
+    emptyLegApi.providerCapabilities.mockResolvedValueOnce(providerCapabilities(['test']))
+    emptyLegApi.testInventory.mockResolvedValueOnce(testInventoryPayload({
+      generator_available: false,
+      traceability_schema_available: false,
+      generator_schema_available: false,
+      generation_unavailable_reasons: ['empty_leg_test_schema_unavailable'],
+      unavailable_reasons: ['empty_leg_test_schema_unavailable'],
+    }))
+    await open('/operador/empty-legs/nuevo')
+    const aircraftSelect = wrapper.get('[name=aircraft_reference_id]')
+    expect(aircraftSelect.exists()).toBe(true)
+    expect(aircraftSelect.text()).toContain('XA-G280')
+    await aircraftSelect.setValue('345')
+    expect(wrapper.get('.el-aircraft-selection-image').attributes('src')).toBe('https://example.test/aircraft.jpg')
+    expect(wrapper.text()).toContain('Puedes consultar las aeronaves de tu flota.')
+    expect(wrapper.text()).toContain('La creación de publicaciones TEST todavía requiere completar la configuración del backend.')
     expect(button('Guardar borrador TEST').element.disabled).toBe(true)
     expect(button('Guardar y publicar TEST').element.disabled).toBe(true)
     expect(emptyLegApi.save).not.toHaveBeenCalled()

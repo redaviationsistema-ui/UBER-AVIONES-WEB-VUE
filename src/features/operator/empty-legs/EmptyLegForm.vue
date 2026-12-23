@@ -113,6 +113,14 @@ const sourceAircraftId = ref('')
 const selectedTestSourceAircraft = computed(() => sourceAircraft.value.find(
   (aircraft) => Number(aircraft.id) === Number(sourceAircraftId.value),
 ))
+const selectedSourceImage = computed(() => {
+  const images = selectedTestSourceAircraft.value?.images || []
+  return images.find((image) => image.is_main)?.image_url || images[0]?.image_url || ''
+})
+const selectedLiveImage = computed(() => {
+  const images = selectedAircraft.value?.images || []
+  return images.find((image) => image.is_main)?.image_url || images[0]?.image_url || ''
+})
 const aircraftStatus = ref(null)
 const financialEnvironment = ref(props.testInventory?.financial_environment
   ? {
@@ -139,6 +147,8 @@ const authorizedTestProvider = computed(() => props.providerCapabilities?.test?.
   || props.testInventory?.provider_authorized_scope === 'both')
 const testGeneratorAvailable = computed(() => authorizedTestProvider.value
   && props.testInventory?.generator_available === true && sourceAircraft.value.length > 0)
+const selectedTestReferenceEligible = computed(() => selectedTestSourceAircraft.value?.test_reference_eligible === true
+  || selectedTestSourceAircraft.value?.publication_eligibility?.aircraft_preflight_eligible === true)
 let financialRequestId = 0
 watch(
   [selectedAircraft, publicationScope, selectedTestSourceAircraft],
@@ -340,6 +350,8 @@ function save(event) {
   const timestamps = {}
   if (confirmedLive.value && !selectedAircraft.value) errors.aircraft_id = 'Selecciona una aeronave de tu flota.'
   if (confirmedTest.value && !props.leg && !selectedTestSourceAircraft.value) errors.aircraft_reference_id = 'Selecciona una aeronave real de tu flota para la representación TEST.'
+  if (confirmedTest.value && !props.leg && !testGeneratorAvailable.value) errors.aircraft_reference_id = 'La generación TEST no está disponible en Laravel.'
+  if (confirmedTest.value && event.submitter?.value === 'publish' && !selectedTestReferenceEligible.value) errors.aircraft_reference_id = 'La aeronave no superó el preflight TEST requerido para publicar.'
   if (!confirmedTest.value && !confirmedLive.value) errors.aircraft_id = 'Confirma el ámbito de la aeronave con Laravel antes de guardar.'
   if (!origin.value?.id) errors.origin_airport_id = 'Selecciona un aeropuerto del catálogo.'
   if (!destination.value?.id)
@@ -444,6 +456,12 @@ function save(event) {
           </option>
         </select>
         <small v-if="errorFor('aircraft_id')" class="el-error">{{ errorFor('aircraft_id') }}</small>
+        <img
+          v-if="selectedLiveImage"
+          class="el-aircraft-selection-image"
+          :src="selectedLiveImage"
+          alt="Imagen autorizada de la aeronave seleccionada"
+        />
       </label>
       <div v-if="confirmedTest" class="el-test-inventory-summary">
         <strong>Aeronave de tu flota para la representación TEST</strong>
@@ -452,12 +470,14 @@ function save(event) {
           <select v-model="sourceAircraftId" name="aircraft_reference_id" :aria-invalid="Boolean(errorFor('aircraft_reference_id'))">
             <option value="">Selecciona una aeronave de tu flota</option>
             <option v-for="aircraft in sourceAircraft" :key="aircraft.id" :value="aircraft.id">
-              #{{ aircraft.id }} · {{ aircraft.manufacturer || 'Fabricante no indicado' }} {{ aircraft.model }} · {{ aircraft.category || 'Categoría no indicada' }} · {{ aircraft.capacity }} plazas
+              #{{ aircraft.id }} · {{ aircraft.manufacturer || 'Fabricante no indicado' }} {{ aircraft.model }} · {{ aircraft.registration || 'Matrícula no indicada' }} · {{ aircraft.category || 'Categoría no indicada' }} · {{ aircraft.capacity }} plazas
             </option>
           </select>
           <small v-if="errorFor('aircraft_reference_id')" class="el-error">{{ errorFor('aircraft_reference_id') }}</small>
         </label>
-        <p v-else>No hay aeronaves reales registradas disponibles para crear una representación TEST.</p>
+        <p v-else-if="props.testInventory?.source_aircraft_status === 'empty'">Laravel confirmó que no hay aeronaves registradas para este proveedor.</p>
+        <p v-else-if="props.testInventory?.source_aircraft_available === false">Laravel no pudo consultar la flota por un problema del esquema de aeronaves.</p>
+        <p v-else>No hay aeronaves reales devueltas por Laravel.</p>
         <dl v-if="selectedTestSourceAircraft" class="el-test-source-summary">
           <div><dt>Fabricante y modelo</dt><dd>{{ selectedTestSourceAircraft.manufacturer || '—' }} {{ selectedTestSourceAircraft.model }}</dd></div>
           <div><dt>Capacidad</dt><dd>{{ selectedTestSourceAircraft.capacity }} pasajeros</dd></div>
@@ -466,9 +486,9 @@ function save(event) {
           <div v-if="selectedTestSourceAircraft.test_representation"><dt>Representación TEST reutilizable</dt><dd>#{{ selectedTestSourceAircraft.test_representation.id }} · {{ selectedTestSourceAircraft.test_representation.manufacturer }} {{ selectedTestSourceAircraft.test_representation.model }}</dd></div>
         </dl>
         <img
-          v-if="selectedTestSourceAircraft?.images?.find((image) => image.is_main)?.image_url || selectedTestSourceAircraft?.images?.[0]?.image_url"
-          class="el-test-source-image"
-          :src="selectedTestSourceAircraft.images.find((image) => image.is_main)?.image_url || selectedTestSourceAircraft.images[0].image_url"
+          v-if="selectedSourceImage"
+          class="el-aircraft-selection-image"
+          :src="selectedSourceImage"
           alt="Imagen autorizada de la aeronave de referencia"
         />
         <p>Laravel generará o reutilizará una representación TEST aislada; no modificará ni bloqueará la aeronave comercial original.</p>
@@ -513,7 +533,8 @@ function save(event) {
         <div v-if="confirmedTest" class="el-test-reference">
           <h5>Generación TEST con aeronave de referencia</h5>
           <p v-if="!testGeneratorAvailable" class="el-financial-environment__error">
-            El generador TEST no está disponible: {{ props.testInventory?.unavailable_reasons?.join(', ') || 'Laravel no confirmó disponibilidad.' }}
+            Puedes consultar las aeronaves de tu flota. La creación de publicaciones TEST todavía requiere completar la configuración del backend.
+            <span v-if="props.testInventory?.generation_unavailable_reasons?.length"> {{ props.testInventory.generation_unavailable_reasons.join(', ') }}</span>
           </p>
           <p>Se copiarán solo datos técnicos permitidos e imágenes marcadas como visibles. No se copian documentos, suscripciones, contratos ni datos comerciales.</p>
         </div>
@@ -710,10 +731,10 @@ function save(event) {
       Revisa los campos indicados.
     </p>
     <div class="el-actions">
-      <button type="submit" value="draft" :disabled="busy || (!confirmedTest && (!selectedAircraft || !confirmedLive)) || (confirmedTest && !testGeneratorAvailable)">
+      <button type="submit" value="draft" :disabled="busy || (!confirmedTest && (!selectedAircraft || !confirmedLive)) || (confirmedTest && (!testGeneratorAvailable || !selectedTestSourceAircraft))">
         {{ confirmedTest ? (leg ? 'Guardar cambios TEST' : 'Guardar borrador TEST') : leg ? 'Guardar cambios' : 'Guardar borrador' }}
       </button>
-      <button class="el-primary" type="submit" value="publish" :disabled="busy || (!confirmedTest && (!selectedAircraft || !confirmedLive)) || (confirmedTest && (!testGeneratorAvailable || !selectedTestSourceAircraft))">
+      <button class="el-primary" type="submit" value="publish" :disabled="busy || (!confirmedTest && (!selectedAircraft || !confirmedLive)) || (confirmedTest && (!testGeneratorAvailable || !selectedTestSourceAircraft || !selectedTestReferenceEligible))">
         {{ confirmedTest ? 'Guardar y publicar TEST' : 'Guardar y publicar' }}
       </button>
       <RouterLink
