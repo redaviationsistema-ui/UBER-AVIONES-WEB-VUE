@@ -37,7 +37,14 @@ const filterKeys = computed(() => {
   if (kind.value === 'excepciones') return [...common, 'exception_status', 'exception_type']
   return []
 })
-const currencies = computed(() => data.value?.currencies || data.value?.financial_summary?.currencies || {})
+const financialScopes = computed(() => {
+  if (data.value?.financial_scopes && typeof data.value.financial_scopes === 'object') return data.value.financial_scopes
+  if (data.value?.financial_scope && data.value?.currencies) {
+    return { [data.value.financial_scope]: { financial_scope: data.value.financial_scope, currencies: data.value.currencies } }
+  }
+  if (data.value?.currencies) return { live: { financial_scope: 'live', currencies: data.value.currencies } }
+  return {}
+})
 const rows = computed(() => {
   const value = data.value
   if (Array.isArray(value?.data)) return value.data
@@ -55,6 +62,7 @@ const labels = {
 }
 const recordLabels = {
   id: 'Referencia', booking_id: 'Reservación', payment_id: 'Pago relacionado', purpose: 'Concepto', status: 'Estado',
+  financial_scope: 'Ámbito financiero',
   currency: 'Moneda', amount_requested_minor: 'Importe solicitado', amount_received_minor: 'Importe recibido',
   amount_received_currency: 'Moneda recibida', amount_minor: 'Importe', reason: 'Motivo', reason_details: 'Descripción',
   failure_code: 'Resultado', code: 'Resultado', type: 'Tipo de incidencia', details: 'Información adicional',
@@ -72,6 +80,7 @@ const stateLabels = {
 function recordLabel(key) { return recordLabels[key] || 'Información' }
 function recordValue(key, value) {
   if (value == null) return 'No disponible'
+  if (key === 'financial_scope') return value === 'test' ? 'TEST' : value === 'live' ? 'LIVE' : 'No confirmado'
   if (key === 'failure_code' || key === 'code') return stateLabels[value] || 'Requiere revisión'
   if (key === 'reason') return stateLabels[value] || 'Información registrada'
   if (key === 'status' || key === 'purpose' || key === 'type') return stateLabels[value] || 'Estado actualizado'
@@ -103,7 +112,7 @@ function detailPath(row) {
   return null
 }
 function fields(row) {
-  return ['id', 'booking_id', 'payment_id', 'purpose', 'status', 'currency', 'amount_requested_minor', 'amount_received_minor', 'amount_received_currency', 'amount_minor', 'reason', 'reason_details', 'failure_code', 'code', 'type', 'details', 'resolution_note', 'requested_at', 'paid_at', 'refunded_at', 'resolved_at', 'created_at']
+  return ['id', 'booking_id', 'payment_id', 'purpose', 'status', 'financial_scope', 'currency', 'amount_requested_minor', 'amount_received_minor', 'amount_received_currency', 'amount_minor', 'reason', 'reason_details', 'failure_code', 'code', 'type', 'details', 'resolution_note', 'requested_at', 'paid_at', 'refunded_at', 'resolved_at', 'created_at']
     .filter((key) => row?.[key] !== undefined && row?.[key] !== null)
 }
 function navigatePage(next) { router.replace({ query: { ...route.query, page: next > 1 ? next : undefined } }) }
@@ -156,7 +165,17 @@ watch(() => [route.fullPath, props.admin, capabilities.value, capabilityLoading.
     else if (kind.value === 'excepciones') data.value = await adminEmptyLegApi.financialExceptions(q, signal)
     else data.value = await adminEmptyLegApi.charterPaymentExceptions(q, signal)
   } catch (failure) {
-    if (!signal.aborted) error.value = failure?.status === 403 ? 'Tu cuenta no tiene acceso a esta consulta.' : failure?.status === 404 ? 'El recurso no existe o está fuera de tu alcance.' : 'No se pudo cargar la información financiera.'
+    if (!signal.aborted) error.value = failure?.status === 401
+      ? 'Tu sesión terminó. Inicia sesión nuevamente.'
+      : failure?.status === 403
+        ? 'Tu proveedor no tiene autorización vigente para este ámbito financiero.'
+        : failure?.status === 404
+          ? 'La publicación no existe o no pertenece a tu proveedor.'
+          : failure?.status >= 500
+            ? 'Laravel no pudo consultar la información financiera. Intenta de nuevo más tarde.'
+            : failure?.status
+              ? `Laravel devolvió un error HTTP ${failure.status} al consultar finanzas.`
+              : 'No fue posible conectar con Laravel para consultar las finanzas.'
   } finally { if (!signal.aborted) loading.value = false }
 }, { immediate: true })
 
@@ -252,10 +271,16 @@ async function resolveException() {
     <p v-if="error" class="elfw-error" role="alert">{{ error }}</p>
     <p v-else-if="loading" role="status">Cargando información…</p>
     <template v-else>
-      <div v-if="kind === 'summary' && Object.keys(currencies).length" class="elfw-currencies"><section v-for="(summary, currency) in currencies" :key="currency" class="currency-summary" :aria-label="`Resumen ${currency}`">
-        <h2>{{ currency }}</h2><dl><div v-for="(label, key) in labels" :key="key"><dt>{{ label }}</dt><dd>{{ key.endsWith('_minor') ? display(summary[key], currency) : valueFor(summary, key) }}</dd></div></dl>
-      </section></div>
-      <p v-if="!admin && kind === 'summary' && !Object.keys(currencies).length" role="status">No hay movimientos financieros.</p>
+      <template v-if="kind === 'summary' && Object.keys(financialScopes).length">
+        <section v-for="(scope, scopeKey) in financialScopes" :key="scopeKey" class="elfw-financial-scope" :class="`elfw-financial-scope--${scopeKey}`">
+          <h2>Ámbito {{ scopeKey === 'test' ? 'TEST' : 'LIVE' }}</h2>
+          <p v-if="scopeKey === 'test'" class="elfw-note">Operación de prueba. Los pagos son simulados y no representan ingresos comerciales reales.</p>
+          <div class="elfw-currencies"><section v-for="(summary, currency) in scope.currencies" :key="`${scopeKey}-${currency}`" class="currency-summary" :aria-label="`Resumen ${scopeKey} ${currency}`">
+            <h3>{{ currency }}</h3><dl><div v-for="(label, key) in labels" :key="key"><dt>{{ label }}</dt><dd>{{ key.endsWith('_minor') ? display(summary[key], currency) : valueFor(summary, key) }}</dd></div></dl>
+          </section></div>
+        </section>
+      </template>
+      <p v-if="!admin && kind === 'summary' && !Object.keys(financialScopes).length && data" role="status">No hay movimientos financieros.</p>
       <p v-else-if="kind === 'summary'" class="elfw-note">Los cobros corresponden al cliente y no representan saldo liquidable ni fondos disponibles para retiro del proveedor.</p>
       <template v-if="admin && kind === 'summary'"><div class="elfw-links"><RouterLink to="/admin/empty-legs/finanzas/pagos">Revisar pagos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/reembolsos">Revisar reembolsos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/excepciones">Revisar incidencias Empty Legs</RouterLink><RouterLink v-if="can('can_view_charter_exceptions')" to="/admin/empty-legs/finanzas/charter">Consultar incidencias Charter</RouterLink></div><p class="elfw-note">Cada acción financiera se habilita únicamente con el permiso correspondiente y la autorización de tu cuenta.</p></template>
       <template v-if="kind !== 'summary'">

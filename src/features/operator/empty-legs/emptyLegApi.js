@@ -29,7 +29,7 @@ export const emptyLegApi = {
   financialSummary(legId, signal) {
     return api.get(
       legId
-        ? `/operator/empty-legs/${legId}/financial-summary`
+        ? `/operator/empty-legs/${encodeURIComponent(legId)}/financial-summary`
         : '/operator/empty-legs/financial-summary',
       { signal },
     )

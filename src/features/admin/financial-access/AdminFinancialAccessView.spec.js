@@ -211,7 +211,7 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     expect(wrapper.text()).toContain('Sin autorización')
     expect(wrapper.text()).toContain('2')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Autorizar TEST' && !button.element.disabled)).toBe(true)
-    expect(mocks.api.testProviders).toHaveBeenCalledWith(1)
+    expect(mocks.api.testProviders).toHaveBeenCalledWith({ page: 1 })
   })
 
   it('distinguishes missing, active, and revoked TEST authorizations', async () => {
@@ -247,7 +247,7 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     await wrapper.get('nav button:nth-child(5)').trigger('click')
     expect(wrapper.text()).toContain('Proveedor página uno')
     expect(wrapper.text()).toContain('Proveedor página dos')
-    expect(mocks.api.testProviders).toHaveBeenCalledWith(2)
+    expect(mocks.api.testProviders).toHaveBeenCalledWith({ page: 2 })
   })
 
   it('distinguishes a confirmed empty provider directory from a read error and missing permission', async () => {

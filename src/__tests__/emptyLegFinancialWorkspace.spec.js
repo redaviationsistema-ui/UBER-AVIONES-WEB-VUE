@@ -28,15 +28,21 @@ afterEach(() => { mounted.splice(0).forEach((wrapper) => wrapper.unmount()); vi.
 
 describe('dashboard financiero Empty Legs', () => {
   it('usa el agregado global del proveedor y separa MXN de USD', async () => {
-    const get = vi.spyOn(api, 'get').mockResolvedValue({ currencies: {
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ financial_scopes: { live: { financial_scope: 'live', currencies: {
       MXN: { booking_count: 2, contracted_minor: 20000, received_minor: 10000, refunded_minor: 0, net_received_minor: 10000, outstanding_minor: 10000, pending_refund_obligations_minor: 0, open_exceptions: 0, processing_payments: 1, settled_bookings: 0 },
       USD: { booking_count: 1, contracted_minor: 30000, received_minor: 30000, refunded_minor: 5000, net_received_minor: 25000, outstanding_minor: 0, pending_refund_obligations_minor: 0, open_exceptions: 0, processing_payments: 0, settled_bookings: 1 },
-    } })
+    } }, test: { financial_scope: 'test', currencies: {
+      MXN: { booking_count: 1, contracted_minor: 5000, received_minor: 0, refunded_minor: 0, net_received_minor: 0, outstanding_minor: 5000, pending_refund_obligations_minor: 0, open_exceptions: 0, processing_payments: 0, settled_bookings: 0 },
+      USD: { booking_count: 0, contracted_minor: 0, received_minor: 0, refunded_minor: 0, net_received_minor: 0, outstanding_minor: 0, pending_refund_obligations_minor: 0, open_exceptions: 0, processing_payments: 0, settled_bookings: 0 },
+    } } } })
     const wrapper = await open('/operador/empty-legs/finanzas')
     expect(get).toHaveBeenCalledWith('/operator/empty-legs/financial-summary', expect.any(Object))
     expect(wrapper.text()).toContain('MXN')
     expect(wrapper.text()).toContain('USD')
     expect(wrapper.text()).toContain('Pendiente efectivo')
+    expect(wrapper.text()).toContain('Ámbito LIVE')
+    expect(wrapper.text()).toContain('Ámbito TEST')
+    expect(wrapper.text()).toContain('Operación de prueba. Los pagos son simulados y no representan ingresos comerciales reales.')
     expect(wrapper.text()).toContain('no representan saldo liquidable')
   })
 
@@ -44,6 +50,25 @@ describe('dashboard financiero Empty Legs', () => {
     const get = vi.spyOn(api, 'get').mockResolvedValue({ currencies: { MXN: { booking_count: 1, contracted_minor: 10000, received_minor: 5000, refunded_minor: 0, net_received_minor: 5000, outstanding_minor: 5000, pending_refund_obligations_minor: 0, open_exceptions: 0, processing_payments: 0, settled_bookings: 0 } } })
     await open('/operador/empty-legs/13/finanzas')
     expect(get).toHaveBeenCalledWith('/operator/empty-legs/13/financial-summary', expect.any(Object))
+  })
+
+  it('expone el ámbito TEST confirmado y los indicadores cero para una publicación sin reservaciones', async () => {
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ financial_scope: 'test', is_test: true, currencies: {
+      MXN: { booking_count: 0, contracted_minor: 0, received_minor: 0, refunded_minor: 0, net_received_minor: 0, outstanding_minor: 0, pending_refund_obligations_minor: 0, open_exceptions: 0, processing_payments: 0, settled_bookings: 0 },
+      USD: { booking_count: 0, contracted_minor: 0, received_minor: 0, refunded_minor: 0, net_received_minor: 0, outstanding_minor: 0, pending_refund_obligations_minor: 0, open_exceptions: 0, processing_payments: 0, settled_bookings: 0 },
+    } })
+    const wrapper = await open('/operador/empty-legs/5/finanzas')
+    expect(get).toHaveBeenCalledWith('/operator/empty-legs/5/financial-summary', expect.any(Object))
+    expect(wrapper.text()).toContain('Ámbito TEST')
+    expect(wrapper.text()).toContain('Operación de prueba. Los pagos son simulados y no representan ingresos comerciales reales.')
+    expect(wrapper.text()).toContain('0.00 MXN')
+  })
+
+  it('muestra un error de backend sin inventar saldos cuando falla el resumen', async () => {
+    vi.spyOn(api, 'get').mockRejectedValue(Object.assign(new Error('server error'), { status: 500 }))
+    const wrapper = await open('/operador/empty-legs/5/finanzas')
+    expect(wrapper.text()).toContain('Laravel no pudo consultar la información financiera')
+    expect(wrapper.text()).not.toContain('$0.00')
   })
 
   it('muestra el resumen admin y mantiene ocultas acciones financieras sin capability', async () => {
@@ -82,7 +107,7 @@ describe('dashboard financiero Empty Legs', () => {
 
   it('envía reembolso solo con capability efectiva, confirmación y clave idempotente', async () => {
     const capabilities = { can_view_financials: true, can_request_refunds: true, can_reconcile_payments: false, can_reconcile_refunds: false, can_resolve_exceptions: false, can_view_charter_exceptions: true }
-    const get = vi.spyOn(api, 'get').mockImplementation(async (path) => {
+    vi.spyOn(api, 'get').mockImplementation(async (path) => {
       if (path.endsWith('/financial-capabilities')) return { capabilities }
       if (path === '/admin/empty-leg-payments/pay-1') return { payment: { id: 'pay-1', status: 'succeeded', currency: 'MXN', refunds: [] } }
       return { payments: { data: [], current_page: 1, last_page: 1, total: 0 } }

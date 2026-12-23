@@ -178,7 +178,7 @@ async function paginatedTestProviders() {
   const all = []
   let page = 1
   while (page <= 100) {
-    const response = await api.testProviders(page)
+    const response = await api.testProviders({ page })
     const pageValue = response.providers
     all.push(...rows(response, 'providers'))
     const lastPage = Number(pageValue?.last_page || pageValue?.meta?.last_page || response.meta?.last_page || page)
