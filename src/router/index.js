@@ -311,7 +311,7 @@ const router = createRouter({
       meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),
     },
     {
-      path: '/admin/empty-legs/finanzas/:kind(pagos|reembolsos|excepciones)/:resourceId?',
+      path: '/admin/empty-legs/finanzas/:kind(pagos|reembolsos|excepciones|cancelaciones|politicas)/:resourceId?',
       name: 'admin-empty-leg-finance-resource',
       component: RoleView,
       meta: buildAuthenticatedMeta('admin', { hideTopbar: true, exactRole: true }),

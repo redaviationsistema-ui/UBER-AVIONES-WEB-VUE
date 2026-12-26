@@ -12,12 +12,20 @@ const api = vi.hoisted(() => ({
   retire: vi.fn(),
   templates: vi.fn(),
   template: vi.fn(),
+  representativeCandidates: vi.fn(),
   templateEvents: vi.fn(),
   summary: vi.fn(),
   contracts: vi.fn(),
   contract: vi.fn(),
   contractEvents: vi.fn(),
   downloadPdf: vi.fn(),
+  previewTemplate: vi.fn(),
+  terms: vi.fn(),
+  createTermsDraft: vi.fn(),
+  submitTerms: vi.fn(),
+  approveTerms: vi.fn(),
+  activateTerms: vi.fn(),
+  retireTerms: vi.fn(),
 }))
 
 vi.mock('../features/admin/empty-legs/emptyLegContractsApi', () => ({
@@ -107,7 +115,10 @@ async function mountPage(path = '/admin/empty-legs/contratos') {
 function defaults() {
   api.summary.mockResolvedValue({ summary: baseSummary })
   api.templates.mockResolvedValue({ templates: paginator([]) })
+  api.representativeCandidates.mockResolvedValue({ representative_candidates: [] })
+  api.representativeCandidates.mockResolvedValue({ representative_candidates: [] })
   api.contracts.mockResolvedValue({ contracts: paginator([]) })
+  api.terms.mockResolvedValue({ terms_versions: [] })
 }
 
 beforeEach(() => {
@@ -120,7 +131,7 @@ afterEach(() => {
 })
 
 describe('AdminEmptyLegContracts', () => {
-  it('loads and renders only the global metrics returned by Laravel', async () => {
+  it('renders every executive metric without turning missing API fields into zero', async () => {
     api.summary.mockResolvedValue({ summary: { ...baseSummary, templates_pending_approval: undefined } })
     const { wrapper } = await mountPage()
     await flushPromises()
@@ -129,8 +140,36 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.text()).toContain('Elegibles sin contrato')
     expect(wrapper.text()).toContain('Pendientes de liquidación')
     expect(wrapper.text()).toContain('Documentos disponibles')
-    expect(wrapper.text()).not.toContain('Plantillas por aprobar')
-    expect(wrapper.findAll('.ael-contract-metric')).toHaveLength(8)
+    expect(wrapper.text()).toContain('Plantillas por aprobar')
+    expect(wrapper.findAll('.ael-contract-metric')).toHaveLength(11)
+    expect(wrapper.text()).toContain('No confirmado')
+    expect(wrapper.findAll('.ael-contract-tabs button')).toHaveLength(4)
+  })
+
+  it('renders the API fields in a responsive table and marks unavailable scope and update fields unconfirmed', async () => {
+    api.contracts.mockResolvedValue({ contracts: paginator([contractRow]) })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+
+    expect(wrapper.get('.ael-contract-table').text()).toContain('Cliente autorizado')
+    expect(wrapper.get('.ael-contract-table').text()).toContain('Cliente sintético')
+    expect(wrapper.get('.ael-contract-table').text()).toContain('No confirmado por API')
+    expect(wrapper.get('.ael-contract-table').text()).toContain('No confirmada por API')
+    expect(wrapper.find('.ael-contract-table-scroll').attributes('tabindex')).toBe('0')
+    expect(wrapper.get('.ael-contract-table button').text()).toContain('Ver detalle')
+  })
+
+  it('shows the limitations of the terms and acceptance API without inventing acceptance records', async () => {
+    api.terms.mockResolvedValue({ terms_versions: [{ id: 12, version: 'terms-1', status: 'active', activated_at: '2026-12-22T10:00:00Z' }] })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.get('.ael-contract-tabs button:nth-child(3)').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('terms-1')
+    expect(wrapper.text()).toContain('Aceptaciones registradas: no confirmables')
+    expect(wrapper.text()).toContain('Activada')
+    expect(api.terms).toHaveBeenCalled()
   })
 
   it('filters and paginates templates without asking for an ID', async () => {
@@ -171,6 +210,29 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.findAll('button').some((button) => button.text().includes('Enviar a revisión'))).toBe(false)
     expect(wrapper.findAll('button').some((button) => button.text().includes('Aprobar versión'))).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text().includes('Activar versión'))).toBe(false)
+  })
+
+  it('previews and downloads only the SKY GROUP DRAFT through Laravel', async () => {
+    const draft = { ...templateDetail, version: 'sky-group-test-1', status: 'draft', is_sky_group_draft: true, actions: { ...templateRow.actions, submit: true, approve: false } }
+    api.templates.mockResolvedValue({ templates: paginator([draft]) })
+    api.template.mockResolvedValue({ template: draft })
+    api.previewTemplate.mockResolvedValue({ blob: new Blob(['synthetic pdf'], { type: 'application/pdf' }), fileName: 'sky-draft.pdf' })
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:synthetic-sky-draft')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.get('.ael-contract-tabs button:nth-child(2)').trigger('click')
+    await wrapper.get('.ael-contract-record button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('estado Borrador')
+    const previewButton = wrapper.findAll('.ael-contract-actions button').find((button) => button.text().includes('Vista previa del contrato'))
+    expect(previewButton).toBeTruthy()
+    await previewButton.trigger('click')
+    await flushPromises()
+    expect(api.previewTemplate).toHaveBeenCalledWith(7)
+    expect(wrapper.get('iframe').attributes('src')).toBe('blob:synthetic-sky-draft')
+    expect(wrapper.text()).toContain('DRAFT')
   })
 
   it('submits a template only when Laravel exposes the action and refreshes the server state', async () => {
@@ -222,7 +284,7 @@ describe('AdminEmptyLegContracts', () => {
     const { wrapper } = await mountPage()
     await flushPromises()
     expect(wrapper.text()).toContain('Ciudad origen → Ciudad destino')
-    await wrapper.get('.ael-contract-record button').trigger('click')
+    await wrapper.get('.ael-contract-table button').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Cliente sintético')
     expect(wrapper.text()).toContain('Liquidado')
@@ -236,6 +298,44 @@ describe('AdminEmptyLegContracts', () => {
     expect(api.contractEvents).toHaveBeenCalledWith(31, { per_page: 20, page: 1 })
     expect(wrapper.text()).toContain('Actualización contractual')
     expect(wrapper.text()).toContain('Correcto')
+  })
+
+  it('shows per-signer DocuSign progress and the overall envelope state returned by Laravel', async () => {
+    const signing = {
+      ...contractRow,
+      signature_status: 'signing',
+      signature_signers: [
+        { role: 'client', recipient_id: '1', status: 'completed' },
+        { role: 'representative', recipient_id: '2', status: 'sent' },
+      ],
+    }
+    api.contracts.mockResolvedValue({ contracts: paginator([signing]) })
+    api.contract.mockResolvedValue({ contract: signing })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.get('.ael-contract-table button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Firmantes DocuSign')
+    expect(wrapper.text()).toContain('Cliente contratante')
+    expect(wrapper.text()).toContain('Representante autorizado')
+    expect(wrapper.text()).toContain('Firma')
+  })
+
+  it('shows isolated TEST/LIVE configuration flags without claiming a successful connection', async () => {
+    api.templates.mockResolvedValue({ templates: paginator([{
+      ...templateRow,
+      docusign_profiles: {
+        test: { enabled: false, credentials_complete: false, environment_compatible: true, webhook_configured: false, connectivity: 'not_checked', available: false, missing: ['disabled', 'integration_key'] },
+        live: { enabled: false, credentials_complete: false, environment_compatible: false, webhook_configured: false, connectivity: 'not_checked', available: false, missing: ['disabled'] },
+      },
+    }]) })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    expect(wrapper.text()).toContain('DocuSign Empty Legs TEST')
+    expect(wrapper.text()).toContain('DocuSign Empty Legs LIVE')
+    expect(wrapper.text()).toContain('Deshabilitado; no puede iniciar envelopes.')
+    expect(wrapper.text()).toContain('conectividad: not_checked')
   })
 
   it('opens the contract selected from an authorized booking link query', async () => {
@@ -306,5 +406,55 @@ describe('AdminEmptyLegContracts', () => {
     await flushPromises()
     expect(api.createDraft).toHaveBeenCalledWith(expect.objectContaining({ version: 'v21' }))
     expect(wrapper.text()).toContain('Se creó el borrador.')
+  })
+
+  it('sends the dynamic representative identity and configured signature order only for the SKY draft', async () => {
+    api.createDraft.mockResolvedValue({ template: { id: 22, version: 'sky-22', status: 'draft' } })
+    api.templates.mockResolvedValue({ templates: paginator([]) })
+    api.template.mockResolvedValue({ template: { ...templateDetail, id: 22, status: 'draft' } })
+    api.representativeCandidates.mockResolvedValue({ representative_candidates: [
+      { id: 91, name: 'Representante TEST', role: 'admin', account_status: 'active', email_verified: true, email_masked: 'r••••@example.test', represented_party: 'SKY GROUP LLC' },
+    ] })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.get('.ael-contract-tabs button:nth-child(2)').trigger('click')
+    const inputs = wrapper.findAll('.ael-contract-create-form > label input')
+    for (const [index, value] of ['sky-22', 'SKY GROUP LLC', 'TEST-22', 'legal@example.test'].entries()) await inputs[index].setValue(value)
+    await wrapper.find('.ael-contract-create-form select').setValue('sky_group_llc_executive')
+    await wrapper.findAll('.ael-contract-create-form select').at(1).setValue('91')
+    await wrapper.findAll('.ael-contract-create-form select').at(2).setValue('representative_first')
+    await wrapper.find('.ael-contract-create-form input[placeholder="Referencia de poder, acta o nombramiento"]').setValue('PODER-TEST-2026')
+    await wrapper.find('.ael-contract-authority-check input').setValue(true)
+    await wrapper.find('.ael-contract-create-form fieldset input').setValue('Cláusula de prueba')
+    await wrapper.find('.ael-contract-create-form textarea').setValue('Contenido sintético con longitud suficiente para crear la plantilla.')
+    await wrapper.find('.ael-contract-create-form').trigger('submit')
+    await flushPromises()
+
+    expect(api.createDraft).toHaveBeenCalledWith(expect.objectContaining({
+      design: 'sky_group_llc_executive',
+      company_snapshot: expect.objectContaining({
+        authorized_representative_user_id: 91,
+        signature_order: 'representative_first',
+        authorized_representative_authority_confirmed: true,
+        authorized_representative_authority_reference: 'PODER-TEST-2026',
+      }),
+    }))
+  })
+
+  it('shows account and email verification and requires express authority confirmation', async () => {
+    api.representativeCandidates.mockResolvedValue({ representative_candidates: [
+      { id: 91, name: 'Representante TEST', role: 'admin', account_status: 'active', email_verified: true, email_masked: 'r••••@example.test', represented_party: 'SKY GROUP LLC' },
+      { id: 92, name: 'Cuenta inactiva TEST', role: 'admin', account_status: 'blocked', email_verified: false, email_masked: 'i••••@example.test', represented_party: 'SKY GROUP LLC' },
+    ] })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.get('.ael-contract-tabs button:nth-child(2)').trigger('click')
+    await wrapper.find('.ael-contract-create-form select').setValue('sky_group_llc_executive')
+
+    expect(wrapper.text()).toContain('Cuenta activa · correo verificado')
+    expect(wrapper.text()).toContain('Cuenta bloqueada · correo sin verificar')
+    expect(wrapper.findAll('.ael-contract-create-form select').at(2).element.value).toBe('representative_first')
+    expect(wrapper.find('.ael-contract-authority-check input').element.checked).toBe(false)
+    expect(wrapper.find('.ael-contract-create-form input[placeholder="Referencia de poder, acta o nombramiento"]').exists()).toBe(true)
   })
 })

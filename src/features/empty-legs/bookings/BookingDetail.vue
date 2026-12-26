@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { emptyLegApi } from '../../operator/empty-legs/emptyLegApi'
-import { flightDate, providerLabel } from '../../admin/empty-legs/adminEmptyLegDisplay'
+import { amount, flightDate, providerLabel } from '../../admin/empty-legs/adminEmptyLegDisplay'
 import BookingStatus from './BookingStatus.vue'
 import BookingFinancialDetail from './BookingFinancialDetail.vue'
 import BookingRescheduleProposals from './BookingRescheduleProposals.vue'
@@ -13,7 +13,8 @@ const props = defineProps({
   admin: Boolean,
 })
 const contractStateLabels = {
-  pending_settlement: 'Pendiente de liquidación',
+  pending_deposit: 'Pendiente de anticipo',
+  pending_settlement: 'Pendiente de anticipo',
   pending_requirements: 'Requisitos pendientes',
   template_pending: 'Plantilla pendiente',
   available_to_generate: 'Lista para generar',
@@ -32,10 +33,10 @@ const contractStateLabels = {
 const contractReasonLabels = {
   booking_not_confirmed: 'La reservación aún no está confirmada.',
   passengers_incomplete: 'Faltan datos de pasajeros.',
-  settlement_not_confirmed: 'La liquidación no está confirmada.',
+  deposit_not_confirmed: 'El anticipo todavía no está confirmado.',
   refund_or_financial_review: 'Hay un reembolso o una revisión financiera.',
   financial_review_open: 'Hay una revisión financiera pendiente.',
-  approved_template_unavailable: 'El viaje está liquidado. La documentación contractual todavía no está disponible.',
+  approved_template_unavailable: 'No hay una plantilla contractual aprobada disponible; la documentación contractual todavía no está disponible.',
 }
 const leg = computed(() => props.booking.empty_leg || {})
 const paymentHistory = ref([])
@@ -136,6 +137,12 @@ watch(() => [props.booking.id, props.admin], async (_, __, onCleanup) => {
     </div>
     <BookingRescheduleProposals v-if="!admin" :booking="booking" />
     <BookingFinancialDetail :booking="booking" :admin="admin" :payments="paymentHistory" :refunds="refundHistory" :history-error="historyError" />
+    <section v-if="!admin && booking.cancellation" class="ael-panel ael-contract-admin-status" aria-label="Estado de cancelación Empty Legs">
+      <h2>Cancelación y devolución</h2>
+      <dl class="ael-facts"><div><dt>Contrato</dt><dd>{{ booking.cancellation.contract_status || 'No disponible' }}</dd></div><div><dt>Estado de cancelación</dt><dd>{{ booking.cancellation.status }}</dd></div><div><dt>Devolución</dt><dd>{{ booking.cancellation.refund_status || 'No solicitada' }}</dd></div><div><dt>Ámbito</dt><dd>{{ booking.cancellation.financial_scope === 'test' ? 'TEST' : 'LIVE' }}</dd></div><div><dt>Asientos disponibles</dt><dd>{{ booking.cancellation.seat_availability?.remaining ?? 'No disponible' }}</dd></div></dl>
+      <p v-if="booking.cancellation.approved_refund_minor != null">Importe aprobado por Laravel: {{ amount(booking.cancellation.approved_refund_minor, booking.cancellation.currency) }}.</p>
+      <p v-if="booking.cancellation.refund_status !== 'succeeded'" role="status">El estado de devolución depende de la confirmación de Laravel y Stripe.</p>
+    </section>
     <section v-if="admin || booking.contract_state || booking.contract_state_error" class="ael-panel ael-contract-admin-status">
       <h2>Documentación contractual</h2>
       <p v-if="booking.contract_state_error" class="ael-error" role="alert">{{ booking.contract_state_error }}</p>

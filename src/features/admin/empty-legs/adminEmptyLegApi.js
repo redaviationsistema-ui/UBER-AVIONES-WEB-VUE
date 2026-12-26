@@ -28,6 +28,30 @@ export const adminEmptyLegApi = {
   financialCapabilities(signal) {
     return api.get('/admin/empty-legs/financial-capabilities', { signal })
   },
+  emptyLegCancellations(query, signal) {
+    return api.get('/admin/empty-leg-cancellations', { query, signal })
+  },
+  emptyLegCancellation(id, signal) {
+    return api.get(`/admin/empty-leg-cancellations/${encodeURIComponent(id)}`, { signal })
+  },
+  cancellationApplyPolicy(id) {
+    return api.post(`/admin/empty-leg-cancellations/${encodeURIComponent(id)}/apply-active-policy`, {}, once)
+  },
+  cancellationAuthorize(id, authorizationReference) {
+    return api.post(`/admin/empty-leg-cancellations/${encodeURIComponent(id)}/authorize`, { authorization_reference: authorizationReference }, once)
+  },
+  cancellationDecline(id, reason) {
+    return api.post(`/admin/empty-leg-cancellations/${encodeURIComponent(id)}/decline`, { reason }, once)
+  },
+  refundPolicies(signal) {
+    return api.get('/admin/empty-leg-refund-policies', { signal })
+  },
+  createRefundPolicy(body) {
+    return api.post('/admin/empty-leg-refund-policies', body, once)
+  },
+  transitionRefundPolicy(id, action, body = {}) {
+    return api.post(`/admin/empty-leg-refund-policies/${encodeURIComponent(id)}/${action}`, body, once)
+  },
   requestRefund(paymentId, body, idempotencyKey) {
     return api.post(`/admin/empty-leg-payments/${encodeURIComponent(paymentId)}/refunds`, body, {
       ...once,

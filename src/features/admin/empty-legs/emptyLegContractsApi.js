@@ -2,6 +2,8 @@ import { api } from '../../../lib/api'
 
 const templatesEndpoint = '/admin/empty-leg-contract-templates'
 const contractsEndpoint = '/admin/empty-leg-contracts'
+const termsEndpoint = '/admin/empty-leg-terms'
+const templateEndpoint = '/admin/empty-leg-contract-templates'
 
 export const emptyLegContractsApi = {
   templates(query = {}, signal) {
@@ -9,6 +11,15 @@ export const emptyLegContractsApi = {
   },
   template(templateId, signal) {
     return api.get(`${templatesEndpoint}/${encodeURIComponent(templateId)}`, { signal })
+  },
+  previewTemplate(templateId, signal) {
+    return api.download(`${templateEndpoint}/${encodeURIComponent(templateId)}/preview`, {
+      signal,
+      retryOtherBackends: false,
+    })
+  },
+  representativeCandidates(signal) {
+    return api.get(`${templateEndpoint}/signatory-candidates`, { signal })
   },
   templateEvents(templateId, query = {}, signal) {
     return api.get(`${templatesEndpoint}/${encodeURIComponent(templateId)}/events`, { query, signal })
@@ -48,6 +59,24 @@ export const emptyLegContractsApi = {
   },
   retire(templateId) {
     return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/retire`, {})
+  },
+  terms() {
+    return api.get(termsEndpoint)
+  },
+  createTermsDraft(payload) {
+    return api.post(termsEndpoint, payload)
+  },
+  submitTerms(id) {
+    return api.post(`${termsEndpoint}/${encodeURIComponent(id)}/submit`, {})
+  },
+  approveTerms(id, approvalReference) {
+    return api.post(`${termsEndpoint}/${encodeURIComponent(id)}/approve`, { approval_reference: approvalReference })
+  },
+  activateTerms(id) {
+    return api.post(`${termsEndpoint}/${encodeURIComponent(id)}/activate`, {})
+  },
+  retireTerms(id) {
+    return api.post(`${termsEndpoint}/${encodeURIComponent(id)}/retire`, {})
   },
 }
 

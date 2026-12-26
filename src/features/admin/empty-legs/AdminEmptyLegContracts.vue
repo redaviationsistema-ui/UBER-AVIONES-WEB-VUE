@@ -58,6 +58,12 @@ const reasonLabels = {
   refund_or_financial_review: 'La reservación tiene un reembolso o revisión financiera.',
   financial_review_open: 'Hay una revisión financiera pendiente.',
   approved_template_unavailable: 'No hay una plantilla aprobada y activa.',
+  docusign_test_unavailable: 'DocuSign TEST no está configurado para firmar.',
+  docusign_test_webhook_unavailable: 'Falta el webhook HMAC de DocuSign TEST.',
+  docusign_live_unavailable: 'DocuSign LIVE no está configurado para firmar.',
+  docusign_live_webhook_unavailable: 'Falta el webhook HMAC de DocuSign LIVE.',
+  test_signature_disabled: 'La firma está deshabilitada para esta reservación de prueba.',
+  document_integrity_invalid: 'La integridad del documento requiere revisión.',
 }
 const metrics = [
   ['eligible_reservations_without_contract', 'Elegibles sin contrato'],
@@ -67,22 +73,45 @@ const metrics = [
   ['contracts_pending_signature', 'Pendientes de firma'],
   ['contracts_signed', 'Firmados'],
   ['contracts_cancelled', 'Cancelados'],
-  ['contracts_with_errors', 'Con errores'],
+  ['contracts_with_errors', 'Incidencias'],
   ['templates_pending_approval', 'Plantillas por aprobar'],
   ['signed_documents_available', 'Documentos firmados disponibles'],
   ['contracts_total', 'Contratos registrados'],
 ]
+const primaryMetricKeys = new Set([
+  'eligible_reservations_without_contract',
+  'contracts_pending_signature',
+  'contracts_signed',
+  'reservations_pending_settlement',
+  'documents_available',
+  'contracts_with_errors',
+])
+const primaryMetrics = metrics.filter(([key]) => primaryMetricKeys.has(key))
+const complementaryMetrics = metrics.filter(([key]) => !primaryMetricKeys.has(key))
 const tabs = [
-  { id: 'contracts', label: 'Contratos' },
-  { id: 'templates', label: 'Plantillas y versiones' },
-  { id: 'audit', label: 'Auditoría' },
+  { id: 'contracts', label: 'Contratos', icon: '▤' },
+  { id: 'templates', label: 'Plantillas y versiones', icon: '▧' },
+  { id: 'terms', label: 'Términos y aceptación', icon: '✓' },
+  { id: 'audit', label: 'Auditoría', icon: '◷' },
 ]
-const form = reactive({ version: '', legalName: '', identification: '', contact: '' })
+const form = reactive({ version: '', legalName: '', identification: '', contact: '', design: 'default', representativeUserId: '', representativeAuthorityConfirmed: false, representativeAuthorityReference: '', signatureOrder: 'representative_first' })
+const representativeCandidates = ref([])
+const representativeCandidatesLoading = ref(false)
+const representativeCandidatesError = ref('')
+const selectedRepresentativeCandidate = computed(() => representativeCandidates.value.find(
+  (candidate) => String(candidate.id) === String(form.representativeUserId),
+) || null)
 const sections = ref([{ title: '', body: '' }])
+const termsVersions = ref([])
+const termsLoading = ref(false)
+const termsError = ref('')
+const termsForm = reactive({ version: '', content: '' })
+const termsApprovalReference = ref('')
 const activeTab = ref('contracts')
 const summary = ref(null)
 const summaryError = ref('')
 const summaryLoading = ref(false)
+const summaryLoadedAt = ref(null)
 const templates = ref(null)
 const templatesLoading = ref(false)
 const templatesError = ref('')
@@ -112,6 +141,28 @@ const refreshVersion = ref(0)
 const selectedAuditType = computed(() => (selectedContract.value ? 'contract' : 'template'))
 const selectedAuditRecord = computed(() => selectedContract.value || selectedTemplate.value)
 const eventPages = computed(() => events.value?.last_page || 1)
+const activeTemplate = computed(() => templates.value?.data?.find((item) => item.status === 'active') || null)
+const docusignTemplateContext = computed(() => activeTemplate.value || templates.value?.data?.[0] || null)
+const docusignProfiles = computed(() => docusignTemplateContext.value?.docusign_profiles || {})
+const activeTerms = computed(() => termsVersions.value.find((item) => item.status === 'active') || null)
+const docusignTestStatus = computed(() => {
+  const profile = docusignProfiles.value.test
+  if (!profile) return 'Sin diagnóstico en la respuesta de Laravel.'
+  if (!profile.enabled) return 'Deshabilitado; no puede iniciar envelopes.'
+  if (!profile.credentials_complete) return `Credenciales incompletas: ${(profile.missing || []).join(', ') || 'revisar configuración'}.`
+  if (!profile.environment_compatible) return 'El host configurado no corresponde al ambiente TEST.'
+  if (!profile.webhook_configured) return 'Falta el secreto HMAC del webhook TEST.'
+  return 'Configuración compatible; conectividad no comprobada.'
+})
+const docusignLiveStatus = computed(() => {
+  const profile = docusignProfiles.value.live
+  if (!profile) return 'Sin diagnóstico en la respuesta de Laravel.'
+  if (!profile.enabled) return 'Deshabilitado; no puede iniciar envelopes.'
+  if (!profile.credentials_complete) return `Credenciales incompletas: ${(profile.missing || []).join(', ') || 'revisar configuración'}.`
+  if (!profile.environment_compatible) return 'El host configurado no corresponde al ambiente LIVE.'
+  if (!profile.webhook_configured) return 'Falta el secreto HMAC del webhook LIVE.'
+  return 'Configuración compatible; conectividad no comprobada.'
+})
 
 function unwrap(response, key) {
   const value = response?.[key]
@@ -165,6 +216,7 @@ async function loadSummary(signal) {
   summaryError.value = ''
   try {
     summary.value = unwrap(await emptyLegContractsApi.summary(signal), 'summary')
+    summaryLoadedAt.value = new Date()
   } catch (failure) {
     if (!signal?.aborted) summaryError.value = emptyLegContractError(failure)
   } finally {
@@ -192,6 +244,23 @@ async function loadTemplates(signal) {
   }
 }
 
+async function loadRepresentativeCandidates(signal) {
+  representativeCandidatesLoading.value = true
+  representativeCandidatesError.value = ''
+  try {
+    const candidates = unwrap(
+      await emptyLegContractsApi.representativeCandidates(signal),
+      'representative_candidates',
+    )
+    if (!Array.isArray(candidates)) throw new Error('Laravel devolvió candidatos de firma inválidos.')
+    representativeCandidates.value = candidates
+  } catch (failure) {
+    if (!signal?.aborted) representativeCandidatesError.value = emptyLegContractError(failure)
+  } finally {
+    if (!signal?.aborted) representativeCandidatesLoading.value = false
+  }
+}
+
 async function loadContracts(signal) {
   contractsLoading.value = true
   contractsError.value = ''
@@ -213,7 +282,60 @@ async function loadContracts(signal) {
 }
 
 async function refreshAll() {
-  await Promise.all([loadSummary(), loadTemplates(), loadContracts()])
+  await Promise.all([loadSummary(), loadTemplates(), loadContracts(), loadTerms(), loadRepresentativeCandidates()])
+}
+
+async function loadTerms() {
+  termsLoading.value = true
+  termsError.value = ''
+  try {
+    const result = unwrap(await emptyLegContractsApi.terms(), 'terms_versions')
+    if (!Array.isArray(result)) throw new Error('Laravel devolvió una lista de términos inválida.')
+    termsVersions.value = result
+  } catch (failure) {
+    termsError.value = emptyLegContractError(failure)
+  } finally {
+    termsLoading.value = false
+  }
+}
+
+async function createTermsDraft() {
+  if (!termsForm.version.trim() || termsForm.content.trim().length < 100 || busy.value) return
+  busy.value = 'terms-create'
+  error.value = notice.value = ''
+  try {
+    await emptyLegContractsApi.createTermsDraft({ version: termsForm.version.trim(), content: termsForm.content })
+    termsForm.version = ''
+    termsForm.content = ''
+    notice.value = 'Borrador guardado. No está activo ni se puede aceptar como vigente.'
+    await loadTerms()
+  } catch (failure) {
+    error.value = emptyLegContractError(failure)
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function transitionTerms(action, item) {
+  if (!item?.id || busy.value) return
+  if (action === 'approve' && termsApprovalReference.value.trim().length < 8) {
+    error.value = 'La referencia de aprobación debe tener al menos 8 caracteres.'
+    return
+  }
+  busy.value = `terms-${action}-${item.id}`
+  error.value = notice.value = ''
+  try {
+    if (action === 'submit') await emptyLegContractsApi.submitTerms(item.id)
+    if (action === 'approve') await emptyLegContractsApi.approveTerms(item.id, termsApprovalReference.value.trim())
+    if (action === 'activate') await emptyLegContractsApi.activateTerms(item.id)
+    if (action === 'retire') await emptyLegContractsApi.retireTerms(item.id)
+    notice.value = `La versión ${item.version} se actualizó en Laravel.`
+    await loadTerms()
+  } catch (failure) {
+    error.value = emptyLegContractError(failure)
+  } finally {
+    busy.value = ''
+  }
 }
 
 async function loadTemplate(id) {
@@ -287,6 +409,18 @@ function validId(id) {
   return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))
 }
 
+function representativeCandidateReady(candidate) {
+  return candidate?.role === 'admin'
+    && candidate?.account_status === 'active'
+    && candidate?.email_verified === true
+}
+
+function candidateAccountLabel(candidate) {
+  const labels = { active: 'activa', blocked: 'bloqueada', inactive: 'inactiva', suspended: 'suspendida' }
+  const status = labels[candidate?.account_status] || displayState(candidate?.account_status || 'unknown')
+  return `Cuenta ${status} · correo ${candidate?.email_verified ? 'verificado' : 'sin verificar'}`
+}
+
 function changePage(kind, delta) {
   const paginator = kind === 'templates' ? templates.value : contracts.value
   const filters = kind === 'templates' ? templateFilters : contractFilters
@@ -307,13 +441,59 @@ function searchContracts() {
   loadContracts()
 }
 
+function clearContractFilters() {
+  Object.assign(contractFilters, {
+    folio: '',
+    status: '',
+    signature_status: '',
+    financial_status: '',
+    page: 1,
+  })
+  loadContracts()
+}
+
+function metricValue(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('es-MX') : 'No confirmado'
+}
+
+function metricIcon(key) {
+  const icons = {
+    eligible_reservations_without_contract: '▤',
+    contracts_pending_signature: '✎',
+    contracts_signed: '✓',
+    reservations_pending_settlement: '$',
+    documents_available: '▧',
+    contracts_with_errors: '!',
+    contracts_pending_generation: '◷',
+    contracts_cancelled: '×',
+    templates_pending_approval: '⌕',
+    signed_documents_available: '✓',
+    contracts_total: '▦',
+  }
+  return icons[key] || '•'
+}
+
 function createDraft() {
+  const representativeUserId = String(form.representativeUserId ?? '').trim()
+  if (form.design === 'sky_group_llc_executive'
+    && (!validId(representativeUserId)
+      || !form.representativeAuthorityConfirmed
+      || form.representativeAuthorityReference.trim().length < 8)) return
   const payload = {
     version: form.version.trim(),
+    design: form.design,
     company_snapshot: {
       legal_name: form.legalName.trim(),
       identification: form.identification.trim(),
       contact: form.contact.trim(),
+      ...(form.design === 'sky_group_llc_executive' && representativeUserId
+        ? { authorized_representative_user_id: Number(representativeUserId) }
+        : {}),
+      ...(form.design === 'sky_group_llc_executive' ? { signature_order: form.signatureOrder } : {}),
+      ...(form.design === 'sky_group_llc_executive' ? {
+        authorized_representative_authority_confirmed: form.representativeAuthorityConfirmed,
+        authorized_representative_authority_reference: form.representativeAuthorityReference.trim(),
+      } : {}),
     },
     legal_sections: sections.value.map(({ title, body }) => ({
       title: title.trim(),
@@ -321,6 +501,33 @@ function createDraft() {
     })),
   }
   return runTemplateAction('create', () => emptyLegContractsApi.createDraft(payload), 'Se creó el borrador.')
+}
+
+async function previewTemplate(download = false) {
+  const template = selectedTemplate.value
+  if (!template?.is_sky_group_draft || template.status !== 'draft' || busy.value) return
+  busy.value = download ? 'download-template' : 'preview-template'
+  error.value = ''
+  try {
+    const result = await emptyLegContractsApi.previewTemplate(template.id)
+    if (!(result?.blob instanceof Blob) || result.blob.type !== 'application/pdf')
+      throw new Error('Laravel no devolvió un PDF válido.')
+    if (download) {
+      const url = rememberObjectUrl(result.blob)
+      const anchor = documentCreateAnchor()
+      anchor.href = url
+      anchor.download = result.fileName || `sky-group-borrador-${template.version}.pdf`
+      anchor.click()
+      window.setTimeout(() => revokeObjectUrl(url), 60_000)
+    } else {
+      if (preview.value?.url) revokeObjectUrl(preview.value.url)
+      preview.value = { url: rememberObjectUrl(result.blob), name: `Vista previa · ${template.version} · DRAFT` }
+    }
+  } catch (failure) {
+    error.value = emptyLegContractError(failure)
+  } finally {
+    busy.value = ''
+  }
 }
 
 async function runTemplateAction(action, task, success) {
@@ -489,6 +696,7 @@ watch(
 
 watch(activeTab, async (tab) => {
   if (tab === 'audit' && selectedAuditRecord.value) await loadEvents(1)
+  if (tab === 'terms') await loadTerms()
 })
 
 watch(refreshVersion, refreshAll)
@@ -508,43 +716,76 @@ onUnmounted(() => {
           <RouterLink :to="{ name: 'admin-empty-leg-bookings' }">Reservaciones</RouterLink>
           <RouterLink :to="{ name: 'admin-empty-leg-finances' }">Finanzas</RouterLink>
           <RouterLink to="/admin/empty-legs/operacion">Centro operativo</RouterLink>
+          <span aria-current="page">Gestión contractual</span>
         </nav>
-        <h1>Contratos Empty Legs</h1>
-        <p>Plantillas, documentos y seguimiento contractual desde Laravel.</p>
+        <p class="ael-contract-eyebrow">EMPTY LEGS · ADMINISTRACIÓN</p>
+        <h1>Gestión contractual</h1>
+        <p>Contratos, versiones legales y actividad reportada por Laravel.</p>
       </div>
-      <button class="ael-button" type="button" :disabled="busy.length > 0 || summaryLoading" @click="refreshVersion++">
-        Actualizar
-      </button>
+      <div class="ael-contract-refresh">
+        <button class="ael-button" type="button" :disabled="busy.length > 0 || summaryLoading" @click="refreshVersion++">
+          <span aria-hidden="true">↻</span> {{ summaryLoading ? 'Actualizando…' : 'Actualizar' }}
+        </button>
+        <span v-if="summaryLoading" class="ael-contract-muted" role="status">Consultando datos de Laravel…</span>
+        <span v-else-if="summaryLoadedAt" class="ael-contract-muted">Resumen consultado {{ displayDate(summaryLoadedAt.toISOString()) }}</span>
+      </div>
     </header>
 
     <section class="ael-contract-metrics" aria-label="Resumen contractual" :aria-busy="summaryLoading">
-      <p v-if="summaryLoading && !summary" class="ael-panel" role="status">Cargando métricas…</p>
-      <p v-else-if="summaryError" class="ael-error" role="alert">{{ summaryError }}</p>
+      <p v-if="summaryLoading && !summary" class="ael-contract-state" role="status">Consultando métricas en Laravel…</p>
+      <p v-else-if="summaryError" class="ael-contract-state is-error" role="alert">{{ summaryError }}</p>
       <template v-else-if="summary">
-        <template v-for="[key, label] in metrics" :key="key">
-          <article v-if="summary[key] !== undefined" class="ael-contract-metric">
-            <span>{{ label }}</span>
-            <strong>{{ summary[key] }}</strong>
+        <h2 class="ael-contract-subheading">Indicadores principales</h2>
+        <div class="ael-contract-metric-grid is-primary">
+          <article v-for="[key, label] in primaryMetrics" :key="key" class="ael-contract-metric" :data-metric="key">
+            <span class="ael-contract-metric-icon" aria-hidden="true">{{ metricIcon(key) }}</span>
+            <span class="ael-contract-metric-label">{{ label }}</span>
+            <strong>{{ summary[key] === undefined || summary[key] === null ? 'No confirmado' : metricValue(summary[key]) }}</strong>
           </article>
-        </template>
+        </div>
+        <details class="ael-contract-complementary">
+          <summary>Indicadores complementarios</summary>
+          <div class="ael-contract-metric-grid is-secondary">
+            <article v-for="[key, label] in complementaryMetrics" :key="key" class="ael-contract-metric" :data-metric="key">
+              <span class="ael-contract-metric-icon" aria-hidden="true">{{ metricIcon(key) }}</span>
+              <span class="ael-contract-metric-label">{{ label }}</span>
+              <strong>{{ summary[key] === undefined || summary[key] === null ? 'No confirmado' : metricValue(summary[key]) }}</strong>
+            </article>
+          </div>
+        </details>
         <details v-if="Object.keys(summary.templates_by_status || {}).length" class="ael-contract-template-counts">
           <summary>Plantillas por estado</summary>
           <span v-for="(total, status) in summary.templates_by_status" :key="status">{{ displayState(status) }}: {{ total }}</span>
         </details>
       </template>
+      <p v-else class="ael-contract-state" role="status">No hay métricas confirmadas por Laravel.</p>
     </section>
 
     <nav class="ael-contract-tabs" aria-label="Secciones contractuales">
       <button
         v-for="tab in tabs"
         :key="tab.id"
-        class="ael-button"
+        class="ael-contract-tab"
         :class="{ 'ael-contract-tab-active': activeTab === tab.id }"
         type="button"
         :aria-current="activeTab === tab.id ? 'page' : undefined"
         @click="activeTab = tab.id"
-      >{{ tab.label }}</button>
+      ><span aria-hidden="true" class="ael-contract-tab-icon">{{ tab.icon }}</span>{{ tab.label }}</button>
     </nav>
+
+    <section class="ael-contract-diagnostics" aria-labelledby="ael-contract-diagnostics-title">
+      <div class="ael-contract-diagnostics-heading">
+        <div><p class="ael-contract-eyebrow">ESTADO REPORTADO</p><h2 id="ael-contract-diagnostics-title">Configuración contractual</h2></div>
+        <span class="ael-contract-state-chip">Datos de Laravel</span>
+      </div>
+      <div class="ael-contract-diagnostic-grid">
+        <article><span>Plantilla activa</span><strong>{{ activeTemplate ? `v${activeTemplate.version}` : 'No confirmada' }}</strong><small>{{ activeTemplate?.contractual_available ? 'Disponible según Laravel' : activeTemplate ? 'No disponible según Laravel' : 'No aparece activa en la respuesta cargada' }}</small></article>
+        <article><span>Términos activos</span><strong>{{ activeTerms?.version || 'No confirmados' }}</strong><small>{{ activeTerms ? `Activados ${displayDate(activeTerms.activated_at)}` : 'La lista actual no reporta una versión activa' }}</small></article>
+        <article><span>DocuSign Empty Legs TEST</span><strong>{{ docusignProfiles.test?.available ? 'Configurado' : docusignProfiles.test?.enabled ? 'Bloqueado' : 'Deshabilitado' }}</strong><small>{{ docusignTestStatus }} · conectividad: {{ docusignProfiles.test?.connectivity || 'no comprobada' }}</small></article>
+        <article><span>DocuSign Empty Legs LIVE</span><strong>{{ docusignProfiles.live?.available ? 'Configurado' : docusignProfiles.live?.enabled ? 'Bloqueado' : 'Deshabilitado' }}</strong><small>{{ docusignLiveStatus }} · conectividad: {{ docusignProfiles.live?.connectivity || 'no comprobada' }}</small></article>
+      </div>
+      <p class="ael-contract-api-limit">El diagnóstico reporta habilitación, completitud, ambiente y secreto HMAC sin mostrar credenciales. La conectividad permanece como no comprobada hasta una autenticación de prueba autorizada.</p>
+    </section>
 
     <p v-if="error" class="ael-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="ael-contract-notice" role="status">{{ notice }}</p>
@@ -575,25 +816,32 @@ onUnmounted(() => {
                 <option v-for="(label, key) in financialLabels" :key="key" :value="key">{{ label }}</option>
               </select>
             </label>
-            <button class="ael-button ael-primary" type="submit" :disabled="contractsLoading">Filtrar</button>
+            <div class="ael-contract-filter-actions">
+              <button class="ael-button ael-primary" type="submit" :disabled="contractsLoading">Aplicar filtros</button>
+              <button class="ael-button" type="button" :disabled="contractsLoading" @click="clearContractFilters">Limpiar</button>
+            </div>
           </form>
           <p v-if="contractsLoading" class="ael-contract-muted" role="status">Cargando contratos…</p>
-          <p v-else-if="contractsError" class="ael-error" role="alert">{{ contractsError }}</p>
-          <p v-else-if="!contracts?.data?.length" class="ael-contract-empty" role="status">No hay contratos que coincidan con los filtros.</p>
-          <div v-else class="ael-contract-records">
-            <article v-for="item in contracts.data" :key="item.id" class="ael-contract-record" :class="{ 'is-selected': selectedContract?.id === item.id }">
-              <div class="ael-contract-record-main">
-                <strong>{{ item.folio || item.booking?.folio || `Contrato #${item.id}` }}</strong>
-                <span>{{ displayRoute(item) }}</span>
-                <small>Reservación #{{ item.booking_id }} · {{ item.client?.name || 'Cliente' }} · {{ item.provider?.name || 'Proveedor' }}</small>
-              </div>
-              <div class="ael-contract-record-meta">
-                <span class="ael-contract-chip">{{ displayState(item.status) }}</span>
-                <small>{{ displayFinancial(item.booking?.financial_status) }} · Firma: {{ displayState(item.signature_status) }}</small>
-                <small>{{ item.template_version || 'Sin versión' }} · {{ displayDate(item.flight?.departure_at) }}</small>
-              </div>
-              <button v-if="item.actions?.view" class="ael-button" type="button" @click="selectContract(item)">Ver detalle</button>
-            </article>
+          <p v-else-if="contractsError" class="ael-contract-state is-error" role="alert">{{ contractsError }}</p>
+          <p v-else-if="!contracts?.data?.length" class="ael-contract-state" role="status">No hay contratos que coincidan con los filtros aplicados.</p>
+          <div v-else class="ael-contract-table-scroll" role="region" aria-label="Contratos Empty Legs" tabindex="0">
+            <table class="ael-contract-table">
+              <thead><tr><th scope="col">Folio / ruta</th><th scope="col">Reservación</th><th scope="col">Cliente autorizado</th><th scope="col">Empresa proveedora</th><th scope="col">Versión</th><th scope="col">Estado contractual</th><th scope="col">Firma</th><th scope="col">Ámbito</th><th scope="col">Actualización</th><th scope="col">Acciones</th></tr></thead>
+              <tbody>
+                <tr v-for="item in contracts.data" :key="item.id" :class="{ 'is-selected': selectedContract?.id === item.id }">
+                  <td data-label="Folio / ruta"><strong>{{ item.folio || item.booking?.folio || `Contrato #${item.id}` }}</strong><small>{{ displayRoute(item) }}</small></td>
+                  <td data-label="Reservación">#{{ item.booking_id }}<small>{{ item.booking?.folio || 'Folio no confirmado' }}</small></td>
+                  <td data-label="Cliente autorizado">{{ item.client?.name || 'No confirmado' }}</td>
+                  <td data-label="Empresa proveedora">{{ item.provider?.name || 'No confirmada' }}</td>
+                  <td data-label="Versión">{{ item.template_version || 'No confirmada' }}</td>
+                  <td data-label="Estado contractual"><span class="ael-contract-chip" :data-state="item.status">{{ displayState(item.status) }}</span></td>
+                  <td data-label="Firma"><span class="ael-contract-chip" :data-state="item.signature_status">{{ displayState(item.signature_status) }}</span></td>
+                  <td data-label="Ámbito"><span class="ael-contract-unconfirmed">No confirmado por API</span></td>
+                  <td data-label="Actualización">{{ item.updated_at ? displayDate(item.updated_at) : 'No confirmada por API' }}</td>
+                  <td data-label="Acciones"><button v-if="item.actions?.view" class="ael-button ael-button-compact" type="button" @click="selectContract(item)">Ver detalle</button><span v-else class="ael-contract-muted">Sin acción autorizada</span></td>
+                </tr>
+              </tbody>
+            </table>
           </div>
           <div v-if="contracts && contracts.last_page > 1" class="ael-contract-pager">
             <button class="ael-button" type="button" :disabled="contractsLoading || contracts.current_page <= 1" @click="changePage('contracts', -1)">Anterior</button>
@@ -616,10 +864,14 @@ onUnmounted(() => {
             <div><dt>Plantilla / versión</dt><dd>{{ selectedContract.template_version || '—' }} · documento {{ selectedContract.document_version ?? '—' }}</dd></div>
             <div><dt>Generado</dt><dd>{{ displayDate(selectedContract.generated_at) }}</dd></div>
             <div><dt>Firmado</dt><dd>{{ displayDate(selectedContract.signed_at) }}</dd></div>
+            <div><dt>Ámbito TEST/LIVE</dt><dd>No confirmado: el API no expone este campo</dd></div>
+            <div><dt>Fecha de actualización</dt><dd>{{ selectedContract.updated_at ? displayDate(selectedContract.updated_at) : 'No confirmada por API' }}</dd></div>
+            <div><dt>Motivo de firma</dt><dd>{{ selectedContract.signing_reasons?.length ? selectedContract.signing_reasons.map(displayReason).join(' ') : 'No confirmado por API' }}</dd></div>
           </dl>
           <ul v-if="selectedContract.reasons?.length" class="ael-contract-reasons">
             <li v-for="reason in selectedContract.reasons" :key="reason">{{ displayReason(reason) }}</li>
           </ul>
+          <section v-if="selectedContract.signature_signers?.length" class="ael-contract-template-content" aria-label="Firmantes DocuSign"><h3>Firmantes DocuSign · {{ displayState(selectedContract.signature_status) }}</h3><ul class="ael-contract-reasons"><li v-for="signer in selectedContract.signature_signers" :key="`${signer.role}-${signer.recipient_id}`">{{ signer.role === 'representative' ? 'Representante autorizado' : 'Cliente contratante' }} · {{ displayState(signer.status) }}</li></ul></section>
           <div v-if="selectedContract.documents?.length" class="ael-contract-documents">
             <h3>Documentos</h3>
             <div v-for="document in selectedContract.documents" :key="document.version" class="ael-contract-document-row">
@@ -658,8 +910,8 @@ onUnmounted(() => {
           <p v-else-if="!templates?.data?.length" class="ael-contract-empty" role="status">No hay versiones con estos filtros.</p>
           <div v-else class="ael-contract-records">
             <article v-for="item in templates.data" :key="item.id" class="ael-contract-record" :class="{ 'is-selected': selectedTemplate?.id === item.id }">
-              <div class="ael-contract-record-main"><strong>{{ item.version }}</strong><span>{{ displayState(item.status) }}</span><small>Creada {{ displayDate(item.created_at) }} · {{ item.responsible?.created_by || 'Responsable sin indicar' }}</small></div>
-              <div class="ael-contract-record-meta"><small>Envío {{ displayDate(item.submitted_at) }}</small><small>Aprobación {{ displayDate(item.approved_at) }}</small></div>
+              <div class="ael-contract-record-main"><strong>{{ item.name || 'Contrato Empty Legs' }} · v{{ item.version }}</strong><span class="ael-contract-chip" :data-state="item.status">{{ displayState(item.status) }}</span><small>Producto Empty Legs · Creada {{ displayDate(item.created_at) }} · Responsable {{ item.responsible?.created_by || 'No confirmado' }}</small><small>Disponibilidad contractual: {{ item.contractual_available === true ? 'Disponible según Laravel' : 'No disponible según Laravel' }}</small></div>
+              <div class="ael-contract-record-meta"><small>Envío {{ displayDate(item.submitted_at) }}</small><small>Aprobación {{ displayDate(item.approved_at) }}</small><small>TEST {{ item.mode_compatibility?.test?.docusign_signing_available === true ? 'Firma configurada' : 'No disponible / no confirmada' }}</small><small>LIVE {{ item.mode_compatibility?.live?.docusign_signing_available === false ? 'Firma deshabilitada' : 'No confirmado' }}</small></div>
               <button v-if="item.actions?.view" class="ael-button" type="button" @click="selectTemplate(item)">Revisar</button>
             </article>
           </div>
@@ -678,6 +930,30 @@ onUnmounted(() => {
             <label>Nombre legal<input v-model.trim="form.legalName" required maxlength="200" /></label>
             <label>Identificación legal<input v-model.trim="form.identification" required maxlength="120" /></label>
             <label>Contacto legal<input v-model.trim="form.contact" required maxlength="300" /></label>
+            <label>Diseño de plantilla<select v-model="form.design"><option value="default">Diseño actual</option><option value="sky_group_llc_executive">SKY GROUP LLC · ejecutivo (DRAFT)</option></select></label>
+            <template v-if="form.design === 'sky_group_llc_executive'">
+              <label>Representante autorizado para SKY GROUP LLC
+                <select v-model="form.representativeUserId" required :disabled="representativeCandidatesLoading || Boolean(representativeCandidatesError)">
+                  <option value="">Selecciona expresamente una persona</option>
+                  <option v-for="candidate in representativeCandidates" :key="candidate.id" :value="String(candidate.id)" :disabled="!representativeCandidateReady(candidate)">
+                    {{ candidate.name }} · {{ candidateAccountLabel(candidate) }} · {{ candidate.email_masked }}
+                  </option>
+                </select>
+                <small v-if="representativeCandidatesLoading" role="status">Consultando cuentas administrativas…</small>
+                <small v-else-if="representativeCandidatesError" role="alert">{{ representativeCandidatesError }}</small>
+                <small v-else>La lista muestra estado de cuenta y verificación del correo. Las cuentas inactivas o sin correo verificado no se pueden seleccionar.</small>
+              </label>
+              <dl v-if="selectedRepresentativeCandidate" class="ael-contract-facts" aria-label="Identidad del representante">
+                <div><dt>Nombre</dt><dd>{{ selectedRepresentativeCandidate.name }}</dd></div>
+                <div><dt>Parte representada</dt><dd>SKY GROUP LLC</dd></div>
+                <div><dt>Cuenta</dt><dd>{{ candidateAccountLabel(selectedRepresentativeCandidate) }}</dd></div>
+                <div><dt>Correo</dt><dd>{{ selectedRepresentativeCandidate.email_masked }}</dd></div>
+                <div><dt>Verificación</dt><dd>{{ selectedRepresentativeCandidate.email_verified ? 'Verificado' : 'No verificado' }}</dd></div>
+              </dl>
+              <label>Orden de firma<select v-model="form.signatureOrder"><option value="representative_first">Representante autorizado primero y cliente después (propuesta)</option><option value="client_first">Cliente primero y representante después</option></select></label>
+              <label>Referencia de facultades verificadas<input v-model.trim="form.representativeAuthorityReference" required minlength="8" maxlength="160" placeholder="Referencia de poder, acta o nombramiento" /></label>
+              <label class="ael-contract-authority-check"><input v-model="form.representativeAuthorityConfirmed" type="checkbox" required /><span>Confirmo que revisé que la persona seleccionada tiene facultades para firmar por SKY GROUP LLC. Esta confirmación no aprueba ni activa la plantilla.</span></label>
+            </template>
             <fieldset v-for="(section, index) in sections" :key="index" class="ael-contract-section"><legend>Cláusula {{ index + 1 }}</legend><label>Título<input v-model.trim="section.title" required maxlength="160" /></label><label>Contenido<textarea v-model.trim="section.body" required minlength="20" maxlength="12000" rows="3" /></label><button v-if="sections.length > 1" class="ael-button" type="button" @click="removeSection(index)">Quitar cláusula</button></fieldset>
             <div class="ael-contract-actions"><button class="ael-button" type="button" @click="addSection">Añadir cláusula</button><button class="ael-button ael-primary" type="submit" :disabled="Boolean(busy)">{{ busy === 'create' ? 'Creando…' : 'Crear borrador' }}</button></div>
           </form>
@@ -689,13 +965,51 @@ onUnmounted(() => {
         <p v-else-if="templateError" class="ael-error" role="alert">{{ templateError }}</p>
         <template v-else-if="selectedTemplate">
           <div class="ael-contract-section-heading"><div><h2>{{ selectedTemplate.version }}</h2><p>{{ displayState(selectedTemplate.status) }} · {{ displayDate(selectedTemplate.created_at) }}</p></div><button class="ael-button" type="button" @click="openAuditForTemplate">Historial</button></div>
+          <dl class="ael-contract-facts"><div><dt>Producto</dt><dd>{{ selectedTemplate.product === 'empty_legs' ? 'Empty Legs' : 'No confirmado' }}</dd></div><div><dt>Disponibilidad contractual</dt><dd>{{ selectedTemplate.contractual_available ? 'Disponible · integridad verificada' : selectedTemplate.integrity_valid === false ? 'No disponible · integridad inválida' : 'No disponible · requiere versión activa aprobada' }}</dd></div><div><dt>Compatibilidad TEST</dt><dd>Plantilla {{ selectedTemplate.mode_compatibility?.test?.template_available ? 'disponible' : 'no disponible' }} · firma DocuSign {{ selectedTemplate.mode_compatibility?.test?.docusign_signing_available ? 'configuración reportada' : 'no disponible / no confirmada' }}</dd></div><div><dt>Compatibilidad LIVE</dt><dd>Plantilla {{ selectedTemplate.mode_compatibility?.live?.template_available ? 'disponible' : 'no disponible' }} · DocuSign LIVE {{ selectedTemplate.mode_compatibility?.live?.docusign_signing_available === false ? 'deshabilitado' : 'no confirmado' }}</dd></div></dl>
+          <p v-if="selectedTemplate.is_sky_group_draft" class="ael-contract-muted">Plantilla ejecutiva SKY GROUP LLC · versión {{ selectedTemplate.version }} · estado {{ displayState(selectedTemplate.status) }}. La vista previa usa datos TEST sintéticos y no crea una reservación ni un contrato de cliente.</p>
+          <div v-if="selectedTemplate.is_sky_group_draft && selectedTemplate.status === 'draft'" class="ael-contract-actions"><button class="ael-button" type="button" :disabled="Boolean(busy)" @click="previewTemplate(false)">{{ busy === 'preview-template' ? 'Generando…' : 'Vista previa del contrato' }}</button><button class="ael-button" type="button" :disabled="Boolean(busy)" @click="previewTemplate(true)">{{ busy === 'download-template' ? 'Preparando…' : 'Descargar borrador' }}</button></div>
           <dl class="ael-contract-facts"><div><dt>Creada por</dt><dd>{{ selectedTemplate.responsible?.created_by || '—' }}</dd></div><div><dt>Enviada por</dt><dd>{{ selectedTemplate.responsible?.submitted_by || '—' }}</dd></div><div><dt>Aprobada por</dt><dd>{{ selectedTemplate.responsible?.approved_by || '—' }}</dd></div><div><dt>Enviada</dt><dd>{{ displayDate(selectedTemplate.submitted_at) }}</dd></div><div><dt>Referencia</dt><dd>{{ selectedTemplate.approval_reference || '—' }}</dd></div><div><dt>Aprobada</dt><dd>{{ displayDate(selectedTemplate.approved_at) }}</dd></div><div><dt>Activada</dt><dd>{{ displayDate(selectedTemplate.activated_at) }}</dd></div><div><dt>Retirada</dt><dd>{{ displayDate(selectedTemplate.retired_at) }}</dd></div></dl>
           <section v-if="selectedTemplate.actions?.view_content" class="ael-contract-template-content"><h3>Identidad legal</h3><dl class="ael-contract-facts"><div><dt>Empresa</dt><dd>{{ selectedTemplate.company_snapshot?.legal_name || '—' }}</dd></div><div><dt>Identificación</dt><dd>{{ selectedTemplate.company_snapshot?.identification || '—' }}</dd></div><div><dt>Contacto</dt><dd>{{ selectedTemplate.company_snapshot?.contact || '—' }}</dd></div></dl><h3>Contenido contractual</h3><article v-for="(section, index) in selectedTemplate.legal_sections || []" :key="`${index}-${section.title}`" class="ael-contract-legal-section"><h4>{{ section.title }}</h4><p>{{ section.body }}</p></article></section>
+          <p v-if="selectedTemplate.is_sky_group_draft" class="ael-contract-muted">Firmante corporativo configurado: {{ selectedTemplate.company_snapshot?.authorized_representative_user_id ? (representativeCandidates.find((candidate) => candidate.id === selectedTemplate.company_snapshot.authorized_representative_user_id)?.name || `usuario #${selectedTemplate.company_snapshot.authorized_representative_user_id}`) : 'pendiente' }} · representa SKY GROUP LLC · orden: {{ selectedTemplate.company_snapshot?.signature_order === 'client_first' ? 'cliente y luego representante' : 'representante y luego cliente' }} · facultades: {{ selectedTemplate.company_snapshot?.authorized_representative_authority_confirmed && selectedTemplate.company_snapshot?.authorized_representative_authority_reference ? 'referencia registrada' : 'pendiente' }}.</p>
+          <p v-if="selectedTemplate.is_sky_group_draft && !selectedTemplate.signer_configuration_ready" class="ael-contract-muted">Activación bloqueada hasta asignar un administrador activo con correo verificado como representante autorizado. La aprobación no se omite.</p>
           <label v-if="selectedTemplate.actions?.approve" class="ael-contract-approval-input">Referencia de aprobación<input v-model.trim="approvalReference" minlength="8" maxlength="160" /></label>
           <div class="ael-contract-actions"><button v-if="selectedTemplate.actions?.submit" class="ael-button" type="button" :disabled="busy.length > 0" @click="submitTemplate">{{ busy === 'submit' ? 'Enviando…' : 'Enviar a revisión' }}</button><button v-if="selectedTemplate.actions?.approve" class="ael-button" type="button" :disabled="busy.length > 0 || approvalReference.trim().length < 8" @click="approveTemplate">{{ busy === 'approve' ? 'Aprobando…' : 'Aprobar versión' }}</button><button v-if="selectedTemplate.actions?.activate" class="ael-button ael-primary" type="button" :disabled="busy.length > 0" @click="activateTemplate">{{ busy === 'activate' ? 'Activando…' : 'Activar versión' }}</button><button v-if="selectedTemplate.actions?.retire" class="ael-button" type="button" :disabled="busy.length > 0" @click="retireTemplate">{{ busy === 'retire' ? 'Retirando…' : 'Retirar versión' }}</button><button v-if="selectedTemplate.actions?.view_history" class="ael-button" type="button" @click="openAuditForTemplate">Consultar historial</button></div>
           <p v-if="selectedTemplate.actions?.edit === false" class="ael-contract-muted">Las versiones enviadas o históricas son inmutables. Crea un borrador para proponer contenido nuevo.</p>
         </template>
       </section>
+    </section>
+
+    <section v-else-if="activeTab === 'terms'" class="ael-contract-layout" aria-label="Términos Empty Legs">
+      <div class="ael-contract-main">
+        <section class="ael-panel">
+          <h2>Versiones de términos</h2>
+          <p>Un borrador no se muestra a clientes. La activación requiere envío y aprobación por una persona distinta de quien creó la versión.</p>
+          <p class="ael-contract-api-limit">Aceptaciones registradas: no confirmables desde el API administrativo disponible; esta vista no las consulta ni modifica.</p>
+          <p v-if="termsError" class="ael-error" role="alert">{{ termsError }}</p>
+          <p v-else-if="termsLoading" role="status">Consultando versiones en Laravel…</p>
+          <p v-else-if="!termsVersions.length" role="status">No hay términos registrados ni activos. El anticipo comercial permanece bloqueado.</p>
+          <form class="ael-contract-filters" @submit.prevent="createTermsDraft">
+            <label>Versión<input v-model.trim="termsForm.version" maxlength="80" required /></label>
+            <label class="ael-contract-terms-editor">Texto completo<textarea v-model="termsForm.content" minlength="100" maxlength="100000" rows="12" required /></label>
+            <button class="ael-button" type="submit" :disabled="busy.length > 0 || termsForm.content.trim().length < 100">Crear borrador</button>
+          </form>
+        </section>
+        <article v-for="item in termsVersions" :key="item.id" class="ael-panel">
+          <header class="ael-contract-section-heading">
+            <div><h3>Versión {{ item.version }}</h3><p>Estado: {{ displayState(item.status) }} · SHA-256: {{ item.content_sha256 }}</p></div>
+            <span class="ael-contract-chip" :data-state="item.status">{{ displayState(item.status) }}</span>
+          </header>
+          <dl class="ael-contract-facts"><div><dt>Creada</dt><dd>{{ displayDate(item.created_at) }}</dd></div><div><dt>Aprobada</dt><dd>{{ displayDate(item.approved_at) }}</dd></div><div><dt>Activada</dt><dd>{{ displayDate(item.activated_at) }}</dd></div><div><dt>Aprobador (ID)</dt><dd>{{ item.approved_by_user_id || 'No confirmado' }}</dd></div></dl>
+          <p v-if="item.approval_reference">Referencia de aprobación: {{ item.approval_reference }}</p>
+          <label v-if="item.status === 'pending_approval'">Referencia de aprobación<input v-model.trim="termsApprovalReference" minlength="8" maxlength="160" /></label>
+          <div class="ael-contract-detail-actions">
+            <button v-if="item.status === 'draft'" class="ael-button" type="button" :disabled="busy.length > 0" @click="transitionTerms('submit', item)">Enviar a aprobación</button>
+            <button v-if="item.status === 'pending_approval'" class="ael-button" type="button" :disabled="busy.length > 0 || termsApprovalReference.trim().length < 8" @click="transitionTerms('approve', item)">Aprobar versión</button>
+            <button v-if="item.status === 'approved'" class="ael-button" type="button" :disabled="busy.length > 0" @click="transitionTerms('activate', item)">Activar términos aprobados</button>
+            <button v-if="item.status === 'active'" class="ael-button" type="button" :disabled="busy.length > 0" @click="transitionTerms('retire', item)">Retirar versión activa</button>
+          </div>
+        </article>
+      </div>
     </section>
 
     <section v-else class="ael-panel ael-contract-audit" aria-label="Auditoría contractual">
@@ -726,76 +1040,214 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.ael-contracts {
+  --contract-bg: #edf2f7;
+  --contract-surface: #fff;
+  --contract-navy: #142c45;
+  --contract-blue: #153b59;
+  --contract-gold: #b89a58;
+  --contract-muted: #65758a;
+  --contract-border: #dce4eb;
+  --contract-success: #328367;
+  box-sizing: border-box;
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: clamp(0.75rem, 1.7vw, 1.5rem);
+  background: var(--contract-bg);
+  color: var(--contract-navy);
+  line-height: 1.45;
+}
+.ael-contracts *, .ael-contracts *::before, .ael-contracts *::after { box-sizing: border-box; }
+.ael-contracts :is(h1,h2,h3,h4,p,dl,ol,ul) { margin-top: 0; }
+.ael-contracts :is(h1,h2,h3,h4,strong,span,small,td,th,dd,dt,label,p,summary) { color: inherit; }
+.ael-contracts :focus-visible { outline: 3px solid var(--contract-gold); outline-offset: 3px; }
+.ael-contracts .ael-panel,
+.ael-contracts .ael-contract-diagnostics {
+  min-width: 0;
+  padding: clamp(0.9rem, 1.35vw, 1.25rem);
+  border: 1px solid var(--contract-border);
+  border-radius: 0.8rem;
+  background: var(--contract-surface);
+  color: var(--contract-navy);
+  box-shadow: 0 2px 8px rgb(20 44 69 / 4%);
+}
 .ael-contract-header,
 .ael-contract-section-heading,
-.ael-contract-record,
-.ael-contract-document-row,
-.ael-contract-event > div,
+.ael-contract-diagnostics-heading,
 .ael-contract-preview header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 1rem;
 }
-.ael-contract-header { align-items: flex-end; }
-.ael-contract-nav,
-.ael-contract-tabs,
-.ael-contract-actions,
-.ael-contract-document-row > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.ael-contract-nav { margin-bottom: 0.45rem; }
-.ael-contract-header h1 { margin: 0; }
-.ael-contract-header p,
-.ael-contract-section-heading p { margin: 0.25rem 0 0; color: var(--ael-muted, #5b6874); }
-.ael-contract-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.55rem; margin: 0.8rem 0; }
-.ael-contract-metric { display: grid; gap: 0.25rem; padding: 0.65rem 0.75rem; border: 1px solid var(--ael-border); border-radius: 0.55rem; background: var(--ael-surface, #fff); }
-.ael-contract-metric span,.ael-contract-muted,.ael-contract-record small,.ael-contract-event > div span { color: var(--ael-muted, #5b6874); font-size: 0.88rem; }
-.ael-contract-metric strong { font-size: 1.15rem; }
-.ael-contract-template-counts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; padding: 0.35rem 0.1rem; font-size: 0.9rem; }
-.ael-contract-template-counts summary { cursor: pointer; font-weight: 600; }
-.ael-contract-tabs { margin: 0.7rem 0; border-bottom: 1px solid var(--ael-border); padding-bottom: 0.55rem; }
-.ael-contract-tab-active { outline: 2px solid #c8943d; outline-offset: 1px; }
-.ael-contract-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(18rem, 0.8fr); gap: 0.8rem; align-items: start; }
+.ael-contract-header { align-items: flex-end; padding-bottom: 0.2rem; }
+.ael-contract-header h1 { margin: 0; color: var(--contract-navy); font-size: clamp(1.65rem, 2vw, 2.15rem); letter-spacing: -0.035em; }
+.ael-contract-header p { margin: 0.2rem 0 0; color: var(--contract-muted); }
+.ael-contract-eyebrow { margin: 0 0 0.2rem !important; color: var(--contract-gold) !important; font-size: 0.69rem; font-weight: 800; letter-spacing: 0.12em; }
+.ael-contract-nav { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.85rem; color: var(--contract-muted); font-size: 0.78rem; }
+.ael-contract-nav a { color: var(--contract-blue); text-decoration: none; }
+.ael-contract-nav a:hover { text-decoration: underline; }
+.ael-contract-nav span { color: var(--contract-muted); }
+.ael-contract-refresh { display: grid; justify-items: end; gap: 0.35rem; }
+.ael-contract-refresh > span { font-size: 0.75rem; }
+.ael-contracts .ael-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.45rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--contract-border);
+  border-radius: 0.55rem;
+  background: #fff;
+  color: var(--contract-navy) !important;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+.ael-contracts .ael-button:hover:not(:disabled) { border-color: var(--contract-gold); background: #faf8f2; }
+.ael-contracts .ael-button:active:not(:disabled) { transform: translateY(1px); }
+.ael-contracts .ael-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.ael-contracts .ael-button.ael-primary { border-color: var(--contract-navy); background: var(--contract-navy); color: #fff !important; }
+.ael-contracts .ael-button.ael-primary:hover:not(:disabled) { border-color: var(--contract-blue); background: var(--contract-blue); }
+.ael-button-compact { min-height: 2rem !important; padding: 0.38rem 0.62rem !important; font-size: 0.77rem !important; }
+.ael-contract-metrics { display: grid; gap: 0.55rem; }
+.ael-contract-subheading { margin: 0; color: var(--contract-navy); font-size: 0.88rem; font-weight: 800; }
+.ael-contract-metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.65rem; }
+.ael-contract-metric {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.35rem minmax(0,1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 0.1rem 0.65rem;
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--contract-border);
+  border-radius: 0.65rem;
+  background: #fff;
+}
+.ael-contract-metric-icon { grid-row: 1 / 3; display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: 0.55rem; background: #f2f5f8; color: var(--contract-blue) !important; font-size: 1rem; font-weight: 800; }
+.ael-contract-metric-label { color: var(--contract-muted) !important; font-size: 0.77rem; }
+.ael-contract-metric strong { color: var(--contract-navy) !important; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.ael-contract-metric[data-metric='contracts_signed'] .ael-contract-metric-icon,
+.ael-contract-metric[data-metric='signed_documents_available'] .ael-contract-metric-icon { background: #edf6f2; color: var(--contract-success) !important; }
+.ael-contract-metric[data-metric='contracts_with_errors'] .ael-contract-metric-icon { background: #fbf1ee; color: #9a4b3c !important; }
+.ael-contract-complementary { padding-top: 0.45rem; border-top: 1px solid var(--contract-border); }
+.ael-contract-complementary summary,.ael-contract-template-counts summary { color: var(--contract-blue) !important; font-size: 0.8rem; font-weight: 750; cursor: pointer; }
+.ael-contract-complementary .ael-contract-metric-grid { margin-top: 0.55rem; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ael-contract-complementary .ael-contract-metric { grid-template-columns: 1.8rem minmax(0,1fr); padding: 0.6rem; }
+.ael-contract-complementary .ael-contract-metric-icon { width: 1.75rem; height: 1.75rem; }
+.ael-contract-complementary .ael-contract-metric strong { font-size: 1.05rem; }
+.ael-contract-template-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 1rem; padding-top: 0.45rem; border-top: 1px solid var(--contract-border); color: var(--contract-muted); font-size: 0.77rem; }
+.ael-contract-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.3rem; border: 1px solid var(--contract-border); border-radius: 0.7rem; background: #e5ebf1; }
+.ael-contract-tab { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.6rem; padding: 0.55rem 0.85rem; border: 1px solid transparent; border-radius: 0.5rem; background: transparent; color: var(--contract-muted); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.ael-contract-tab:hover { color: var(--contract-navy); background: rgb(255 255 255 / 65%); }
+.ael-contract-tab-active { border-color: #e4d8b8; background: #fff; color: var(--contract-navy); box-shadow: 0 1px 3px rgb(20 44 69 / 8%); }
+.ael-contract-tab-icon { display: grid; width: 1.45rem; height: 1.45rem; place-items: center; border-radius: 0.35rem; color: var(--contract-blue); font-size: 0.95rem; }
+.ael-contract-diagnostics { display: grid; gap: 0.7rem; }
+.ael-contract-diagnostics h2 { margin: 0; font-size: 0.97rem; }
+.ael-contract-state-chip { padding: 0.3rem 0.55rem; border: 1px solid var(--contract-border); border-radius: 999px; color: var(--contract-muted); font-size: 0.72rem; }
+.ael-contract-diagnostic-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0.6rem; }
+.ael-contract-diagnostic-grid article { display: grid; align-content: start; gap: 0.25rem; min-width: 0; padding: 0.65rem 0.75rem; border-left: 2px solid var(--contract-gold); background: #f8fafc; }
+.ael-contract-diagnostic-grid article > span { color: var(--contract-muted); font-size: 0.73rem; }
+.ael-contract-diagnostic-grid article strong { font-size: 0.87rem; }
+.ael-contract-diagnostic-grid article small { color: var(--contract-muted) !important; font-size: 0.7rem; }
+.ael-contract-api-limit { margin: 0; color: var(--contract-muted) !important; font-size: 0.73rem; }
+.ael-contract-state { margin: 0; padding: 0.8rem; border: 1px dashed var(--contract-border); border-radius: 0.55rem; background: #f8fafc; color: var(--contract-muted) !important; }
+.ael-contract-state.is-error,.ael-contracts .ael-error { border-color: #e6c4bf; background: #fff8f6; color: #853d32 !important; }
+.ael-contract-notice { padding: 0.65rem 0.8rem; border: 1px solid #bfddcf; border-radius: 0.55rem; background: #f2f8f5; color: #25674f !important; }
+.ael-contract-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(19rem, 0.8fr); gap: 0.8rem; align-items: start; }
 .ael-contract-main { display: grid; gap: 0.8rem; min-width: 0; }
-.ael-contract-section-heading { align-items: flex-start; margin-bottom: 0.7rem; }
-.ael-contract-section-heading h2,.ael-contract-section-heading p { margin-top: 0; }
-.ael-contract-filters,.ael-contract-create-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.6rem; align-items: end; margin-bottom: 0.75rem; }
-.ael-contract-filters label,.ael-contract-create-form label,.ael-contract-approval-input { display: grid; gap: 0.3rem; }
-.ael-contract-filters input,.ael-contract-filters select,.ael-contract-create-form input,.ael-contract-create-form textarea,.ael-contract-approval-input input { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid var(--ael-border); border-radius: 0.45rem; padding: 0.52rem 0.6rem; font: inherit; background: #fff; color: #17263a; }
-.ael-contract-records { display: grid; gap: 0.45rem; }
-.ael-contract-record { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, auto) auto; padding: 0.65rem; border: 1px solid var(--ael-border); border-radius: 0.5rem; gap: 0.6rem; }
-.ael-contract-record.is-selected { border-color: #c8943d; }
-.ael-contract-record-main,.ael-contract-record-meta { display: grid; gap: 0.2rem; min-width: 0; }
-.ael-contract-chip { display: inline-flex; align-items: center; width: fit-content; border-radius: 999px; background: #edf2f5; padding: 0.2rem 0.55rem; font-size: 0.82rem; }
-.ael-contract-pager { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-top: 0.75rem; }
-.ael-contract-pager span { text-align: center; font-size: 0.9rem; }
-.ael-contract-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem; margin: 0.5rem 0 0.75rem; }
-.ael-contract-facts div { min-width: 0; border-bottom: 1px solid var(--ael-border); padding: 0.35rem 0; }
-.ael-contract-facts dt { color: var(--ael-muted, #5b6874); font-size: 0.82rem; }
-.ael-contract-facts dd { margin: 0.12rem 0 0; overflow-wrap: anywhere; }
-.ael-contract-documents h3,.ael-contract-template-content h3 { margin-bottom: 0.35rem; }
-.ael-contract-document-row { align-items: flex-start; border-top: 1px solid var(--ael-border); padding: 0.55rem 0; }
-.ael-contract-reasons { padding-left: 1.2rem; }
-.ael-contract-legal-section { border-top: 1px solid var(--ael-border); padding: 0.4rem 0; }
-.ael-contract-legal-section p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ael-contract-section { grid-column: 1 / -1; display: grid; gap: 0.5rem; min-width: 0; border: 1px solid var(--ael-border); border-radius: 0.5rem; }
-.ael-contract-create > p { margin-top: -0.3rem; }
-.ael-contract-create-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ael-contract-section-heading { align-items: flex-start; margin-bottom: 0.75rem; }
+.ael-contract-section-heading h2,.ael-contract-section-heading h3 { margin: 0; color: var(--contract-navy); }
+.ael-contract-section-heading p { margin: 0.25rem 0 0; color: var(--contract-muted) !important; font-size: 0.82rem; }
+.ael-contract-filters,.ael-contract-create-form { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0.65rem; align-items: end; margin-bottom: 0.75rem; }
+.ael-contract-filters label,.ael-contract-create-form label,.ael-contract-approval-input { display: grid; gap: 0.28rem; min-width: 0; color: var(--contract-navy) !important; font-size: 0.76rem; font-weight: 700; }
+.ael-contract-filters input,.ael-contract-filters select,.ael-contract-create-form input,.ael-contract-create-form textarea,.ael-contract-approval-input input,.ael-contract-terms-editor textarea {
+  width: 100%; min-width: 0; min-height: 2.4rem; padding: 0.55rem 0.65rem; border: 1px solid var(--contract-border); border-radius: 0.5rem; background: #fff; color: var(--contract-navy) !important; font: inherit; font-size: 0.83rem;
+}
+.ael-contracts textarea { resize: vertical; }
+.ael-contract-filters :is(input,select):focus,.ael-contract-create-form :is(input,textarea):focus,.ael-contract-approval-input input:focus { border-color: var(--contract-gold); outline: 2px solid rgb(184 154 88 / 22%); }
+.ael-contract-filter-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ael-contract-table-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--contract-border); border-radius: 0.6rem; }
+.ael-contract-table { width: 100%; min-width: 65rem; border-collapse: separate; border-spacing: 0; color: var(--contract-navy); font-size: 0.76rem; }
+.ael-contract-table th { padding: 0.68rem 0.6rem; border-bottom: 1px solid var(--contract-border); background: #f4f7fa; color: #53667d !important; font-size: 0.65rem; font-weight: 800; letter-spacing: 0.04em; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.ael-contract-table td { max-width: 14rem; padding: 0.68rem 0.6rem; border-bottom: 1px solid #edf1f5; color: var(--contract-navy) !important; vertical-align: top; }
+.ael-contract-table tbody tr:last-child td { border-bottom: 0; }
+.ael-contract-table tbody tr:hover { background: #fafbfd; }
+.ael-contract-table tbody tr.is-selected { background: #fbf8f0; }
+.ael-contract-table td:first-child { min-width: 10rem; }
+.ael-contract-table td small { display: block; margin-top: 0.2rem; color: var(--contract-muted) !important; font-size: 0.7rem; }
+.ael-contract-chip { display: inline-flex; align-items: center; width: fit-content; padding: 0.22rem 0.5rem; border: 1px solid #dce4eb; border-radius: 999px; background: #f2f5f8; color: #44576d !important; font-size: 0.69rem; font-weight: 750; white-space: nowrap; }
+.ael-contract-chip[data-state='signed'],.ael-contract-chip[data-state='active'] { border-color: #c4dfd2; background: #edf6f2; color: #286b54 !important; }
+.ael-contract-chip[data-state='generation_failed'],.ael-contract-chip[data-state='failed'],.ael-contract-chip[data-state='cancelled'] { border-color: #e8c8c2; background: #fff3f0; color: #8e4438 !important; }
+.ael-contract-unconfirmed { color: var(--contract-muted) !important; font-size: 0.7rem; }
+.ael-contract-pager { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; margin-top: 0.75rem; color: var(--contract-muted); font-size: 0.77rem; }
+.ael-contract-pager span { text-align: center; }
+.ael-contract-muted { color: var(--contract-muted) !important; font-size: 0.8rem; }
+.ael-contract-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem,1fr)); gap: 0.5rem 0.75rem; margin: 0.5rem 0 0.85rem; }
+.ael-contract-facts div { min-width: 0; padding: 0.35rem 0; border-bottom: 1px solid var(--contract-border); }
+.ael-contract-facts dt { color: var(--contract-muted) !important; font-size: 0.72rem; }
+.ael-contract-facts dd { margin: 0.12rem 0 0; color: var(--contract-navy) !important; font-size: 0.8rem; font-weight: 650; overflow-wrap: anywhere; }
+.ael-contract-documents h3,.ael-contract-template-content h3 { margin-bottom: 0.35rem; font-size: 0.9rem; }
+.ael-contract-document-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.65rem; padding: 0.65rem 0; border-top: 1px solid var(--contract-border); font-size: 0.78rem; }
+.ael-contract-document-row > div,.ael-contract-actions,.ael-contract-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.ael-contract-reasons { padding-left: 1.2rem; color: #824b37; font-size: 0.79rem; }
+.ael-contract-legal-section { padding: 0.5rem 0; border-top: 1px solid var(--contract-border); }
+.ael-contract-legal-section h4 { margin: 0; font-size: 0.8rem; }
+.ael-contract-legal-section p { margin: 0.25rem 0 0; color: var(--contract-muted) !important; font-size: 0.78rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ael-contract-section { grid-column: 1 / -1; display: grid; gap: 0.5rem; min-width: 0; padding: 0.75rem; border: 1px solid var(--contract-border); border-radius: 0.55rem; }
+.ael-contract-create > p { margin: -0.25rem 0 0.7rem; color: var(--contract-muted) !important; font-size: 0.78rem; }
+.ael-contract-create-form { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .ael-contract-create-form .ael-contract-actions { grid-column: 1 / -1; }
-.ael-contract-notice { color: #175b43; }
-.ael-contract-empty { border: 1px dashed var(--ael-border); border-radius: 0.5rem; padding: 0.8rem; color: var(--ael-muted, #5b6874); }
-.ael-contract-event-list { display: grid; gap: 0.5rem; padding: 0; list-style: none; }
-.ael-contract-event { border-top: 1px solid var(--ael-border); padding: 0.65rem 0; }
-.ael-contract-event > div { justify-content: flex-start; flex-wrap: wrap; }
-.ael-contract-event p { margin: 0.3rem 0 0; }
+.ael-contract-create-form .ael-contract-authority-check { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.65rem; border: 1px solid var(--contract-border); border-radius: 0.5rem; background: #f8fafc; line-height: 1.45; }
+.ael-contract-create-form .ael-contract-authority-check input { width: 1.1rem; min-width: 1.1rem; min-height: 1.1rem; margin-top: 0.08rem; padding: 0; accent-color: var(--contract-navy); }
+.ael-contract-records { display: grid; gap: 0.45rem; }
+.ael-contract-record { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 0.65rem; padding: 0.65rem; border: 1px solid var(--contract-border); border-radius: 0.55rem; }
+.ael-contract-record.is-selected { border-color: var(--contract-gold); }
+.ael-contract-record-main,.ael-contract-record-meta { display: grid; gap: 0.18rem; min-width: 0; }
+.ael-contract-record-main strong { color: var(--contract-navy) !important; font-size: 0.85rem; }
+.ael-contract-record-main small,.ael-contract-record-meta small,.ael-contract-event > div span { color: var(--contract-muted) !important; font-size: 0.7rem; }
 .ael-contract-preview-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem; background: rgb(13 25 39 / 72%); }
-.ael-contract-preview { display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(75rem, 100%); height: min(88vh, 60rem); padding: 0.8rem; border-radius: 0.6rem; background: #fff; }
-.ael-contract-preview iframe { width: 100%; height: 100%; border: 1px solid var(--ael-border); }
-@media (max-width: 850px) { .ael-contract-layout { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 640px) {
-  .ael-contract-header,.ael-contract-record,.ael-contract-document-row { align-items: flex-start; flex-direction: column; }
-  .ael-contract-record { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .ael-contract-create-form { grid-template-columns: minmax(0, 1fr); }
+.ael-contract-preview { display: grid; grid-template-rows: auto minmax(0,1fr); width: min(75rem,100%); height: min(88vh,60rem); padding: 0.8rem; border-radius: 0.65rem; background: #fff; color: var(--contract-navy); }
+.ael-contract-preview iframe { width: 100%; height: 100%; border: 1px solid var(--contract-border); }
+.ael-contract-complementary { margin-top: 0.1rem; }
+.ael-contract-event-list { display: grid; gap: 0.25rem; margin: 0; padding: 0 0 0 1rem; list-style: none; }
+.ael-contract-event { position: relative; padding: 0.8rem 0 0.8rem 1rem; border-left: 1px solid var(--contract-border); }
+.ael-contract-event::before { position: absolute; top: 1.05rem; left: -0.28rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--contract-gold); content: ''; }
+.ael-contract-event > div { display: grid; gap: 0.15rem; }
+.ael-contract-event p { margin: 0.3rem 0 0; color: var(--contract-muted) !important; font-size: 0.78rem; }
+.ael-contract-terms-editor { grid-column: 1 / -1; }
+.ael-contract-terms-editor textarea { min-height: 12rem; }
+.ael-contract-detail-actions { margin-top: 0.65rem; }
+@media (max-width: 1100px) {
+  .ael-contract-complementary .ael-contract-metric-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .ael-contract-diagnostic-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ael-contract-layout { grid-template-columns: minmax(0,1fr); }
+  .ael-contract-detail { grid-row: auto; }
+}
+@media (max-width: 720px) {
+  .ael-contract-header { align-items: flex-start; flex-direction: column; }
+  .ael-contract-refresh { justify-items: start; }
+  .ael-contract-metric-grid,.ael-contract-complementary .ael-contract-metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ael-contract-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ael-contract-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ael-contract-tab { justify-content: flex-start; min-width: 0; text-align: left; }
+}
+@media (max-width: 480px) {
+  .ael-contracts { gap: 0.7rem; padding: 0.65rem; }
+  .ael-contract-metric-grid,.ael-contract-complementary .ael-contract-metric-grid,.ael-contract-diagnostic-grid,.ael-contract-filters,.ael-contract-create-form { grid-template-columns: minmax(0,1fr); }
+  .ael-contract-table { min-width: 60rem; }
   .ael-contract-pager { flex-wrap: wrap; justify-content: center; }
   .ael-contract-pager span { width: 100%; order: -1; }
+  .ael-contract-document-row { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ael-contracts *, .ael-contracts *::before, .ael-contracts *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
 </style>

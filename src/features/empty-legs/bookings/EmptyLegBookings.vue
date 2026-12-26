@@ -125,6 +125,7 @@ watch(
       now.value = instant(response.server_time)
       let contractState = response.contract_state || null
       let contractStateError = ''
+      let cancellation = null
       if (id && !admin) {
         try {
           const contractResponse = await emptyLegApi.bookingContract(id, signal)
@@ -137,9 +138,15 @@ watch(
                 : 'No se pudo consultar el estado contractual de esta reservación.'
           }
         }
+        try {
+          const cancellationResponse = await emptyLegApi.bookingCancellation(id, signal)
+          if (!signal.aborted) cancellation = cancellationResponse.cancellation || null
+        } catch (failure) {
+          if (!signal.aborted && Number(failure?.status) !== 404) contractStateError ||= 'No se pudo consultar el estado de cancelación de esta reservación.'
+        }
       }
       if (signal.aborted) return
-      result.value = id ? { ...data, contract_state: contractState, contract_state_error: contractStateError } : data
+      result.value = id ? { ...data, contract_state: contractState, contract_state_error: contractStateError, cancellation } : data
       const rows = id ? [data] : data.data
       const nextExpiry = Math.min(
         ...rows

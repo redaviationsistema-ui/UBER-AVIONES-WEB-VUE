@@ -29,7 +29,7 @@ const kind = computed(() => String(route.params.kind || (route.name === 'admin-e
 const resourceId = computed(() => String(route.params.resourceId || ''))
 const detailRecord = computed(() => data.value?.payment || data.value?.refund || data.value?.exception || data.value)
 const legId = computed(() => String(route.params.id || ''))
-const title = computed(() => ({ summary: 'Resumen financiero', pagos: 'Pagos Empty Legs', reembolsos: 'Reembolsos Empty Legs', excepciones: 'Excepciones financieras', charter: 'Excepciones de pagos Charter' })[kind.value] || 'Finanzas Empty Legs')
+const title = computed(() => ({ summary: 'Resumen financiero', pagos: 'Pagos Empty Legs', reembolsos: 'Reembolsos Empty Legs', excepciones: 'Excepciones financieras', charter: 'Excepciones de pagos Charter', cancelaciones: 'Cancelaciones y devoluciones', politicas: 'Política de devoluciones' })[kind.value] || 'Finanzas Empty Legs')
 const filterKeys = computed(() => {
   const common = ['provider_id', 'publication_id', 'booking_id', 'operational_status', 'financial_status', 'currency', 'booking_from', 'booking_to', 'per_page']
   if (kind.value === 'pagos') return [...common, 'purpose', 'payment_status', 'payment_from', 'payment_to']
@@ -156,6 +156,8 @@ watch(() => [route.fullPath, props.admin, capabilities.value, capabilityLoading.
   ])
   try {
     if (!props.admin) data.value = await emptyLegApi.financialSummary(legId.value || undefined, signal)
+    else if (kind.value === 'cancelaciones') data.value = await adminEmptyLegApi.emptyLegCancellations({ financial_scope: String(route.query.scope || 'test'), page: page.value }, signal)
+    else if (kind.value === 'politicas') data.value = await adminEmptyLegApi.refundPolicies(signal)
     else if (kind.value === 'summary') data.value = await adminEmptyLegApi.financialSummary(signal)
     else if (resourceId.value && kind.value === 'pagos') data.value = await adminEmptyLegApi.financialPayment(resourceId.value, signal)
     else if (resourceId.value && kind.value === 'reembolsos') data.value = await adminEmptyLegApi.financialRefund(resourceId.value, signal)
@@ -247,12 +249,63 @@ async function resolveException() {
   catch { try { data.value = await adminEmptyLegApi.financialException(resourceId.value) } catch { /* La consulta también puede fallar; no repetir la escritura automáticamente. */ } actionNotice.value = 'No se confirmó la resolución. La excepción fue consultada nuevamente.' }
   finally { actionBusy.value = false }
 }
+async function runCancellationAction(row, action) {
+  if (actionBusy.value || !can('can_request_refunds')) return
+  let result
+  if (action === 'authorize') {
+    if (!globalThis.confirm?.(`Confirma la autorización administrativa de hasta ${display(row.proposed_refund_minor, row.currency)} en ámbito ${row.financial_scope.toUpperCase()}.`)) return
+    const reference = globalThis.prompt?.('Referencia administrativa aprobada (mínimo 8 caracteres):')?.trim() || ''
+    if (reference.length < 8) { actionNotice.value = 'Se requiere una referencia administrativa válida.'; return }
+    result = () => adminEmptyLegApi.cancellationAuthorize(row.id, reference)
+  } else if (action === 'apply') {
+    if (!globalThis.confirm?.('Aplicar la política activa a esta solicitud para revisión administrativa?')) return
+    result = () => adminEmptyLegApi.cancellationApplyPolicy(row.id)
+  } else {
+    const reason = globalThis.prompt?.('Motivo de rechazo (mínimo 10 caracteres):')?.trim() || ''
+    if (reason.length < 10) { actionNotice.value = 'Se requiere un motivo de al menos 10 caracteres.'; return }
+    result = () => adminEmptyLegApi.cancellationDecline(row.id, reason)
+  }
+  actionBusy.value = true; actionNotice.value = ''
+  try {
+    await result()
+    data.value = await adminEmptyLegApi.emptyLegCancellations({ financial_scope: String(route.query.scope || 'test'), page: page.value })
+    actionNotice.value = 'La solicitud quedó actualizada por Laravel.'
+  } catch (failure) { actionNotice.value = failure?.status === 403 ? 'La cuenta no tiene permiso financiero vigente.' : 'Laravel no confirmó la operación. Actualiza la lista antes de reintentar.' }
+  finally { actionBusy.value = false }
+}
+async function createDraftPolicy() {
+  if (!can('can_request_refunds')) return
+  const version = globalThis.prompt?.('Identificador de la versión propuesta:')?.trim() || ''
+  const rawPercent = globalThis.prompt?.('Porcentaje propuesto (0–100), pendiente de aprobación formal:') || ''
+  if (!version || !/^\d+$/.test(rawPercent) || Number(rawPercent) > 100) { actionNotice.value = 'Captura versión y porcentaje válidos.'; return }
+  actionBusy.value = true
+  try { await adminEmptyLegApi.createRefundPolicy({ version, refund_percent: Number(rawPercent) }); data.value = await adminEmptyLegApi.refundPolicies(); actionNotice.value = 'Borrador registrado. No se activó ninguna política.' }
+  catch { actionNotice.value = 'Laravel no confirmó el borrador.' }
+  finally { actionBusy.value = false }
+}
+async function transitionPolicy(policy, action) {
+  if (!can('can_request_refunds')) return
+  let body = {}
+  if (action === 'approve') {
+    const reference = globalThis.prompt?.('Referencia de aprobación empresarial:')?.trim() || ''
+    if (reference.length < 8) { actionNotice.value = 'Se requiere referencia de aprobación válida.'; return }
+    body = { approval_reference: reference }
+  }
+  const confirmation = action === 'activate'
+    ? 'La política pasa a ser la regla operativa. Continúa solo con aprobación empresarial formal.'
+    : `Confirmas ${action === 'submit' ? 'enviar a aprobación' : action === 'approve' ? 'aprobar formalmente' : 'retirar'} esta versión?`
+  if (!globalThis.confirm?.(confirmation)) return
+  actionBusy.value = true
+  try { await adminEmptyLegApi.transitionRefundPolicy(policy.id, action, body); data.value = await adminEmptyLegApi.refundPolicies(); actionNotice.value = 'Laravel actualizó la política y registró la acción.' }
+  catch { actionNotice.value = 'Laravel no confirmó el cambio. Consulta el historial antes de repetir.' }
+  finally { actionBusy.value = false }
+}
 </script>
 
 <template>
-  <main class="elfw ael-panel" aria-label="Finanzas Empty Legs">
+  <main v-if="!['cancelaciones', 'politicas'].includes(kind)" class="elfw ael-panel" aria-label="Finanzas Empty Legs">
     <header><div><p v-if="admin" class="eyebrow">EMPTY LEGS · ADMINISTRACIÓN</p><h1>{{ title }}</h1></div>
-      <nav v-if="admin" aria-label="Secciones financieras"><RouterLink to="/admin/empty-legs/finanzas">Resumen</RouterLink><RouterLink to="/admin/empty-legs/finanzas/pagos">Pagos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/reembolsos">Reembolsos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/excepciones">Excepciones</RouterLink><RouterLink v-if="can('can_view_charter_exceptions')" to="/admin/empty-legs/finanzas/charter">Charter</RouterLink></nav>
+      <nav v-if="admin" aria-label="Secciones financieras"><RouterLink to="/admin/empty-legs/finanzas">Resumen</RouterLink><RouterLink to="/admin/empty-legs/finanzas/pagos">Pagos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/reembolsos">Reembolsos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/excepciones">Excepciones</RouterLink><RouterLink to="/admin/empty-legs/finanzas/cancelaciones">Cancelaciones</RouterLink><RouterLink to="/admin/empty-legs/finanzas/politicas">Políticas</RouterLink><RouterLink v-if="can('can_view_charter_exceptions')" to="/admin/empty-legs/finanzas/charter">Charter</RouterLink></nav>
       <nav v-else><RouterLink to="/operador/empty-legs">Publicaciones</RouterLink><RouterLink to="/operador/empty-legs/finanzas">Resumen general</RouterLink></nav>
     </header>
     <section v-if="admin" class="elfw-capabilities" aria-label="Autorización financiera">
@@ -296,6 +349,27 @@ async function resolveException() {
         <p v-if="admin && resourceId && actionNotice" class="elfw-note" role="status">{{ actionNotice }}</p>
         <template v-else><p v-if="!rows.length" role="status">No hay movimientos para estos filtros.</p><div v-else class="elfw-table-wrap"><table><thead><tr><th v-for="key in fields(rows[0])" :key="key">{{ recordLabel(key) }}</th><th>Acceso</th></tr></thead><tbody><tr v-for="row in rows" :key="row.id"><td v-for="key in fields(row)" :key="key">{{ key.endsWith('_minor') ? valueFor(row,key) : recordValue(key,row[key]) }}</td><td><RouterLink v-if="detailPath(row)" :to="detailPath(row)">Detalle</RouterLink><span v-else>Consulta</span></td></tr></tbody></table></div><div class="elfw-pages"><button :disabled="page <= 1" @click="navigatePage(page - 1)">Anterior</button><span>Página {{ data?.current_page || data?.data?.current_page || page }} de {{ data?.last_page || data?.data?.last_page || page }}</span><button :disabled="page >= (data?.last_page || data?.data?.last_page || page)" @click="navigatePage(page + 1)">Siguiente</button></div></template>
       </template>
+    </template>
+  </main>
+  <main v-if="admin && ['cancelaciones', 'politicas'].includes(kind)" class="elfw ael-panel" aria-label="Control de cancelaciones Empty Legs">
+    <header><div><p class="eyebrow">EMPTY LEGS · ADMINISTRACIÓN</p><h1>{{ title }}</h1></div><nav aria-label="Secciones financieras"><RouterLink to="/admin/empty-legs/finanzas">Resumen</RouterLink><RouterLink to="/admin/empty-legs/finanzas/reembolsos">Reembolsos</RouterLink><RouterLink to="/admin/empty-legs/finanzas/cancelaciones">Cancelaciones</RouterLink><RouterLink to="/admin/empty-legs/finanzas/politicas">Políticas</RouterLink></nav></header>
+    <section v-if="!can('can_view_financials')" class="elfw-error" role="alert">No hay permiso financiero efectivo para consultar operaciones.</section>
+    <template v-else>
+      <p class="elfw-muted">TEST y LIVE se consultan por separado. Una devolución solo se considera completada cuando Laravel confirma el resultado de Stripe.</p>
+      <div v-if="kind === 'cancelaciones'" class="elfw-actions"><label>Ámbito<select :value="String(route.query.scope || 'test')" @change="router.replace({ query: { scope: $event.target.value } })"><option value="test">Stripe TEST</option><option value="live">Stripe LIVE</option></select></label></div>
+      <p v-if="error" class="elfw-error" role="alert">{{ error }}</p><p v-if="actionNotice" role="status">{{ actionNotice }}</p><p v-if="loading" role="status">Consultando Laravel…</p>
+      <section v-if="kind === 'cancelaciones'" class="elfw-list" aria-label="Solicitudes de cancelación">
+        <article v-for="row in (data?.cancellations?.data || [])" :key="row.uuid" class="elfw-record">
+          <header><h2>{{ row.folio || `Reservación ${row.booking_id}` }}</h2><strong>{{ row.financial_scope === 'test' ? 'TEST' : 'LIVE' }} · {{ row.status }}</strong></header>
+          <dl><div><dt>Cliente</dt><dd>{{ row.client || 'No disponible' }}</dd></div><div><dt>Proveedor</dt><dd>{{ row.provider || 'No disponible' }}</dd></div><div><dt>Contrato / motivo</dt><dd>{{ row.contract_status }} · {{ row.contract_rejection_reason || row.cancellation_reason }}</dd></div><div><dt>Pagado</dt><dd>{{ display(row.amount_paid_minor, row.currency) }}</dd></div><div><dt>Solicitud de devolución</dt><dd>{{ row.proposed_refund_minor == null ? 'Pendiente de política aprobada' : display(row.proposed_refund_minor, row.currency) }}</dd></div><div><dt>Devolución</dt><dd>{{ row.refund_status || 'No solicitada' }}</dd></div><div><dt>Asientos disponibles</dt><dd>{{ row.seat_availability?.remaining ?? 'No disponible' }}</dd></div></dl>
+          <p v-if="row.history?.length" class="elfw-muted">{{ row.history.map((entry) => `${entry.event} · ${entry.actor || 'Sistema'} · ${entry.created_at}`).join(' | ') }}</p>
+          <div class="elfw-actions"><button v-if="row.status === 'pending_policy'" :disabled="actionBusy" @click="runCancellationAction(row, 'apply')">Aplicar política activa</button><button v-if="row.status === 'pending_approval'" :disabled="actionBusy" @click="runCancellationAction(row, 'authorize')">Autorizar y procesar TEST/LIVE</button><button v-if="['pending_policy', 'pending_approval'].includes(row.status)" :disabled="actionBusy" @click="runCancellationAction(row, 'decline')">Rechazar solicitud</button></div>
+        </article><p v-if="!loading && !(data?.cancellations?.data || []).length">No hay solicitudes para este ámbito.</p>
+      </section>
+      <section v-else class="elfw-list" aria-label="Versiones de política">
+        <p>La devolución del 100% permanece como propuesta. Crear un borrador no lo aprueba ni lo activa.</p><button :disabled="actionBusy || !can('can_request_refunds')" @click="createDraftPolicy">Crear borrador</button>
+        <article v-for="policy in (data?.policies || [])" :key="policy.id" class="elfw-record"><header><h2>Versión {{ policy.version }}</h2><strong>{{ policy.status }}</strong></header><p>{{ policy.refund_percent }}% · contrato rechazado antes de firma</p><p class="elfw-muted">Creada {{ policy.created_by_user_id }} · aprobada {{ policy.approved_by_user_id || 'sin aprobar' }}</p><div class="elfw-actions"><button v-if="policy.status === 'draft'" @click="transitionPolicy(policy, 'submit')">Enviar a aprobación</button><button v-if="policy.status === 'pending_approval'" @click="transitionPolicy(policy, 'approve')">Registrar aprobación</button><button v-if="policy.status === 'approved'" @click="transitionPolicy(policy, 'activate')">Activar política aprobada</button><button v-if="['active', 'approved'].includes(policy.status)" @click="transitionPolicy(policy, 'retire')">Retirar versión</button></div></article>
+      </section>
     </template>
   </main>
 </template>
