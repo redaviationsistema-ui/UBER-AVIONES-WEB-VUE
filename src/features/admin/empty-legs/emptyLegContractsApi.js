@@ -21,6 +21,9 @@ export const emptyLegContractsApi = {
   representativeCandidates(signal) {
     return api.get(`${templateEndpoint}/signatory-candidates`, { signal })
   },
+  sendRepresentativeVerification(userId) {
+    return api.post(`${templateEndpoint}/signatory-candidates/${encodeURIComponent(userId)}/verification-notification`, {})
+  },
   templateEvents(templateId, query = {}, signal) {
     return api.get(`${templatesEndpoint}/${encodeURIComponent(templateId)}/events`, { query, signal })
   },

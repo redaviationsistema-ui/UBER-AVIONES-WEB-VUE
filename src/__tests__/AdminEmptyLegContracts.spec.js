@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   templates: vi.fn(),
   template: vi.fn(),
   representativeCandidates: vi.fn(),
+  sendRepresentativeVerification: vi.fn(),
   templateEvents: vi.fn(),
   summary: vi.fn(),
   contracts: vi.fn(),
@@ -116,7 +117,7 @@ function defaults() {
   api.summary.mockResolvedValue({ summary: baseSummary })
   api.templates.mockResolvedValue({ templates: paginator([]) })
   api.representativeCandidates.mockResolvedValue({ representative_candidates: [] })
-  api.representativeCandidates.mockResolvedValue({ representative_candidates: [] })
+  api.sendRepresentativeVerification.mockResolvedValue({ message: 'Enviamos un enlace de verificación al correo registrado de la cuenta.' })
   api.contracts.mockResolvedValue({ contracts: paginator([]) })
   api.terms.mockResolvedValue({ terms_versions: [] })
 }
@@ -456,5 +457,24 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.findAll('.ael-contract-create-form select').at(2).element.value).toBe('representative_first')
     expect(wrapper.find('.ael-contract-authority-check input').element.checked).toBe(false)
     expect(wrapper.find('.ael-contract-create-form input[placeholder="Referencia de poder, acta o nombramiento"]').exists()).toBe(true)
+  })
+
+  it('sends verification only on an explicit admin action and refreshes candidate state on request', async () => {
+    api.representativeCandidates.mockResolvedValue({ representative_candidates: [
+      { id: 92, name: 'Administrador pendiente', role: 'admin', account_status: 'active', email_verified: false, email_masked: 'a••••@example.test', represented_party: 'SKY GROUP LLC' },
+    ] })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.get('.ael-contract-tabs button:nth-child(2)').trigger('click')
+    await wrapper.find('.ael-contract-create-form select').setValue('sky_group_llc_executive')
+
+    await wrapper.get('.ael-contract-verification-row button').trigger('click')
+    await flushPromises()
+    expect(api.sendRepresentativeVerification).toHaveBeenCalledWith(92)
+    expect(wrapper.text()).toContain('La persona debe abrirlo para completar la verificación.')
+
+    await wrapper.get('.ael-contract-create-form > button').trigger('click')
+    await flushPromises()
+    expect(api.representativeCandidates).toHaveBeenCalledTimes(2)
   })
 })

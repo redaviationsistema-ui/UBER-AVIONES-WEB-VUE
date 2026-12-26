@@ -98,6 +98,9 @@ const form = reactive({ version: '', legalName: '', identification: '', contact:
 const representativeCandidates = ref([])
 const representativeCandidatesLoading = ref(false)
 const representativeCandidatesError = ref('')
+const representativeVerificationSendingId = ref(null)
+const representativeVerificationMessage = ref('')
+const representativeVerificationError = ref('')
 const selectedRepresentativeCandidate = computed(() => representativeCandidates.value.find(
   (candidate) => String(candidate.id) === String(form.representativeUserId),
 ) || null)
@@ -258,6 +261,21 @@ async function loadRepresentativeCandidates(signal) {
     if (!signal?.aborted) representativeCandidatesError.value = emptyLegContractError(failure)
   } finally {
     if (!signal?.aborted) representativeCandidatesLoading.value = false
+  }
+}
+
+async function sendRepresentativeVerification(candidate) {
+  if (!candidate?.id || candidate.role !== 'admin' || candidate.account_status !== 'active' || candidate.email_verified) return
+  representativeVerificationSendingId.value = candidate.id
+  representativeVerificationMessage.value = ''
+  representativeVerificationError.value = ''
+  try {
+    const response = await emptyLegContractsApi.sendRepresentativeVerification(candidate.id)
+    representativeVerificationMessage.value = response?.message || 'Se envió el enlace al correo registrado.'
+  } catch (failure) {
+    representativeVerificationError.value = emptyLegContractError(failure)
+  } finally {
+    representativeVerificationSendingId.value = null
   }
 }
 
@@ -943,6 +961,16 @@ onUnmounted(() => {
                 <small v-else-if="representativeCandidatesError" role="alert">{{ representativeCandidatesError }}</small>
                 <small v-else>La lista muestra estado de cuenta y verificación del correo. Las cuentas inactivas o sin correo verificado no se pueden seleccionar.</small>
               </label>
+              <button class="ael-button" type="button" :disabled="representativeCandidatesLoading" @click="loadRepresentativeCandidates()">Actualizar estado de verificación</button>
+              <div v-if="representativeCandidates.some((candidate) => candidate.account_status === 'active' && candidate.email_verified !== true)" class="ael-contract-verification-actions" aria-label="Reenvío de verificación de correo">
+                <p>Para habilitar una cuenta activa, envía el enlace a su correo registrado. La persona debe abrirlo para completar la verificación.</p>
+                <div v-for="candidate in representativeCandidates.filter((item) => item.account_status === 'active' && item.email_verified !== true)" :key="candidate.id" class="ael-contract-verification-row">
+                  <span>{{ candidate.name }} · {{ candidate.email_masked }}</span>
+                  <button class="ael-button" type="button" :disabled="representativeVerificationSendingId !== null" @click="sendRepresentativeVerification(candidate)">{{ representativeVerificationSendingId === candidate.id ? 'Enviando…' : 'Enviar correo de verificación' }}</button>
+                </div>
+                <p v-if="representativeVerificationMessage" role="status">{{ representativeVerificationMessage }} Actualiza el estado después de que la persona abra el enlace.</p>
+                <p v-if="representativeVerificationError" class="ael-error" role="alert">{{ representativeVerificationError }}</p>
+              </div>
               <dl v-if="selectedRepresentativeCandidate" class="ael-contract-facts" aria-label="Identidad del representante">
                 <div><dt>Nombre</dt><dd>{{ selectedRepresentativeCandidate.name }}</dd></div>
                 <div><dt>Parte representada</dt><dd>SKY GROUP LLC</dd></div>
@@ -1191,6 +1219,8 @@ onUnmounted(() => {
 .ael-contract-pager span { text-align: center; }
 .ael-contract-muted { color: var(--contract-muted) !important; font-size: 0.8rem; }
 .ael-contract-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem,1fr)); gap: 0.5rem 0.75rem; margin: 0.5rem 0 0.85rem; }
+.ael-contract-verification-actions { display: grid; gap: 0.45rem; margin-top: 0.55rem; }
+.ael-contract-verification-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.5rem; border: 1px solid var(--contract-border); border-radius: 0.45rem; }
 .ael-contract-facts div { min-width: 0; padding: 0.35rem 0; border-bottom: 1px solid var(--contract-border); }
 .ael-contract-facts dt { color: var(--contract-muted) !important; font-size: 0.72rem; }
 .ael-contract-facts dd { margin: 0.12rem 0 0; color: var(--contract-navy) !important; font-size: 0.8rem; font-weight: 650; overflow-wrap: anywhere; }
