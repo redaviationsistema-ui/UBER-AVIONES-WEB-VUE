@@ -21,6 +21,8 @@ const api = vi.hoisted(() => ({
   sendRepresentativeVerification: vi.fn(),
   templateEvents: vi.fn(),
   summary: vi.fn(),
+  automationPolicy: vi.fn(),
+  updateAutomationPolicy: vi.fn(),
   contracts: vi.fn(),
   testBookings: vi.fn(),
   contract: vi.fn(),
@@ -122,6 +124,10 @@ async function mountPage(path = '/admin/empty-legs/contratos') {
 
 function defaults() {
   api.summary.mockResolvedValue({ summary: baseSummary })
+  api.automationPolicy.mockResolvedValue({ automation_policy: {
+    test: { requested: false, enabled: false, environment: 'live', demo_identity: { verified: false, reasons: ['demo_database_identity_unverified'] } },
+    live: { requested: false, enabled: false, environment: 'live', deployment_gate: false },
+  } })
   api.templates.mockResolvedValue({ templates: paginator([]) })
   api.representativeCandidates.mockResolvedValue({ representative_candidates: [] })
   api.sendRepresentativeVerification.mockResolvedValue({ message: 'Enviamos un enlace de verificación al correo registrado de la cuenta.' })
@@ -153,6 +159,20 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.findAll('.ael-contract-metric')).toHaveLength(11)
     expect(wrapper.text()).toContain('No confirmado')
     expect(wrapper.findAll('.ael-contract-tabs button')).toHaveLength(6)
+  })
+
+  it('shows automatic generation policy with a locked LIVE scope and DEMO identity diagnosis', async () => {
+    api.automationPolicy.mockResolvedValue({ automation_policy: {
+      test: { requested: false, enabled: false, environment: 'demo', demo_identity: { verified: true, reasons: [] } },
+      live: { requested: false, enabled: false, environment: 'demo', deployment_gate: false },
+    } })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Generación automática TEST')
+    expect(wrapper.text()).toContain('Generación automática LIVE')
+    const liveToggle = wrapper.findAll('.ael-contract-policy-toggle input').at(1)
+    expect(liveToggle.element.disabled).toBe(true)
   })
 
   it('renders the API fields in a responsive table and marks unavailable scope and update fields unconfirmed', async () => {
@@ -268,6 +288,14 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.text()).toContain('Laravel registró la autorización contractual TEST.')
   })
 
+  it('reports the exact TEST contract read permission when Laravel returns 403', async () => {
+    api.testBookings.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 403 }))
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Laravel exige el permiso empty_legs.test_contracts.read')
+    expect(wrapper.text()).toContain('Administradores y permisos')
+  })
+
   it('loads synthetic TEST reservations from Laravel and selects one without exposing passenger data', async () => {
     api.testBookings.mockResolvedValue({ test_bookings: paginator([{
       id: 314, folio: 'EL-TEST-314', status: 'confirmed', financial_status: 'unpaid',
@@ -282,6 +310,7 @@ describe('AdminEmptyLegContracts', () => {
     expect(api.testBookings).toHaveBeenCalledWith({ per_page: 20 }, undefined)
     expect(wrapper.text()).toContain('EL-TEST-314')
     expect(wrapper.text()).toContain('Toluca → Cancún')
+    expect(wrapper.text()).toContain('Bloqueada según Laravel')
     expect(wrapper.text()).toContain('La liquidación no está confirmada.')
     await wrapper.get('.ael-contract-table button').trigger('click')
     await flushPromises()

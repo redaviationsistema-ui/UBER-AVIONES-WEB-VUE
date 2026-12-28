@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), download: vi.fn() } }))
+vi.mock('../lib/api', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), download: vi.fn() } }))
 
 import { api } from '../lib/api'
 import { emptyLegContractsApi } from '../features/admin/empty-legs/emptyLegContractsApi'
@@ -41,6 +41,17 @@ describe('emptyLegContractsApi', () => {
       ['/admin/empty-leg-contracts/31/pdf', { signal: undefined, retryOtherBackends: false }],
       ['/admin/empty-leg-contracts/31/signed-pdf', { signal: undefined, retryOtherBackends: false }],
     ])
+  })
+
+  it('reads and updates the audited automation policy through the admin API', async () => {
+    api.get.mockResolvedValue({ automation_policy: {} })
+    api.put.mockResolvedValue({ automation_policy: {} })
+    const signal = new AbortController().signal
+    await emptyLegContractsApi.automationPolicy(signal)
+    const payload = { test: true, live: false, reason: 'Enable isolated DEMO automation after review.' }
+    await emptyLegContractsApi.updateAutomationPolicy(payload)
+    expect(api.get).toHaveBeenCalledWith('/admin/empty-leg-contracts/automation-policy', { signal })
+    expect(api.put).toHaveBeenCalledWith('/admin/empty-leg-contracts/automation-policy', payload)
   })
 
   it('uses only implemented administrative template endpoints and payloads', async () => {

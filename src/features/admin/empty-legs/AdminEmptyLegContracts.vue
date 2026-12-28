@@ -56,10 +56,14 @@ const eventLabels = {
 const reasonLabels = {
   booking_not_confirmed: 'La reservación aún no está confirmada.',
   passengers_incomplete: 'Faltan datos de pasajeros.',
+  deposit_not_confirmed: 'Laravel aún no confirma el anticipo requerido.',
   settlement_not_confirmed: 'La liquidación no está confirmada.',
   refund_or_financial_review: 'La reservación tiene un reembolso o revisión financiera.',
   financial_review_open: 'Hay una revisión financiera pendiente.',
   approved_template_unavailable: 'No hay una plantilla aprobada y activa.',
+  test_booking_contracts_disabled: 'Esta reserva TEST necesita autorización contractual individual vigente.',
+  test_contract_exception_revoked: 'Un administrador revocó el permiso contractual de esta reserva TEST.',
+  demo_database_identity_unverified: 'Laravel no verificó la identidad de la base DEMO; la generación TEST permanece bloqueada.',
   docusign_test_unavailable: 'DocuSign TEST no está configurado para firmar.',
   docusign_test_webhook_unavailable: 'Falta el webhook HMAC de DocuSign TEST.',
   docusign_live_unavailable: 'DocuSign LIVE no está configurado para firmar.',
@@ -119,6 +123,11 @@ const summary = ref(null)
 const summaryError = ref('')
 const summaryLoading = ref(false)
 const summaryLoadedAt = ref(null)
+const automationPolicy = ref(null)
+const automationPolicyLoading = ref(false)
+const automationPolicySaving = ref(false)
+const automationPolicyError = ref('')
+const automationPolicyReason = ref('')
 const templates = ref(null)
 const templatesLoading = ref(false)
 const templatesError = ref('')
@@ -168,8 +177,19 @@ const refreshVersion = ref(0)
 const selectedAuditType = computed(() => (selectedContract.value ? 'contract' : 'template'))
 const selectedAuditRecord = computed(() => selectedContract.value || selectedTemplate.value)
 const eventPages = computed(() => events.value?.last_page || 1)
-const activeTemplate = computed(() => templates.value?.data?.find((item) => item.mode_compatibility?.live?.template_available === true) || null)
-const docusignTemplateContext = computed(() => activeTemplate.value || templates.value?.data?.[0] || null)
+const activeTestTemplate = computed(() => {
+  const current = automationPolicy.value?.test?.template
+  if (current) return current.available ? { ...current, mode_compatibility: { test: { template_available: true } } } : null
+  return templates.value?.data?.find((item) => item.mode_compatibility?.test?.template_available === true) || null
+})
+const activeLiveTemplate = computed(() => {
+  const current = automationPolicy.value?.live?.template
+  if (current) return current.available ? { ...current, mode_compatibility: { live: { template_available: true } } } : null
+  return templates.value?.data?.find((item) => item.mode_compatibility?.live?.template_available === true) || null
+})
+const docusignTemplateContext = computed(() => templates.value?.data?.find((item) =>
+  item.mode_compatibility?.test?.template_available === true || item.mode_compatibility?.live?.template_available === true,
+) || templates.value?.data?.[0] || null)
 const docusignProfiles = computed(() => docusignTemplateContext.value?.docusign_profiles || {})
 const activeTerms = computed(() => termsVersions.value.find((item) => item.status === 'active') || null)
 const docusignTestStatus = computed(() => {
@@ -205,6 +225,14 @@ function displayFinancial(value) {
   return financialLabels[value] || value || 'Sin información'
 }
 
+function signerSummary(signers) {
+  if (!Array.isArray(signers) || signers.length === 0) return 'Firmas sin iniciar'
+  return signers.map((signer) => {
+    const role = signer.role === 'representative' ? 'Representante' : signer.role === 'client' ? 'Cliente' : 'Firmante'
+    return `${role}: ${displayState(signer.status)}`
+  }).join(' · ')
+}
+
 function displayDate(value) {
   if (!value) return '—'
   const date = new Date(value)
@@ -222,6 +250,13 @@ function displayRoute(contract) {
 
 function displayReason(reason) {
   return reasonLabels[reason] || 'La operación requiere revisión administrativa.'
+}
+
+function testContractPermissionError(failure, permission) {
+  if (Number(failure?.status) === 403) {
+    return `Laravel exige el permiso ${permission} para esta acción. Un administrador distinto con capacidad de asignación puede otorgarlo desde Administradores y permisos.`
+  }
+  return emptyLegContractError(failure)
 }
 
 function addSection() {
@@ -248,6 +283,37 @@ async function loadSummary(signal) {
     if (!signal?.aborted) summaryError.value = emptyLegContractError(failure)
   } finally {
     if (!signal?.aborted) summaryLoading.value = false
+  }
+}
+
+async function loadAutomationPolicy(signal) {
+  automationPolicyLoading.value = true
+  automationPolicyError.value = ''
+  try {
+    automationPolicy.value = unwrap(await emptyLegContractsApi.automationPolicy(signal), 'automation_policy')
+  } catch (failure) {
+    if (!signal?.aborted) automationPolicyError.value = emptyLegContractError(failure)
+  } finally {
+    if (!signal?.aborted) automationPolicyLoading.value = false
+  }
+}
+
+async function saveAutomationPolicy() {
+  if (automationPolicySaving.value || automationPolicyReason.value.trim().length < 10) return
+  automationPolicySaving.value = true
+  automationPolicyError.value = ''
+  try {
+    automationPolicy.value = unwrap(await emptyLegContractsApi.updateAutomationPolicy({
+      test: Boolean(automationPolicy.value?.test?.requested),
+      live: Boolean(automationPolicy.value?.live?.requested),
+      reason: automationPolicyReason.value.trim(),
+    }), 'automation_policy')
+    automationPolicyReason.value = ''
+    notice.value = 'La política de generación contractual fue actualizada y auditada por Laravel.'
+  } catch (failure) {
+    automationPolicyError.value = emptyLegContractError(failure)
+  } finally {
+    automationPolicySaving.value = false
   }
 }
 
@@ -331,7 +397,7 @@ async function loadTestBookings(signal) {
     if (!Array.isArray(result.data)) throw new Error('Laravel devolvió una lista de reservas TEST inválida.')
     testBookings.value = result
   } catch (failure) {
-    if (!signal?.aborted) testBookingsError.value = emptyLegContractError(failure)
+    if (!signal?.aborted) testBookingsError.value = testContractPermissionError(failure, 'empty_legs.test_contracts.read')
   } finally {
     if (!signal?.aborted) testBookingsLoading.value = false
   }
@@ -367,7 +433,7 @@ async function signAsRepresentative(contract) {
 }
 
 async function refreshAll() {
-  await Promise.all([loadSummary(), loadTemplates(), loadContracts(), loadTestBookings(), loadTerms(), loadRepresentativeCandidates()])
+  await Promise.all([loadSummary(), loadAutomationPolicy(), loadTemplates(), loadContracts(), loadTestBookings(), loadTerms(), loadRepresentativeCandidates()])
 }
 
 async function loadTerms() {
@@ -663,7 +729,7 @@ async function loadTestContractAuthorization() {
     selectedTestAuthorization.value = response?.authorization || null
   } catch (failure) {
     selectedTestAuthorization.value = null
-    testAuthorizationError.value = emptyLegContractError(failure)
+    testAuthorizationError.value = testContractPermissionError(failure, 'empty_legs.test_contracts.read')
   } finally {
     testAuthorizationLoading.value = false
   }
@@ -684,8 +750,9 @@ async function authorizeTestContract() {
     })
     selectedTestAuthorization.value = response?.authorization || null
     testAuthorizationNotice.value = 'Laravel registró la autorización contractual TEST. Esto no crea un contrato ni un envelope.'
+    await loadTestBookings()
   } catch (failure) {
-    testAuthorizationError.value = emptyLegContractError(failure)
+    testAuthorizationError.value = testContractPermissionError(failure, 'empty_legs.test_contracts.authorize')
   } finally {
     testAuthorizationLoading.value = false
   }
@@ -704,8 +771,9 @@ async function revokeTestContractAuthorization() {
     const response = await emptyLegContractsApi.revokeTestContract(bookingId, row.id, reason)
     selectedTestAuthorization.value = response?.authorization || null
     testAuthorizationNotice.value = 'Laravel registró la revocación. Los documentos históricos permanecen intactos.'
+    await loadTestBookings()
   } catch (failure) {
-    testAuthorizationError.value = emptyLegContractError(failure)
+    testAuthorizationError.value = testContractPermissionError(failure, 'empty_legs.test_contracts.revoke')
   } finally {
     testAuthorizationLoading.value = false
   }
@@ -967,11 +1035,34 @@ onUnmounted(() => {
         <span class="ael-contract-state-chip">Datos de Laravel</span>
       </div>
       <div class="ael-contract-diagnostic-grid">
-        <article><span>Plantilla activa</span><strong>{{ activeTemplate ? `v${activeTemplate.version}` : 'No confirmada' }}</strong><small>{{ activeTemplate?.contractual_available ? 'Disponible según Laravel' : activeTemplate ? 'No disponible según Laravel' : 'No aparece activa en la respuesta cargada' }}</small></article>
+        <article><span>Plantilla activa TEST</span><strong>{{ activeTestTemplate ? `v${activeTestTemplate.version}` : 'No confirmada' }}</strong><small>{{ activeTestTemplate?.mode_compatibility?.test?.template_available ? 'Aprobada, íntegra y activa según Laravel' : 'No hay plantilla TEST disponible según Laravel' }}</small></article>
+        <article><span>Plantilla activa LIVE</span><strong>{{ activeLiveTemplate ? `v${activeLiveTemplate.version}` : 'No confirmada' }}</strong><small>{{ activeLiveTemplate?.mode_compatibility?.live?.template_available ? 'Aprobada, íntegra y activa según Laravel' : 'No hay plantilla LIVE disponible según Laravel' }}</small></article>
         <article><span>Términos activos</span><strong>{{ activeTerms?.version || 'No confirmados' }}</strong><small>{{ activeTerms ? `Activados ${displayDate(activeTerms.activated_at)}` : 'La lista actual no reporta una versión activa' }}</small></article>
         <article><span>DocuSign Empty Legs TEST</span><strong>{{ docusignProfiles.test?.available ? 'Configurado' : docusignProfiles.test?.enabled ? 'Bloqueado' : 'Deshabilitado' }}</strong><small>{{ docusignTestStatus }} · conectividad: {{ docusignProfiles.test?.connectivity || 'no comprobada' }}</small></article>
         <article><span>DocuSign Empty Legs LIVE</span><strong>{{ docusignProfiles.live?.available ? 'Configurado' : docusignProfiles.live?.enabled ? 'Bloqueado' : 'Deshabilitado' }}</strong><small>{{ docusignLiveStatus }} · conectividad: {{ docusignProfiles.live?.connectivity || 'no comprobada' }}</small></article>
       </div>
+      <section class="ael-contract-automation" aria-label="Automatización contractual">
+        <h3>Generación automática después del anticipo</h3>
+        <p>Laravel vuelve a validar pago, elegibilidad, plantilla, integridad y ambiente antes de crear cada PDF. La firma y la liquidación conservan sus controles separados.</p>
+        <p v-if="automationPolicyLoading" role="status">Consultando política efectiva…</p>
+        <p v-else-if="automationPolicyError" class="ael-error" role="alert">{{ automationPolicyError }}</p>
+        <template v-else-if="automationPolicy">
+          <label class="ael-contract-policy-toggle">
+            <input v-model="automationPolicy.test.requested" type="checkbox" :disabled="automationPolicySaving || (!automationPolicy.test.requested && (automationPolicy.test.demo_identity.verified !== true || automationPolicy.test.environment !== 'demo'))" />
+            <span>Generación automática TEST</span>
+            <strong>{{ automationPolicy.test.enabled ? 'Activa' : automationPolicy.test.requested ? 'Solicitada; bloqueada' : 'Inactiva' }}</strong>
+          </label>
+          <small>DEMO: {{ automationPolicy.test.demo_identity.verified ? 'identidad verificada' : 'identidad no verificada; generación bloqueada' }} · ambiente {{ automationPolicy.test.environment }}</small>
+          <label class="ael-contract-policy-toggle is-locked">
+            <input v-model="automationPolicy.live.requested" type="checkbox" :disabled="automationPolicySaving || (!automationPolicy.live.requested && (automationPolicy.live.deployment_gate !== true || automationPolicy.live.environment !== 'live'))" />
+            <span>Generación automática LIVE</span>
+            <strong>{{ automationPolicy.live.enabled ? 'Activa' : automationPolicy.live.requested ? 'Solicitada; bloqueada' : 'Bloqueada' }}</strong>
+          </label>
+          <small>LIVE requiere la compuerta de despliegue explícita y una decisión administrativa auditada. La compuerta está {{ automationPolicy.live.deployment_gate ? 'disponible' : 'cerrada' }}.</small>
+          <label>Motivo de auditoría<input v-model.trim="automationPolicyReason" minlength="10" maxlength="500" /></label>
+          <button class="ael-button ael-primary" type="button" :disabled="automationPolicySaving || automationPolicyReason.trim().length < 10 || (automationPolicy.test.enabled && (automationPolicy.test.demo_identity.verified !== true || automationPolicy.test.environment !== 'demo')) || (automationPolicy.live.enabled && (automationPolicy.live.deployment_gate !== true || automationPolicy.live.environment !== 'live'))" @click="saveAutomationPolicy">{{ automationPolicySaving ? 'Guardando…' : 'Guardar política' }}</button>
+        </template>
+      </section>
       <p class="ael-contract-api-limit">El diagnóstico reporta habilitación, completitud, ambiente y secreto HMAC sin mostrar credenciales. La conectividad permanece como no comprobada hasta una autenticación de prueba autorizada.</p>
     </section>
 
@@ -991,7 +1082,7 @@ onUnmounted(() => {
               <tbody><tr v-for="booking in testBookings.data" :key="booking.id">
                 <td><strong>{{ booking.folio }}</strong><small>{{ booking.operator || 'Operador pendiente' }}</small></td>
                 <td>{{ booking.route?.origin?.city || booking.route?.origin?.code || '—' }} → {{ booking.route?.destination?.city || booking.route?.destination?.code || '—' }}<small>{{ displayDate(booking.departure_at) }} · {{ booking.aircraft || 'Aeronave pendiente' }}</small></td>
-                <td>{{ displayState(booking.status) }} · {{ displayFinancial(booking.financial_status) }}<small>Contrato: {{ displayState(booking.contract_status) }}<template v-if="booking.reasons?.length"> · {{ booking.reasons.map(displayReason).join(' ') }}</template></small></td>
+                <td>{{ booking.eligible ? 'Elegible según Laravel' : 'Bloqueada según Laravel' }}<small>{{ displayState(booking.status) }} · {{ displayFinancial(booking.financial_status) }} · Contrato: {{ displayState(booking.contract_status) }} · PDF: {{ booking.document_available ? 'disponible' : displayState(booking.generation_status) }} · Firma: {{ displayState(booking.signature_status) }} · {{ signerSummary(booking.signature_signers) }}<template v-if="booking.template_version"> · Plantilla {{ booking.template_version }}</template><template v-if="booking.reasons?.length"> · {{ booking.reasons.map(displayReason).join(' ') }}</template></small></td>
                 <td>{{ booking.currency }} · {{ (booking.total_minor / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 }) }}<small>Pagado {{ (booking.paid_minor / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 }) }} · saldo {{ (booking.balance_minor / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 }) }}</small></td>
                 <td><button class="ael-button" type="button" @click="selectTestBooking(booking)">{{ testAuthorizationBookingId === String(booking.id) ? 'Seleccionada' : 'Seleccionar' }}</button></td>
               </tr></tbody>
@@ -1310,6 +1401,12 @@ onUnmounted(() => {
 .ael-contracts *, .ael-contracts *::before, .ael-contracts *::after { box-sizing: border-box; }
 .ael-contracts :is(h1,h2,h3,h4,p,dl,ol,ul) { margin-top: 0; }
 .ael-contracts :is(h1,h2,h3,h4,strong,span,small,td,th,dd,dt,label,p,summary) { color: inherit; }
+.ael-contract-automation { display: grid; gap: .65rem; margin-top: 1rem; padding: 1rem; border: 1px solid rgba(201, 164, 92, .32); border-radius: 14px; background: rgba(13, 31, 53, .035); }
+.ael-contract-automation h3,.ael-contract-automation p { margin: 0; }
+.ael-contract-policy-toggle { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; }
+.ael-contract-policy-toggle strong { margin-left: auto; color: var(--contract-blue); }
+.ael-contract-policy-toggle.is-locked { opacity: .72; }
+.ael-contract-automation > label:not(.ael-contract-policy-toggle) { display: grid; gap: .35rem; max-width: 34rem; }
 .ael-contracts :focus-visible { outline: 3px solid var(--contract-gold); outline-offset: 3px; }
 .ael-contracts .ael-panel,
 .ael-contracts .ael-contract-diagnostics {

@@ -112,6 +112,32 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     expect(mocks.api.catalog).toHaveBeenCalledOnce()
   })
 
+  it('exposes and assigns TEST contract permissions through the existing admin permission catalog', async () => {
+    const permissions = [
+      { code: 'empty_legs.test_contracts.read', product: 'empty_legs', description: 'Consultar autorizaciones contractuales TEST' },
+      { code: 'empty_legs.test_contracts.authorize', product: 'empty_legs', description: 'Autorizar contratos TEST' },
+      { code: 'empty_legs.test_contracts.revoke', product: 'empty_legs', description: 'Revocar contratos TEST' },
+    ]
+    mocks.api.catalog.mockResolvedValue({ permissions })
+    const wrapper = await view()
+    await wrapper.get('nav button:nth-child(3)').trigger('click')
+    await wrapper.get('button.user').trigger('click')
+    await flushPromises()
+    await wrapper.get('textarea').setValue('Permiso limitado para pruebas contractuales TEST')
+
+    for (const permission of permissions) {
+      const row = wrapper.findAll('.perm').find((candidate) => candidate.text().includes(permission.code))
+      expect(row).toBeTruthy()
+      expect(row.text()).toContain('No asignado')
+      await row.get('button').trigger('click')
+      await flushPromises()
+      await wrapper.get('textarea').setValue('Permiso limitado para pruebas contractuales TEST')
+    }
+
+    expect(mocks.api.assign.mock.calls.map(([, code]) => code)).toEqual(permissions.map(({ code }) => code))
+    expect(mocks.api.assign).toHaveBeenCalledTimes(permissions.length)
+  })
+
   it('shows TEST and LIVE concurrently and explains per-booking mode selection', async () => {
     const wrapper = await view()
     await wrapper.get('nav button:nth-child(2)').trigger('click')

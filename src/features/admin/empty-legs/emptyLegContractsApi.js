@@ -31,6 +31,12 @@ export const emptyLegContractsApi = {
   summary(signal) {
     return api.get(`${contractsEndpoint}/summary`, { signal })
   },
+  automationPolicy(signal) {
+    return api.get(`${contractsEndpoint}/automation-policy`, { signal })
+  },
+  updateAutomationPolicy(payload) {
+    return api.put(`${contractsEndpoint}/automation-policy`, payload)
+  },
   contracts(query = {}, signal) {
     return api.get(contractsEndpoint, { query, signal })
   },
