@@ -7,6 +7,7 @@ const route = useRoute()
 const stateLabels = {
   draft: 'Borrador',
   pending_approval: 'Pendiente de aprobación',
+  rejected: 'Rechazada',
   approved: 'Aprobada',
   active: 'Activa',
   superseded: 'Sustituida',
@@ -41,6 +42,7 @@ const eventLabels = {
   empty_leg_contract_template_created: 'Borrador contractual creado',
   empty_leg_contract_template_submitted: 'Versión enviada a revisión',
   empty_leg_contract_template_approved: 'Versión aprobada',
+  empty_leg_contract_template_rejected: 'Versión rechazada',
   empty_leg_contract_template_activated: 'Versión activada',
   empty_leg_contract_template_retired: 'Versión retirada',
   generation_started: 'Generación iniciada',
@@ -93,6 +95,8 @@ const tabs = [
   { id: 'templates', label: 'Plantillas y versiones', icon: '▧' },
   { id: 'terms', label: 'Términos y aceptación', icon: '✓' },
   { id: 'audit', label: 'Auditoría', icon: '◷' },
+  { id: 'approvals', label: 'Aprobaciones pendientes', icon: '✓' },
+  { id: 'representative', label: 'Contratos por firmar', icon: '✎' },
 ]
 const form = reactive({ version: '', legalName: '', identification: '', contact: '', design: 'default', representativeUserId: '', representativeAuthorityConfirmed: false, representativeAuthorityReference: '', signatureOrder: 'representative_first' })
 const representativeCandidates = ref([])
@@ -137,6 +141,7 @@ const busy = ref('')
 const error = ref('')
 const notice = ref('')
 const approvalReference = ref('')
+const rejectionReason = ref('')
 const preview = ref(null)
 const downloadBusy = ref('')
 const objectUrls = new Set()
@@ -144,7 +149,7 @@ const refreshVersion = ref(0)
 const selectedAuditType = computed(() => (selectedContract.value ? 'contract' : 'template'))
 const selectedAuditRecord = computed(() => selectedContract.value || selectedTemplate.value)
 const eventPages = computed(() => events.value?.last_page || 1)
-const activeTemplate = computed(() => templates.value?.data?.find((item) => item.status === 'active') || null)
+const activeTemplate = computed(() => templates.value?.data?.find((item) => item.mode_compatibility?.live?.template_available === true) || null)
 const docusignTemplateContext = computed(() => activeTemplate.value || templates.value?.data?.[0] || null)
 const docusignProfiles = computed(() => docusignTemplateContext.value?.docusign_profiles || {})
 const activeTerms = computed(() => termsVersions.value.find((item) => item.status === 'active') || null)
@@ -299,6 +304,35 @@ async function loadContracts(signal) {
   }
 }
 
+async function loadRepresentativeQueue() {
+  contractsLoading.value = true
+  contractsError.value = ''
+  try {
+    const result = unwrap(await emptyLegContractsApi.contracts({ representative_pending: true, per_page: 12, page: contractFilters.page }), 'contracts')
+    if (!Array.isArray(result.data)) throw new Error('Laravel devolvió una cola de firmas inválida.')
+    contracts.value = result
+  } catch (failure) {
+    contractsError.value = emptyLegContractError(failure)
+  } finally {
+    contractsLoading.value = false
+  }
+}
+
+async function signAsRepresentative(contract) {
+  if (contract?.admin_actions?.sign_as_representative !== true || busy.value) return
+  busy.value = `representative-signature-${contract.id}`
+  error.value = ''
+  try {
+    const result = unwrap(await emptyLegContractsApi.representativeSignature(contract.id), 'signature')
+    if (!result?.signing_url) throw new Error('Laravel no devolvió un enlace de firma autorizado.')
+    window.location.assign(result.signing_url)
+  } catch (failure) {
+    error.value = emptyLegContractError(failure)
+  } finally {
+    busy.value = ''
+  }
+}
+
 async function refreshAll() {
   await Promise.all([loadSummary(), loadTemplates(), loadContracts(), loadTerms(), loadRepresentativeCandidates()])
 }
@@ -419,6 +453,7 @@ async function selectTemplate(template) {
   activeTab.value = 'templates'
   selectedContract.value = null
   approvalReference.value = ''
+  rejectionReason.value = ''
   await loadTemplate(template.id)
 }
 
@@ -446,6 +481,7 @@ function changePage(kind, delta) {
   if (next < 1 || next > (paginator?.last_page || 1)) return
   filters.page = next
   if (kind === 'templates') loadTemplates()
+  else if (kind === 'representative') loadRepresentativeQueue()
   else loadContracts()
 }
 
@@ -523,7 +559,7 @@ function createDraft() {
 
 async function previewTemplate(download = false) {
   const template = selectedTemplate.value
-  if (!template?.is_sky_group_draft || template.status !== 'draft' || busy.value) return
+  if (!template?.is_sky_group_draft || !['draft', 'pending_approval'].includes(template.status) || busy.value) return
   busy.value = download ? 'download-template' : 'preview-template'
   error.value = ''
   try {
@@ -539,7 +575,7 @@ async function previewTemplate(download = false) {
       window.setTimeout(() => revokeObjectUrl(url), 60_000)
     } else {
       if (preview.value?.url) revokeObjectUrl(preview.value.url)
-      preview.value = { url: rememberObjectUrl(result.blob), name: `Vista previa · ${template.version} · DRAFT` }
+      preview.value = { url: rememberObjectUrl(result.blob), name: `Plantilla revisión · ${template.version}` }
     }
   } catch (failure) {
     error.value = emptyLegContractError(failure)
@@ -592,13 +628,23 @@ function approveTemplate() {
 
 function activateTemplate() {
   const template = selectedTemplate.value
-  if (!template?.actions?.activate) return
-  if (!window.confirm('¿Confirmas activar esta versión para contratos nuevos?')) return
+  if (!template?.actions?.activation_scopes?.[activationScope.value]) return
+  if (!window.confirm('¿Confirmas activar esta versión para contratos nuevos en el ambiente seleccionado?')) return
   return runTemplateAction(
     'activate',
-    () => emptyLegContractsApi.activate(template.id),
+    () => emptyLegContractsApi.activate(template.id, activationScope.value),
     'Laravel confirmó la activación.',
   )
+}
+
+const activationScope = ref('test')
+
+function rejectTemplate() {
+  const template = selectedTemplate.value
+  const reason = rejectionReason.value.trim()
+  if (!template?.actions?.reject || reason.length < 10 || busy.value) return
+  if (!window.confirm('¿Confirmas rechazar esta versión? Quedará inmutable y será necesario crear un borrador corregido.')) return
+  runTemplateAction('reject', () => emptyLegContractsApi.reject(template.id, reason), 'La versión fue rechazada y registrada en la auditoría.')
 }
 
 function retireTemplate() {
@@ -712,9 +758,20 @@ watch(
   { immediate: true },
 )
 
-watch(activeTab, async (tab) => {
+watch(activeTab, async (tab, previousTab) => {
   if (tab === 'audit' && selectedAuditRecord.value) await loadEvents(1)
   if (tab === 'terms') await loadTerms()
+  if (tab === 'approvals') {
+    templateFilters.status = 'pending_approval'
+    templateFilters.page = 1
+    await loadTemplates()
+  }
+  if (tab === 'templates' && previousTab === 'approvals') {
+    templateFilters.status = ''
+    templateFilters.page = 1
+    await loadTemplates()
+  }
+  if (tab === 'representative') await loadRepresentativeQueue()
 })
 
 watch(refreshVersion, refreshAll)
@@ -788,7 +845,7 @@ onUnmounted(() => {
         type="button"
         :aria-current="activeTab === tab.id ? 'page' : undefined"
         @click="activeTab = tab.id"
-      ><span aria-hidden="true" class="ael-contract-tab-icon">{{ tab.icon }}</span>{{ tab.label }}</button>
+      ><span aria-hidden="true" class="ael-contract-tab-icon">{{ tab.icon }}</span>{{ tab.label }}<small v-if="tab.id === 'approvals' && summary?.templates_by_status" class="ael-contract-tab-count">{{ summary.templates_by_status.pending_approval || 0 }}</small><small v-else-if="tab.id === 'templates' && summary?.templates_by_status" class="ael-contract-tab-count">{{ summary.templates_by_status.approved || 0 }} aprobadas · {{ summary.templates_by_status.rejected || 0 }} rechazadas</small></button>
     </nav>
 
     <section class="ael-contract-diagnostics" aria-labelledby="ael-contract-diagnostics-title">
@@ -808,13 +865,13 @@ onUnmounted(() => {
     <p v-if="error" class="ael-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="ael-contract-notice" role="status">{{ notice }}</p>
 
-    <section v-if="activeTab === 'contracts'" class="ael-contract-layout" aria-label="Contratos">
+    <section v-if="activeTab === 'contracts' || activeTab === 'representative'" class="ael-contract-layout" :aria-label="activeTab === 'representative' ? 'Contratos por firmar' : 'Contratos'">
       <div class="ael-contract-main">
         <section class="ael-panel">
           <div class="ael-contract-section-heading">
-            <div><h2>Contratos</h2><p>Consulta contratos existentes; las reservaciones sin contrato se cuentan en el resumen.</p></div>
+            <div><h2>{{ activeTab === 'representative' ? 'Contratos por firmar' : 'Contratos' }}</h2><p>{{ activeTab === 'representative' ? 'Cola paginada desde Laravel para contratos con firma del representante pendiente.' : 'Consulta contratos existentes; las reservaciones sin contrato se cuentan en el resumen.' }}</p></div>
           </div>
-          <form class="ael-contract-filters" @submit.prevent="searchContracts">
+          <form v-if="activeTab === 'contracts'" class="ael-contract-filters" @submit.prevent="searchContracts">
             <label>Folio<input v-model.trim="contractFilters.folio" maxlength="80" /></label>
             <label>Estado contractual
               <select v-model="contractFilters.status">
@@ -844,27 +901,27 @@ onUnmounted(() => {
           <p v-else-if="!contracts?.data?.length" class="ael-contract-state" role="status">No hay contratos que coincidan con los filtros aplicados.</p>
           <div v-else class="ael-contract-table-scroll" role="region" aria-label="Contratos Empty Legs" tabindex="0">
             <table class="ael-contract-table">
-              <thead><tr><th scope="col">Folio / ruta</th><th scope="col">Reservación</th><th scope="col">Cliente autorizado</th><th scope="col">Empresa proveedora</th><th scope="col">Versión</th><th scope="col">Estado contractual</th><th scope="col">Firma</th><th scope="col">Ámbito</th><th scope="col">Actualización</th><th scope="col">Acciones</th></tr></thead>
+              <thead><tr><th scope="col">Folio / ruta</th><th scope="col">Reservación</th><th scope="col">Cliente autorizado</th><th scope="col">Empresa proveedora</th><th scope="col">Versión · aeronave · pasajeros · importe</th><th scope="col">Estado contractual</th><th scope="col">Firma</th><th scope="col">Ámbito</th><th scope="col">Actualización</th><th scope="col">Acciones</th></tr></thead>
               <tbody>
                 <tr v-for="item in contracts.data" :key="item.id" :class="{ 'is-selected': selectedContract?.id === item.id }">
                   <td data-label="Folio / ruta"><strong>{{ item.folio || item.booking?.folio || `Contrato #${item.id}` }}</strong><small>{{ displayRoute(item) }}</small></td>
                   <td data-label="Reservación">#{{ item.booking_id }}<small>{{ item.booking?.folio || 'Folio no confirmado' }}</small></td>
                   <td data-label="Cliente autorizado">{{ item.client?.name || 'No confirmado' }}</td>
                   <td data-label="Empresa proveedora">{{ item.provider?.name || 'No confirmada' }}</td>
-                  <td data-label="Versión">{{ item.template_version || 'No confirmada' }}</td>
+                  <td data-label="Versión / vuelo">{{ item.template_version || 'No confirmada' }}<small>{{ item.aircraft?.model || 'Aeronave no confirmada' }} · {{ item.booking?.passenger_count ?? '—' }} pasajeros</small><small>{{ item.booking?.currency || '' }} {{ item.booking?.total_minor != null ? (item.booking.total_minor / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 }) : 'Importe no confirmado' }}</small></td>
                   <td data-label="Estado contractual"><span class="ael-contract-chip" :data-state="item.status">{{ displayState(item.status) }}</span></td>
                   <td data-label="Firma"><span class="ael-contract-chip" :data-state="item.signature_status">{{ displayState(item.signature_status) }}</span></td>
                   <td data-label="Ámbito"><span class="ael-contract-unconfirmed">No confirmado por API</span></td>
                   <td data-label="Actualización">{{ item.updated_at ? displayDate(item.updated_at) : 'No confirmada por API' }}</td>
-                  <td data-label="Acciones"><button v-if="item.actions?.view" class="ael-button ael-button-compact" type="button" @click="selectContract(item)">Ver detalle</button><span v-else class="ael-contract-muted">Sin acción autorizada</span></td>
+                  <td data-label="Acciones"><button v-if="item.actions?.view" class="ael-button ael-button-compact" type="button" @click="selectContract(item)">Ver detalle</button><button v-if="activeTab === 'representative' && item.admin_actions?.sign_as_representative" class="ael-button ael-primary ael-button-compact" type="button" :disabled="busy.length > 0" @click="signAsRepresentative(item)">{{ busy === `representative-signature-${item.id}` ? 'Abriendo DocuSign…' : 'Firmar mediante DocuSign' }}</button><span v-else-if="activeTab === 'representative'" class="ael-contract-muted">La sesión actual no es el representante autorizado o la firma no está habilitada.</span><span v-else-if="!item.actions?.view" class="ael-contract-muted">Sin acción autorizada</span></td>
                 </tr>
               </tbody>
             </table>
           </div>
           <div v-if="contracts && contracts.last_page > 1" class="ael-contract-pager">
-            <button class="ael-button" type="button" :disabled="contractsLoading || contracts.current_page <= 1" @click="changePage('contracts', -1)">Anterior</button>
+            <button class="ael-button" type="button" :disabled="contractsLoading || contracts.current_page <= 1" @click="changePage(activeTab === 'representative' ? 'representative' : 'contracts', -1)">Anterior</button>
             <span>Página {{ contracts.current_page }} de {{ contracts.last_page }} · {{ contracts.total }} contratos</span>
-            <button class="ael-button" type="button" :disabled="contractsLoading || contracts.current_page >= contracts.last_page" @click="changePage('contracts', 1)">Siguiente</button>
+            <button class="ael-button" type="button" :disabled="contractsLoading || contracts.current_page >= contracts.last_page" @click="changePage(activeTab === 'representative' ? 'representative' : 'contracts', 1)">Siguiente</button>
           </div>
         </section>
       </div>
@@ -909,19 +966,19 @@ onUnmounted(() => {
       </section>
     </section>
 
-    <section v-else-if="activeTab === 'templates'" class="ael-contract-layout" aria-label="Plantillas y versiones">
+    <section v-else-if="activeTab === 'templates' || activeTab === 'approvals'" class="ael-contract-layout" :aria-label="activeTab === 'approvals' ? 'Aprobaciones pendientes' : 'Plantillas y versiones'">
       <div class="ael-contract-main">
         <section class="ael-panel">
-          <div class="ael-contract-section-heading"><div><h2>Plantillas y versiones</h2><p>Selecciona una versión de Laravel para ver su contenido y acciones disponibles.</p></div></div>
+          <div class="ael-contract-section-heading"><div><h2>{{ activeTab === 'approvals' ? 'Aprobaciones pendientes' : 'Plantillas y versiones' }}</h2><p>{{ activeTab === 'approvals' ? 'Revisa la versión exacta enviada por otro administrador, su identidad legal, representación, cláusulas e integridad.' : 'Selecciona una versión de Laravel para ver su contenido y acciones disponibles.' }}</p></div></div>
           <form class="ael-contract-filters" @submit.prevent="searchTemplates">
             <label>Versión<input v-model.trim="templateFilters.version" maxlength="80" /></label>
             <label>Estado
-              <select v-model="templateFilters.status">
+              <select v-model="templateFilters.status" :disabled="activeTab === 'approvals'">
                 <option value="">Todos</option>
                 <option v-for="(label, key) in Object.fromEntries(Object.entries(stateLabels).slice(0, 6))" :key="key" :value="key">{{ label }}</option>
               </select>
             </label>
-            <button class="ael-button ael-primary" type="submit" :disabled="templatesLoading">Buscar</button>
+            <button v-if="activeTab === 'templates'" class="ael-button ael-primary" type="submit" :disabled="templatesLoading">Buscar</button>
           </form>
           <p v-if="templatesLoading" class="ael-contract-muted" role="status">Cargando versiones…</p>
           <p v-else-if="templatesError" class="ael-error" role="alert">{{ templatesError }}</p>
@@ -940,7 +997,7 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <section class="ael-panel ael-contract-create">
+        <section v-if="activeTab === 'templates'" class="ael-panel ael-contract-create">
           <h2>Crear borrador</h2>
           <p>Usa contenido legal revisado. Crear un borrador no lo aprueba ni lo activa.</p>
           <form class="ael-contract-create-form" @submit.prevent="createDraft">
@@ -994,14 +1051,19 @@ onUnmounted(() => {
         <template v-else-if="selectedTemplate">
           <div class="ael-contract-section-heading"><div><h2>{{ selectedTemplate.version }}</h2><p>{{ displayState(selectedTemplate.status) }} · {{ displayDate(selectedTemplate.created_at) }}</p></div><button class="ael-button" type="button" @click="openAuditForTemplate">Historial</button></div>
           <dl class="ael-contract-facts"><div><dt>Producto</dt><dd>{{ selectedTemplate.product === 'empty_legs' ? 'Empty Legs' : 'No confirmado' }}</dd></div><div><dt>Disponibilidad contractual</dt><dd>{{ selectedTemplate.contractual_available ? 'Disponible · integridad verificada' : selectedTemplate.integrity_valid === false ? 'No disponible · integridad inválida' : 'No disponible · requiere versión activa aprobada' }}</dd></div><div><dt>Compatibilidad TEST</dt><dd>Plantilla {{ selectedTemplate.mode_compatibility?.test?.template_available ? 'disponible' : 'no disponible' }} · firma DocuSign {{ selectedTemplate.mode_compatibility?.test?.docusign_signing_available ? 'configuración reportada' : 'no disponible / no confirmada' }}</dd></div><div><dt>Compatibilidad LIVE</dt><dd>Plantilla {{ selectedTemplate.mode_compatibility?.live?.template_available ? 'disponible' : 'no disponible' }} · DocuSign LIVE {{ selectedTemplate.mode_compatibility?.live?.docusign_signing_available === false ? 'deshabilitado' : 'no confirmado' }}</dd></div></dl>
-          <p v-if="selectedTemplate.is_sky_group_draft" class="ael-contract-muted">Plantilla ejecutiva SKY GROUP LLC · versión {{ selectedTemplate.version }} · estado {{ displayState(selectedTemplate.status) }}. La vista previa usa datos TEST sintéticos y no crea una reservación ni un contrato de cliente.</p>
-          <div v-if="selectedTemplate.is_sky_group_draft && selectedTemplate.status === 'draft'" class="ael-contract-actions"><button class="ael-button" type="button" :disabled="Boolean(busy)" @click="previewTemplate(false)">{{ busy === 'preview-template' ? 'Generando…' : 'Vista previa del contrato' }}</button><button class="ael-button" type="button" :disabled="Boolean(busy)" @click="previewTemplate(true)">{{ busy === 'download-template' ? 'Preparando…' : 'Descargar borrador' }}</button></div>
-          <dl class="ael-contract-facts"><div><dt>Creada por</dt><dd>{{ selectedTemplate.responsible?.created_by || '—' }}</dd></div><div><dt>Enviada por</dt><dd>{{ selectedTemplate.responsible?.submitted_by || '—' }}</dd></div><div><dt>Aprobada por</dt><dd>{{ selectedTemplate.responsible?.approved_by || '—' }}</dd></div><div><dt>Enviada</dt><dd>{{ displayDate(selectedTemplate.submitted_at) }}</dd></div><div><dt>Referencia</dt><dd>{{ selectedTemplate.approval_reference || '—' }}</dd></div><div><dt>Aprobada</dt><dd>{{ displayDate(selectedTemplate.approved_at) }}</dd></div><div><dt>Activada</dt><dd>{{ displayDate(selectedTemplate.activated_at) }}</dd></div><div><dt>Retirada</dt><dd>{{ displayDate(selectedTemplate.retired_at) }}</dd></div></dl>
+          <p v-if="selectedTemplate.is_sky_group_draft" class="ael-contract-muted">Plantilla ejecutiva SKY GROUP LLC · versión {{ selectedTemplate.version }} · estado {{ displayState(selectedTemplate.status) }}. El PDF de revisión contiene datos sintéticos y no crea una reservación, contrato individual ni envelope DocuSign.</p>
+          <div v-if="selectedTemplate.is_sky_group_draft && ['draft','pending_approval'].includes(selectedTemplate.status)" class="ael-contract-actions"><button class="ael-button" type="button" :disabled="Boolean(busy)" @click="previewTemplate(false)">{{ busy === 'preview-template' ? 'Generando…' : 'Ver PDF de revisión' }}</button><button class="ael-button" type="button" :disabled="Boolean(busy)" @click="previewTemplate(true)">{{ busy === 'download-template' ? 'Preparando…' : 'Descargar PDF de revisión' }}</button></div>
+          <dl class="ael-contract-facts"><div><dt>Creada por</dt><dd>{{ selectedTemplate.responsible?.created_by || '—' }}</dd></div><div><dt>Enviada por</dt><dd>{{ selectedTemplate.responsible?.submitted_by || '—' }}</dd></div><div><dt>Aprobada por</dt><dd>{{ selectedTemplate.responsible?.approved_by || '—' }}</dd></div><div><dt>Rechazada por</dt><dd>{{ selectedTemplate.responsible?.rejected_by || '—' }}</dd></div><div><dt>Enviada</dt><dd>{{ displayDate(selectedTemplate.submitted_at) }}</dd></div><div><dt>Referencia</dt><dd>{{ selectedTemplate.approval_reference || '—' }}</dd></div><div><dt>Aprobada</dt><dd>{{ displayDate(selectedTemplate.approved_at) }}</dd></div><div><dt>Activada TEST</dt><dd>{{ displayDate(selectedTemplate.test_activated_at) }}</dd></div><div><dt>Activada LIVE</dt><dd>{{ displayDate(selectedTemplate.live_activated_at) }}</dd></div><div><dt>Rechazada</dt><dd>{{ displayDate(selectedTemplate.rejected_at) }}</dd></div><div><dt>Retirada</dt><dd>{{ displayDate(selectedTemplate.retired_at) }}</dd></div></dl>
+          <p v-if="selectedTemplate.rejection_reason" class="ael-contract-reasons">Motivo de rechazo: {{ selectedTemplate.rejection_reason }}</p>
           <section v-if="selectedTemplate.actions?.view_content" class="ael-contract-template-content"><h3>Identidad legal</h3><dl class="ael-contract-facts"><div><dt>Empresa</dt><dd>{{ selectedTemplate.company_snapshot?.legal_name || '—' }}</dd></div><div><dt>Identificación</dt><dd>{{ selectedTemplate.company_snapshot?.identification || '—' }}</dd></div><div><dt>Contacto</dt><dd>{{ selectedTemplate.company_snapshot?.contact || '—' }}</dd></div></dl><h3>Contenido contractual</h3><article v-for="(section, index) in selectedTemplate.legal_sections || []" :key="`${index}-${section.title}`" class="ael-contract-legal-section"><h4>{{ section.title }}</h4><p>{{ section.body }}</p></article></section>
           <p v-if="selectedTemplate.is_sky_group_draft" class="ael-contract-muted">Firmante corporativo configurado: {{ selectedTemplate.company_snapshot?.authorized_representative_user_id ? (representativeCandidates.find((candidate) => candidate.id === selectedTemplate.company_snapshot.authorized_representative_user_id)?.name || `usuario #${selectedTemplate.company_snapshot.authorized_representative_user_id}`) : 'pendiente' }} · representa SKY GROUP LLC · orden: {{ selectedTemplate.company_snapshot?.signature_order === 'client_first' ? 'cliente y luego representante' : 'representante y luego cliente' }} · facultades: {{ selectedTemplate.company_snapshot?.authorized_representative_authority_confirmed && selectedTemplate.company_snapshot?.authorized_representative_authority_reference ? 'referencia registrada' : 'pendiente' }}.</p>
           <p v-if="selectedTemplate.is_sky_group_draft && !selectedTemplate.signer_configuration_ready" class="ael-contract-muted">Activación bloqueada hasta asignar un administrador activo con correo verificado como representante autorizado. La aprobación no se omite.</p>
+          <p v-if="selectedTemplate.actions?.approve === false && selectedTemplate.approval_block_reason" class="ael-contract-muted">Aprobación no disponible: {{ selectedTemplate.approval_block_reason }}</p>
           <label v-if="selectedTemplate.actions?.approve" class="ael-contract-approval-input">Referencia de aprobación<input v-model.trim="approvalReference" minlength="8" maxlength="160" /></label>
-          <div class="ael-contract-actions"><button v-if="selectedTemplate.actions?.submit" class="ael-button" type="button" :disabled="busy.length > 0" @click="submitTemplate">{{ busy === 'submit' ? 'Enviando…' : 'Enviar a revisión' }}</button><button v-if="selectedTemplate.actions?.approve" class="ael-button" type="button" :disabled="busy.length > 0 || approvalReference.trim().length < 8" @click="approveTemplate">{{ busy === 'approve' ? 'Aprobando…' : 'Aprobar versión' }}</button><button v-if="selectedTemplate.actions?.activate" class="ael-button ael-primary" type="button" :disabled="busy.length > 0" @click="activateTemplate">{{ busy === 'activate' ? 'Activando…' : 'Activar versión' }}</button><button v-if="selectedTemplate.actions?.retire" class="ael-button" type="button" :disabled="busy.length > 0" @click="retireTemplate">{{ busy === 'retire' ? 'Retirando…' : 'Retirar versión' }}</button><button v-if="selectedTemplate.actions?.view_history" class="ael-button" type="button" @click="openAuditForTemplate">Consultar historial</button></div>
+          <label v-if="selectedTemplate.actions?.reject" class="ael-contract-approval-input">Motivo de rechazo<textarea v-model.trim="rejectionReason" minlength="10" maxlength="2000" rows="3" /></label>
+          <label v-if="selectedTemplate.status === 'approved'" class="ael-contract-approval-input">Ambiente de activación<select v-model="activationScope"><option value="test">TEST</option><option value="live">LIVE</option></select></label>
+          <p v-if="selectedTemplate.status === 'approved'" class="ael-contract-muted">Cada ambiente utiliza su propia plantilla activa. No hay fallback entre TEST y LIVE; las reservaciones conservan la versión que ya tienen asignada.</p>
+          <div class="ael-contract-actions"><button v-if="selectedTemplate.actions?.submit" class="ael-button" type="button" :disabled="busy.length > 0" @click="submitTemplate">{{ busy === 'submit' ? 'Enviando…' : 'Enviar a revisión' }}</button><button v-if="selectedTemplate.actions?.approve" class="ael-button" type="button" :disabled="busy.length > 0 || approvalReference.trim().length < 8" @click="approveTemplate">{{ busy === 'approve' ? 'Aprobando…' : 'Aprobar plantilla' }}</button><button v-if="selectedTemplate.actions?.reject" class="ael-button" type="button" :disabled="busy.length > 0 || rejectionReason.trim().length < 10" @click="rejectTemplate">{{ busy === 'reject' ? 'Rechazando…' : 'Rechazar versión' }}</button><button v-if="selectedTemplate.actions?.activation_scopes?.[activationScope]" class="ael-button ael-primary" type="button" :disabled="busy.length > 0" @click="activateTemplate">{{ busy === 'activate' ? 'Activando…' : `Activar en ${activationScope.toUpperCase()}` }}</button><button v-if="selectedTemplate.actions?.retire" class="ael-button" type="button" :disabled="busy.length > 0" @click="retireTemplate">{{ busy === 'retire' ? 'Retirando…' : 'Retirar versión' }}</button><button v-if="selectedTemplate.actions?.view_history" class="ael-button" type="button" @click="openAuditForTemplate">Consultar historial</button></div>
           <p v-if="selectedTemplate.actions?.edit === false" class="ael-contract-muted">Las versiones enviadas o históricas son inmutables. Crea un borrador para proponer contenido nuevo.</p>
         </template>
       </section>

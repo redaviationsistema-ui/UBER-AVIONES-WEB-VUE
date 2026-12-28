@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   createDraft: vi.fn(),
   submit: vi.fn(),
   approve: vi.fn(),
+  reject: vi.fn(),
   activate: vi.fn(),
   retire: vi.fn(),
   templates: vi.fn(),
@@ -20,6 +21,7 @@ const api = vi.hoisted(() => ({
   contract: vi.fn(),
   contractEvents: vi.fn(),
   downloadPdf: vi.fn(),
+  representativeSignature: vi.fn(),
   previewTemplate: vi.fn(),
   terms: vi.fn(),
   createTermsDraft: vi.fn(),
@@ -144,7 +146,7 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.text()).toContain('Plantillas por aprobar')
     expect(wrapper.findAll('.ael-contract-metric')).toHaveLength(11)
     expect(wrapper.text()).toContain('No confirmado')
-    expect(wrapper.findAll('.ael-contract-tabs button')).toHaveLength(4)
+    expect(wrapper.findAll('.ael-contract-tabs button')).toHaveLength(6)
   })
 
   it('renders the API fields in a responsive table and marks unavailable scope and update fields unconfirmed', async () => {
@@ -209,7 +211,7 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.text()).toContain('Empresa sintética')
     expect(wrapper.text()).toContain('Contenido legal sintético')
     expect(wrapper.findAll('button').some((button) => button.text().includes('Enviar a revisión'))).toBe(false)
-    expect(wrapper.findAll('button').some((button) => button.text().includes('Aprobar versión'))).toBe(true)
+    expect(wrapper.findAll('button').some((button) => button.text().includes('Aprobar plantilla'))).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text().includes('Activar versión'))).toBe(false)
   })
 
@@ -227,13 +229,13 @@ describe('AdminEmptyLegContracts', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('estado Borrador')
-    const previewButton = wrapper.findAll('.ael-contract-actions button').find((button) => button.text().includes('Vista previa del contrato'))
+    const previewButton = wrapper.findAll('.ael-contract-actions button').find((button) => button.text().includes('Ver PDF de revisión'))
     expect(previewButton).toBeTruthy()
     await previewButton.trigger('click')
     await flushPromises()
     expect(api.previewTemplate).toHaveBeenCalledWith(7)
     expect(wrapper.get('iframe').attributes('src')).toBe('blob:synthetic-sky-draft')
-    expect(wrapper.text()).toContain('DRAFT')
+    expect(wrapper.text()).toContain('Plantilla revisión')
   })
 
   it('submits a template only when Laravel exposes the action and refreshes the server state', async () => {
@@ -258,21 +260,82 @@ describe('AdminEmptyLegContracts', () => {
 
   it('confirms approval and activates only authorized actions', async () => {
     const confirmed = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    api.templates.mockResolvedValue({ templates: paginator([{ ...templateRow, actions: { ...templateRow.actions, activate: true, approve: false } }]) })
-    api.template.mockResolvedValue({ template: { ...templateDetail, status: 'approved', actions: { ...templateRow.actions, activate: true, approve: false } } })
+    api.templates.mockResolvedValue({ templates: paginator([{ ...templateRow, status: 'approved', actions: { ...templateRow.actions, activation_scopes: { test: true, live: true }, approve: false } }]) })
+    api.template.mockResolvedValue({ template: { ...templateDetail, status: 'approved', actions: { ...templateRow.actions, activation_scopes: { test: true, live: true }, approve: false } } })
     api.activate.mockResolvedValue({ template: { ...templateDetail, status: 'active', actions: { ...templateRow.actions, retire: true } } })
     const { wrapper } = await mountPage()
     await flushPromises()
     await wrapper.get('.ael-contract-tabs button:nth-child(2)').trigger('click')
     await wrapper.get('.ael-contract-record button').trigger('click')
     await flushPromises()
-    const activate = wrapper.findAll('button').find((button) => button.text().includes('Activar versión'))
+    const activate = wrapper.findAll('button').find((button) => button.text().includes('Activar en TEST'))
     expect(activate).toBeTruthy()
     await activate.trigger('click')
     await flushPromises()
     expect(confirmed).toHaveBeenCalledOnce()
-    expect(api.activate).toHaveBeenCalledWith(7)
+    expect(api.activate).toHaveBeenCalledWith(7, 'test')
     expect(wrapper.text()).toContain('Laravel confirmó la activación.')
+  })
+
+  it('loads the server-backed approval queue and requires the approval reference', async () => {
+    const confirmed = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const pending = { ...templateRow, actions: { ...templateRow.actions, approve: true, reject: true } }
+    const approved = { ...templateDetail, status: 'approved', actions: { ...templateRow.actions, approve: false, reject: false } }
+    api.templates.mockResolvedValue({ templates: paginator([pending]) })
+    api.template.mockResolvedValueOnce({ template: { ...templateDetail, actions: pending.actions } }).mockResolvedValueOnce({ template: approved })
+    api.approve.mockResolvedValue({ template: approved })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.findAll('.ael-contract-tabs button').find((button) => button.text().includes('Aprobaciones pendientes')).trigger('click')
+    await flushPromises()
+
+    expect(api.templates).toHaveBeenLastCalledWith({ status: 'pending_approval', page: 1, per_page: 12 }, undefined)
+    await wrapper.get('.ael-contract-record button').trigger('click')
+    await flushPromises()
+    const approve = wrapper.findAll('button').find((button) => button.text().includes('Aprobar plantilla'))
+    expect(approve.attributes('disabled')).toBeDefined()
+    await wrapper.get('.ael-contract-approval-input input').setValue('legal-review-ref-2026')
+    expect(wrapper.findAll('button').find((button) => button.text().includes('Aprobar plantilla')).attributes('disabled')).toBeUndefined()
+    await wrapper.findAll('button').find((button) => button.text().includes('Aprobar plantilla')).trigger('click')
+    await flushPromises()
+    expect(api.approve).toHaveBeenCalledWith(7, 'legal-review-ref-2026')
+    expect(confirmed).toHaveBeenCalledOnce()
+  })
+
+  it('requires a rejection reason and displays the rejected state returned by Laravel', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const pending = { ...templateRow, actions: { ...templateRow.actions, approve: false, reject: true } }
+    const rejected = { ...templateDetail, status: 'rejected', rejection_reason: 'Actualizar identidad legal y firmante.' }
+    api.templates.mockResolvedValue({ templates: paginator([pending]) })
+    api.template.mockResolvedValueOnce({ template: { ...templateDetail, actions: pending.actions } }).mockResolvedValueOnce({ template: rejected })
+    api.reject.mockResolvedValue({ template: rejected })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.findAll('.ael-contract-tabs button').find((button) => button.text().includes('Aprobaciones pendientes')).trigger('click')
+    await flushPromises()
+    await wrapper.get('.ael-contract-record button').trigger('click')
+    await flushPromises()
+    const reject = wrapper.findAll('button').find((button) => button.text().includes('Rechazar versión'))
+    expect(reject.attributes('disabled')).toBeDefined()
+    await wrapper.get('.ael-contract-approval-input textarea').setValue('Actualizar identidad legal y firmante.')
+    await wrapper.findAll('button').find((button) => button.text().includes('Rechazar versión')).trigger('click')
+    await flushPromises()
+    expect(api.reject).toHaveBeenCalledWith(7, 'Actualizar identidad legal y firmante.')
+    expect(wrapper.text()).toContain('Actualizar identidad legal y firmante.')
+  })
+
+  it('shows the paginated representative queue and exposes signing only when Laravel authorizes it', async () => {
+    const authorized = { ...contractRow, aircraft: { model: 'TEST jet' }, booking: { ...contractRow.booking, passenger_count: 2, total_minor: 1700000, currency: 'USD' }, admin_actions: { sign_as_representative: true } }
+    api.contracts.mockResolvedValue({ contracts: paginator([authorized]) })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.findAll('.ael-contract-tabs button').find((button) => button.text().includes('Contratos por firmar')).trigger('click')
+    await flushPromises()
+
+    expect(api.contracts).toHaveBeenLastCalledWith({ representative_pending: true, per_page: 12, page: 1 })
+    expect(wrapper.text()).toContain('TEST jet')
+    expect(wrapper.text()).toContain('2 pasajeros')
+    expect(wrapper.findAll('button').some((button) => button.text().includes('Firmar mediante DocuSign'))).toBe(true)
   })
 
   it('lists contracts, opens a detail, previews an authorized private PDF and loads audit events', async () => {
@@ -294,7 +357,7 @@ describe('AdminEmptyLegContracts', () => {
     expect(api.downloadPdf).toHaveBeenCalledWith(31, false)
     expect(wrapper.get('iframe').attributes('src')).toBe('blob:synthetic-private-pdf')
     await wrapper.get('.ael-contract-preview header button').trigger('click')
-    await wrapper.get('.ael-contract-tabs button:last-child').trigger('click')
+    await wrapper.findAll('.ael-contract-tabs button').find((button) => button.text().includes('Auditoría')).trigger('click')
     await flushPromises()
     expect(api.contractEvents).toHaveBeenCalledWith(31, { per_page: 20, page: 1 })
     expect(wrapper.text()).toContain('Actualización contractual')

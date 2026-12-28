@@ -55,8 +55,10 @@ describe('emptyLegContractsApi', () => {
     await emptyLegContractsApi.createDraft(payload)
     await emptyLegContractsApi.submit(8)
     await emptyLegContractsApi.approve(8, 'review-reference-2026')
-    await emptyLegContractsApi.activate(8)
+    await emptyLegContractsApi.reject(8, 'The legal identity section needs correction.')
+    await emptyLegContractsApi.activate(8, 'test')
     await emptyLegContractsApi.retire(8)
+    await emptyLegContractsApi.representativeSignature(31)
 
     expect(api.post.mock.calls).toEqual([
       ['/admin/empty-leg-contract-templates', payload],
@@ -65,8 +67,10 @@ describe('emptyLegContractsApi', () => {
         '/admin/empty-leg-contract-templates/8/approve',
         { approval_reference: 'review-reference-2026' },
       ],
-      ['/admin/empty-leg-contract-templates/8/activate', {}],
+      ['/admin/empty-leg-contract-templates/8/reject', { reason: 'The legal identity section needs correction.' }],
+      ['/admin/empty-leg-contract-templates/8/activate', { scope: 'test' }],
       ['/admin/empty-leg-contract-templates/8/retire', {}],
+      ['/admin/empty-leg-contracts/31/representative-signature', {}],
     ])
   })
 })

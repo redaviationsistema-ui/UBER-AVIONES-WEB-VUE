@@ -46,6 +46,9 @@ export const emptyLegContractsApi = {
       retryOtherBackends: false,
     })
   },
+  representativeSignature(contractId) {
+    return api.post(`${contractsEndpoint}/${encodeURIComponent(contractId)}/representative-signature`, {})
+  },
   createDraft(payload) {
     return api.post(templatesEndpoint, payload)
   },
@@ -57,8 +60,11 @@ export const emptyLegContractsApi = {
       approval_reference: approvalReference,
     })
   },
-  activate(templateId) {
-    return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/activate`, {})
+  reject(templateId, reason) {
+    return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/reject`, { reason })
+  },
+  activate(templateId, scope) {
+    return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/activate`, { scope })
   },
   retire(templateId) {
     return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/retire`, {})
