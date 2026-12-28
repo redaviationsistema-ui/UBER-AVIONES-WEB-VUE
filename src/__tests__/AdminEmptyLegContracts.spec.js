@@ -6,6 +6,10 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
   createDraft: vi.fn(),
+  cloneDraft: vi.fn(),
+  testContractAuthorization: vi.fn(),
+  authorizeTestContract: vi.fn(),
+  revokeTestContract: vi.fn(),
   submit: vi.fn(),
   approve: vi.fn(),
   reject: vi.fn(),
@@ -18,6 +22,7 @@ const api = vi.hoisted(() => ({
   templateEvents: vi.fn(),
   summary: vi.fn(),
   contracts: vi.fn(),
+  testBookings: vi.fn(),
   contract: vi.fn(),
   contractEvents: vi.fn(),
   downloadPdf: vi.fn(),
@@ -121,6 +126,7 @@ function defaults() {
   api.representativeCandidates.mockResolvedValue({ representative_candidates: [] })
   api.sendRepresentativeVerification.mockResolvedValue({ message: 'Enviamos un enlace de verificación al correo registrado de la cuenta.' })
   api.contracts.mockResolvedValue({ contracts: paginator([]) })
+  api.testBookings.mockResolvedValue({ test_bookings: paginator([]) })
   api.terms.mockResolvedValue({ terms_versions: [] })
 }
 
@@ -213,6 +219,74 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.findAll('button').some((button) => button.text().includes('Enviar a revisión'))).toBe(false)
     expect(wrapper.findAll('button').some((button) => button.text().includes('Aprobar plantilla'))).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text().includes('Activar versión'))).toBe(false)
+  })
+
+  it('offers a controlled immutable clone and submits the requested new version', async () => {
+    const source = { ...templateDetail, version: '1.0.1', is_sky_group_draft: true, actions: { ...templateRow.actions } }
+    const draft = { ...source, id: 8, version: '1.0.2', status: 'draft', actions: { ...templateRow.actions, submit: true, approve: false } }
+    api.templates.mockResolvedValue({ templates: paginator([source]) })
+    api.template.mockImplementation(async (id) => ({ template: id === 7 ? source : draft }))
+    api.cloneDraft.mockResolvedValue({ template: draft })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    await wrapper.get('.ael-contract-tabs button:nth-child(2)').trigger('click')
+    await wrapper.get('.ael-contract-record button').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('.ael-contract-clone input:not([type="checkbox"])').setValue('1.0.2')
+    expect(wrapper.text()).toContain('Crear borrador 1.0.2')
+    await wrapper.get('.ael-contract-clone-confirm input').setValue(true)
+    await wrapper.get('.ael-contract-clone button').trigger('click')
+    await flushPromises()
+    expect(api.cloneDraft).toHaveBeenCalledWith(7, '1.0.2', true)
+    expect(wrapper.text()).toContain('Se creó el borrador 1.0.2 con hashes nuevos.')
+  })
+
+  it('authorizes only an explicitly selected TEST booking through Laravel and reports the persisted result', async () => {
+    const authorization = { id: 92, status: 'active', reason: 'Isolated signing test', expires_at: '2027-01-01T00:00:00Z' }
+    api.testContractAuthorization.mockResolvedValue({ authorization: null })
+    api.authorizeTestContract.mockResolvedValue({ authorization })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { wrapper } = await mountPage()
+    await flushPromises()
+
+    await wrapper.get('.ael-contract-test-auth-form input').setValue('314')
+    await wrapper.findAll('.ael-contract-test-auth-form')[0].trigger('submit')
+    await flushPromises()
+    expect(api.testContractAuthorization).toHaveBeenCalledWith('314')
+
+    const forms = wrapper.findAll('.ael-contract-test-auth-form')
+    await forms[1].get('input').setValue('Isolated signing test reason')
+    await forms[1].find('input[type="datetime-local"]').setValue('2027-01-01T00:00')
+    await forms[1].trigger('submit')
+    await flushPromises()
+    expect(api.authorizeTestContract).toHaveBeenCalledWith('314', expect.objectContaining({
+      reason: 'Isolated signing test reason',
+      expires_at: expect.any(String),
+    }))
+    expect(wrapper.text()).toContain('Laravel registró la autorización contractual TEST.')
+  })
+
+  it('loads synthetic TEST reservations from Laravel and selects one without exposing passenger data', async () => {
+    api.testBookings.mockResolvedValue({ test_bookings: paginator([{
+      id: 314, folio: 'EL-TEST-314', status: 'confirmed', financial_status: 'unpaid',
+      route: { origin: { city: 'Toluca' }, destination: { city: 'Cancún' } },
+      total_minor: 180000, paid_minor: 0, balance_minor: 180000, currency: 'USD',
+      contract_status: 'pending_settlement', eligible: false, reasons: ['settlement_not_confirmed'],
+    }]) })
+    api.testContractAuthorization.mockResolvedValue({ authorization: null })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+
+    expect(api.testBookings).toHaveBeenCalledWith({ per_page: 20 }, undefined)
+    expect(wrapper.text()).toContain('EL-TEST-314')
+    expect(wrapper.text()).toContain('Toluca → Cancún')
+    expect(wrapper.text()).toContain('La liquidación no está confirmada.')
+    await wrapper.get('.ael-contract-table button').trigger('click')
+    await flushPromises()
+    expect(api.testContractAuthorization).toHaveBeenCalledWith('314')
+    expect(wrapper.text()).not.toContain('Passenger Name')
   })
 
   it('previews and downloads only the SKY GROUP DRAFT through Laravel', async () => {

@@ -129,6 +129,9 @@ const templateError = ref('')
 const contracts = ref(null)
 const contractsLoading = ref(false)
 const contractsError = ref('')
+const testBookings = ref(null)
+const testBookingsLoading = ref(false)
+const testBookingsError = ref('')
 const contractFilters = reactive({ folio: '', status: '', signature_status: '', financial_status: '', page: 1 })
 const selectedContract = ref(null)
 const contractLoading = ref(false)
@@ -142,9 +145,25 @@ const error = ref('')
 const notice = ref('')
 const approvalReference = ref('')
 const rejectionReason = ref('')
+const cloneVersion = ref('')
+const cloneAuthorityConfirmed = ref(false)
+const testAuthorizationBookingId = ref('')
+const testAuthorizationReason = ref('')
+const testAuthorizationExpiresAt = ref(defaultTestAuthorizationExpiry())
+const testAuthorizationRevokeReason = ref('')
+const selectedTestAuthorization = ref(null)
+const testAuthorizationLoading = ref(false)
+const testAuthorizationError = ref('')
+const testAuthorizationNotice = ref('')
 const preview = ref(null)
 const downloadBusy = ref('')
 const objectUrls = new Set()
+
+function defaultTestAuthorizationExpiry() {
+  const value = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  value.setMinutes(value.getMinutes() - value.getTimezoneOffset())
+  return value.toISOString().slice(0, 16)
+}
 const refreshVersion = ref(0)
 const selectedAuditType = computed(() => (selectedContract.value ? 'contract' : 'template'))
 const selectedAuditRecord = computed(() => selectedContract.value || selectedTemplate.value)
@@ -304,6 +323,20 @@ async function loadContracts(signal) {
   }
 }
 
+async function loadTestBookings(signal) {
+  testBookingsLoading.value = true
+  testBookingsError.value = ''
+  try {
+    const result = unwrap(await emptyLegContractsApi.testBookings({ per_page: 20 }, signal), 'test_bookings')
+    if (!Array.isArray(result.data)) throw new Error('Laravel devolvió una lista de reservas TEST inválida.')
+    testBookings.value = result
+  } catch (failure) {
+    if (!signal?.aborted) testBookingsError.value = emptyLegContractError(failure)
+  } finally {
+    if (!signal?.aborted) testBookingsLoading.value = false
+  }
+}
+
 async function loadRepresentativeQueue() {
   contractsLoading.value = true
   contractsError.value = ''
@@ -334,7 +367,7 @@ async function signAsRepresentative(contract) {
 }
 
 async function refreshAll() {
-  await Promise.all([loadSummary(), loadTemplates(), loadContracts(), loadTerms(), loadRepresentativeCandidates()])
+  await Promise.all([loadSummary(), loadTemplates(), loadContracts(), loadTestBookings(), loadTerms(), loadRepresentativeCandidates()])
 }
 
 async function loadTerms() {
@@ -454,12 +487,18 @@ async function selectTemplate(template) {
   selectedContract.value = null
   approvalReference.value = ''
   rejectionReason.value = ''
+  cloneAuthorityConfirmed.value = false
   await loadTemplate(template.id)
 }
 
 function validId(id) {
   const value = String(id || '')
   return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))
+}
+
+function selectTestBooking(booking) {
+  testAuthorizationBookingId.value = String(booking?.id || '')
+  if (testAuthorizationBookingId.value) loadTestContractAuthorization()
 }
 
 function representativeCandidateReady(candidate) {
@@ -595,7 +634,7 @@ async function runTemplateAction(action, task, success) {
     const id = template.id
     await Promise.all([loadSummary(), loadTemplates()])
     if (id) await loadTemplate(id)
-    if (action === 'create') activeTab.value = 'templates'
+    if (action === 'create' || action === 'clone') activeTab.value = 'templates'
     notice.value = `${success} El listado y las métricas se actualizaron desde Laravel.`
   } catch (failure) {
     error.value = emptyLegContractError(failure)
@@ -611,6 +650,80 @@ function submitTemplate() {
     () => emptyLegContractsApi.submit(selectedTemplate.value.id),
     'La versión se envió a revisión.',
   )
+}
+
+async function loadTestContractAuthorization() {
+  const bookingId = String(testAuthorizationBookingId.value).trim()
+  if (!validId(bookingId) || testAuthorizationLoading.value) return
+  testAuthorizationLoading.value = true
+  testAuthorizationError.value = ''
+  testAuthorizationNotice.value = ''
+  try {
+    const response = await emptyLegContractsApi.testContractAuthorization(bookingId)
+    selectedTestAuthorization.value = response?.authorization || null
+  } catch (failure) {
+    selectedTestAuthorization.value = null
+    testAuthorizationError.value = emptyLegContractError(failure)
+  } finally {
+    testAuthorizationLoading.value = false
+  }
+}
+
+async function authorizeTestContract() {
+  const bookingId = String(testAuthorizationBookingId.value).trim()
+  const reason = testAuthorizationReason.value.trim()
+  if (!validId(bookingId) || reason.length < 10 || testAuthorizationLoading.value) return
+  if (!window.confirm('¿Autorizar esta reservación sintética únicamente para contratos Empty Legs en DocuSign DEMO hasta el vencimiento indicado?')) return
+  testAuthorizationLoading.value = true
+  testAuthorizationError.value = ''
+  testAuthorizationNotice.value = ''
+  try {
+    const response = await emptyLegContractsApi.authorizeTestContract(bookingId, {
+      reason,
+      expires_at: new Date(testAuthorizationExpiresAt.value).toISOString(),
+    })
+    selectedTestAuthorization.value = response?.authorization || null
+    testAuthorizationNotice.value = 'Laravel registró la autorización contractual TEST. Esto no crea un contrato ni un envelope.'
+  } catch (failure) {
+    testAuthorizationError.value = emptyLegContractError(failure)
+  } finally {
+    testAuthorizationLoading.value = false
+  }
+}
+
+async function revokeTestContractAuthorization() {
+  const bookingId = String(testAuthorizationBookingId.value).trim()
+  const row = selectedTestAuthorization.value
+  const reason = testAuthorizationRevokeReason.value.trim()
+  if (!validId(bookingId) || !row?.id || row.status !== 'active' || reason.length < 10 || testAuthorizationLoading.value) return
+  if (!window.confirm('¿Revocar la autorización para nuevos contratos y envelopes de esta reservación TEST?')) return
+  testAuthorizationLoading.value = true
+  testAuthorizationError.value = ''
+  testAuthorizationNotice.value = ''
+  try {
+    const response = await emptyLegContractsApi.revokeTestContract(bookingId, row.id, reason)
+    selectedTestAuthorization.value = response?.authorization || null
+    testAuthorizationNotice.value = 'Laravel registró la revocación. Los documentos históricos permanecen intactos.'
+  } catch (failure) {
+    testAuthorizationError.value = emptyLegContractError(failure)
+  } finally {
+    testAuthorizationLoading.value = false
+  }
+}
+
+function cloneSelectedTemplate() {
+  const template = selectedTemplate.value
+  const version = cloneVersion.value.trim()
+  if (!template?.actions?.view_content || !template.is_sky_group_draft || !cloneAuthorityConfirmed.value || busy.value) return
+  if (!/^[A-Za-z0-9._-]{1,80}$/.test(version)) return
+  if (!window.confirm(`¿Crear el borrador ${version} copiando el contenido de ${template.version}? La versión original permanecerá intacta y los hashes se calcularán de nuevo.`)) return
+  const action = runTemplateAction(
+    'clone',
+    () => emptyLegContractsApi.cloneDraft(template.id, version, true),
+    `Se creó el borrador ${version} con hashes nuevos.`,
+  )
+  cloneAuthorityConfirmed.value = false
+  return action
 }
 
 function approveTemplate() {
@@ -867,6 +980,46 @@ onUnmounted(() => {
 
     <section v-if="activeTab === 'contracts' || activeTab === 'representative'" class="ael-contract-layout" :aria-label="activeTab === 'representative' ? 'Contratos por firmar' : 'Contratos'">
       <div class="ael-contract-main">
+        <section v-if="activeTab === 'contracts'" class="ael-panel" aria-label="Reservaciones sintéticas para contrato TEST">
+          <h2>Reservaciones sintéticas TEST</h2>
+          <p>Datos de Laravel. Selecciona una reserva para consultar su autorización. La lista no incluye nombres de pasajeros.</p>
+          <p v-if="testBookingsLoading" role="status">Cargando reservaciones TEST…</p>
+          <p v-if="testBookingsError" class="ael-error" role="alert">{{ testBookingsError }}</p>
+          <div v-if="testBookings?.data?.length" class="ael-contract-table-wrap">
+            <table class="ael-contract-table">
+              <thead><tr><th>Reserva</th><th>Vuelo</th><th>Estado / contrato</th><th>Importes TEST</th><th>Acción</th></tr></thead>
+              <tbody><tr v-for="booking in testBookings.data" :key="booking.id">
+                <td><strong>{{ booking.folio }}</strong><small>{{ booking.operator || 'Operador pendiente' }}</small></td>
+                <td>{{ booking.route?.origin?.city || booking.route?.origin?.code || '—' }} → {{ booking.route?.destination?.city || booking.route?.destination?.code || '—' }}<small>{{ displayDate(booking.departure_at) }} · {{ booking.aircraft || 'Aeronave pendiente' }}</small></td>
+                <td>{{ displayState(booking.status) }} · {{ displayFinancial(booking.financial_status) }}<small>Contrato: {{ displayState(booking.contract_status) }}<template v-if="booking.reasons?.length"> · {{ booking.reasons.map(displayReason).join(' ') }}</template></small></td>
+                <td>{{ booking.currency }} · {{ (booking.total_minor / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 }) }}<small>Pagado {{ (booking.paid_minor / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 }) }} · saldo {{ (booking.balance_minor / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 }) }}</small></td>
+                <td><button class="ael-button" type="button" @click="selectTestBooking(booking)">{{ testAuthorizationBookingId === String(booking.id) ? 'Seleccionada' : 'Seleccionar' }}</button></td>
+              </tr></tbody>
+            </table>
+          </div>
+          <p v-else-if="!testBookingsLoading && !testBookingsError" class="ael-contract-muted">Laravel no reporta reservaciones sintéticas.</p>
+        </section>
+        <section v-if="activeTab === 'contracts'" class="ael-panel ael-contract-test-authorization" aria-label="Autorización contractual TEST">
+          <h2>Firma DocuSign DEMO para una reservación TEST</h2>
+          <p>Laravel autoriza solo una reservación sintética en la base DEMO verificada, con plantilla TEST activa y perfil DocuSign TEST listo. No crea contratos, envelopes ni pagos.</p>
+          <form class="ael-contract-test-auth-form" @submit.prevent="loadTestContractAuthorization">
+            <label>ID de reservación TEST<input v-model.trim="testAuthorizationBookingId" inputmode="numeric" pattern="[1-9][0-9]*" required /></label>
+            <button class="ael-button" type="submit" :disabled="testAuthorizationLoading || !testAuthorizationBookingId">Consultar autorización</button>
+          </form>
+          <p v-if="selectedTestAuthorization" class="ael-contract-muted">Estado: {{ displayState(selectedTestAuthorization.status) }} · vence: {{ displayDate(selectedTestAuthorization.expires_at) }} · motivo: {{ selectedTestAuthorization.reason }}</p>
+          <form class="ael-contract-test-auth-form" @submit.prevent="authorizeTestContract">
+            <label>Motivo de la prueba<input v-model.trim="testAuthorizationReason" minlength="10" maxlength="500" required /></label>
+            <label>Vence<input v-model="testAuthorizationExpiresAt" type="datetime-local" required /></label>
+            <button class="ael-button ael-primary" type="submit" :disabled="testAuthorizationLoading || testAuthorizationReason.trim().length < 10">Autorizar solo en TEST</button>
+          </form>
+          <form v-if="selectedTestAuthorization?.status === 'active'" class="ael-contract-test-auth-form" @submit.prevent="revokeTestContractAuthorization">
+            <label>Motivo de revocación<input v-model.trim="testAuthorizationRevokeReason" minlength="10" maxlength="500" required /></label>
+            <button class="ael-button" type="submit" :disabled="testAuthorizationLoading || testAuthorizationRevokeReason.trim().length < 10">Revocar autorización TEST</button>
+          </form>
+          <p v-if="testAuthorizationLoading" role="status">Consultando o guardando autorización en Laravel…</p>
+          <p v-if="testAuthorizationError" class="ael-error" role="alert">{{ testAuthorizationError }}</p>
+          <p v-if="testAuthorizationNotice" class="ael-contract-notice" role="status">{{ testAuthorizationNotice }}</p>
+        </section>
         <section class="ael-panel">
           <div class="ael-contract-section-heading">
             <div><h2>{{ activeTab === 'representative' ? 'Contratos por firmar' : 'Contratos' }}</h2><p>{{ activeTab === 'representative' ? 'Cola paginada desde Laravel para contratos con firma del representante pendiente.' : 'Consulta contratos existentes; las reservaciones sin contrato se cuentan en el resumen.' }}</p></div>
@@ -1059,6 +1212,12 @@ onUnmounted(() => {
           <p v-if="selectedTemplate.is_sky_group_draft" class="ael-contract-muted">Firmante corporativo configurado: {{ selectedTemplate.company_snapshot?.authorized_representative_user_id ? (representativeCandidates.find((candidate) => candidate.id === selectedTemplate.company_snapshot.authorized_representative_user_id)?.name || `usuario #${selectedTemplate.company_snapshot.authorized_representative_user_id}`) : 'pendiente' }} · representa SKY GROUP LLC · orden: {{ selectedTemplate.company_snapshot?.signature_order === 'client_first' ? 'cliente y luego representante' : 'representante y luego cliente' }} · facultades: {{ selectedTemplate.company_snapshot?.authorized_representative_authority_confirmed && selectedTemplate.company_snapshot?.authorized_representative_authority_reference ? 'referencia registrada' : 'pendiente' }}.</p>
           <p v-if="selectedTemplate.is_sky_group_draft && !selectedTemplate.signer_configuration_ready" class="ael-contract-muted">Activación bloqueada hasta asignar un administrador activo con correo verificado como representante autorizado. La aprobación no se omite.</p>
           <p v-if="selectedTemplate.actions?.approve === false && selectedTemplate.approval_block_reason" class="ael-contract-muted">Aprobación no disponible: {{ selectedTemplate.approval_block_reason }}</p>
+          <div v-if="selectedTemplate.is_sky_group_draft && selectedTemplate.actions?.view_content" class="ael-contract-clone">
+            <label>Crear borrador desde este contenido<input v-model.trim="cloneVersion" maxlength="80" /></label>
+            <label class="ael-contract-clone-confirm"><input v-model="cloneAuthorityConfirmed" type="checkbox" /><span>Confirmo que revisé de nuevo la identidad, facultades y orden del representante copiados a la nueva versión.</span></label>
+            <button class="ael-button" type="button" :disabled="Boolean(busy) || !cloneVersion.trim() || !cloneAuthorityConfirmed" @click="cloneSelectedTemplate">Crear borrador {{ cloneVersion || '…' }}</button>
+            <p class="ael-contract-muted">Copia identidad, representante, orden de firma y cláusulas. Laravel calculará hashes nuevos con la vista PDF actual. No modifica esta versión.</p>
+          </div>
           <label v-if="selectedTemplate.actions?.approve" class="ael-contract-approval-input">Referencia de aprobación<input v-model.trim="approvalReference" minlength="8" maxlength="160" /></label>
           <label v-if="selectedTemplate.actions?.reject" class="ael-contract-approval-input">Motivo de rechazo<textarea v-model.trim="rejectionReason" minlength="10" maxlength="2000" rows="3" /></label>
           <label v-if="selectedTemplate.status === 'approved'" class="ael-contract-approval-input">Ambiente de activación<select v-model="activationScope"><option value="test">TEST</option><option value="live">LIVE</option></select></label>
@@ -1257,7 +1416,16 @@ onUnmounted(() => {
 .ael-contract-section-heading h2,.ael-contract-section-heading h3 { margin: 0; color: var(--contract-navy); }
 .ael-contract-section-heading p { margin: 0.25rem 0 0; color: var(--contract-muted) !important; font-size: 0.82rem; }
 .ael-contract-filters,.ael-contract-create-form { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0.65rem; align-items: end; margin-bottom: 0.75rem; }
-.ael-contract-filters label,.ael-contract-create-form label,.ael-contract-approval-input { display: grid; gap: 0.28rem; min-width: 0; color: var(--contract-navy) !important; font-size: 0.76rem; font-weight: 700; }
+.ael-contract-filters label,.ael-contract-create-form label,.ael-contract-approval-input,.ael-contract-clone label { display: grid; gap: 0.28rem; min-width: 0; color: var(--contract-navy) !important; font-size: 0.76rem; font-weight: 700; }
+.ael-contract-clone { display: grid; grid-template-columns: minmax(10rem, 0.7fr) auto; align-items: end; gap: 0.45rem; margin: 0.75rem 0; padding: 0.7rem; border: 1px solid var(--contract-border); border-radius: 0.55rem; }
+.ael-contract-clone .ael-contract-clone-confirm { display: flex; grid-column: 1 / -1; align-items: flex-start; gap: 0.45rem; }
+.ael-contract-clone-confirm input { margin-top: 0.15rem; }
+.ael-contract-clone p { grid-column: 1 / -1; margin: 0; }
+.ael-contract-test-authorization > h2 { margin: 0 0 0.3rem; color: var(--contract-navy); font-size: 1rem; }
+.ael-contract-test-authorization > p { margin: 0.25rem 0 0.65rem; color: var(--contract-muted) !important; font-size: 0.8rem; }
+.ael-contract-test-auth-form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; margin: 0.5rem 0; }
+.ael-contract-test-auth-form label { display: grid; flex: 1 1 13rem; gap: 0.28rem; color: var(--contract-navy) !important; font-size: 0.76rem; font-weight: 700; }
+.ael-contract-test-auth-form input { width: 100%; min-width: 0; min-height: 2.4rem; padding: 0.55rem 0.65rem; border: 1px solid var(--contract-border); border-radius: 0.5rem; background: #fff; color: var(--contract-navy) !important; font: inherit; font-size: 0.83rem; }
 .ael-contract-filters input,.ael-contract-filters select,.ael-contract-create-form input,.ael-contract-create-form textarea,.ael-contract-approval-input input,.ael-contract-terms-editor textarea {
   width: 100%; min-width: 0; min-height: 2.4rem; padding: 0.55rem 0.65rem; border: 1px solid var(--contract-border); border-radius: 0.5rem; background: #fff; color: var(--contract-navy) !important; font: inherit; font-size: 0.83rem;
 }
@@ -1321,6 +1489,7 @@ onUnmounted(() => {
   .ael-contract-complementary .ael-contract-metric-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .ael-contract-diagnostic-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .ael-contract-layout { grid-template-columns: minmax(0,1fr); }
+  .ael-contract-clone { grid-template-columns: minmax(0,1fr); }
   .ael-contract-detail { grid-row: auto; }
 }
 @media (max-width: 720px) {

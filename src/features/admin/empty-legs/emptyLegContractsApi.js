@@ -4,6 +4,7 @@ const templatesEndpoint = '/admin/empty-leg-contract-templates'
 const contractsEndpoint = '/admin/empty-leg-contracts'
 const termsEndpoint = '/admin/empty-leg-terms'
 const templateEndpoint = '/admin/empty-leg-contract-templates'
+const testBookingEndpoint = '/admin/empty-leg-bookings'
 
 export const emptyLegContractsApi = {
   templates(query = {}, signal) {
@@ -33,6 +34,9 @@ export const emptyLegContractsApi = {
   contracts(query = {}, signal) {
     return api.get(contractsEndpoint, { query, signal })
   },
+  testBookings(query = {}, signal) {
+    return api.get(`${contractsEndpoint}/test-bookings`, { query, signal })
+  },
   contract(contractId, signal) {
     return api.get(`${contractsEndpoint}/${encodeURIComponent(contractId)}`, { signal })
   },
@@ -49,8 +53,23 @@ export const emptyLegContractsApi = {
   representativeSignature(contractId) {
     return api.post(`${contractsEndpoint}/${encodeURIComponent(contractId)}/representative-signature`, {})
   },
+  testContractAuthorization(bookingId, signal) {
+    return api.get(`${testBookingEndpoint}/${encodeURIComponent(bookingId)}/contract-test-authorization`, { signal })
+  },
+  authorizeTestContract(bookingId, payload) {
+    return api.post(`${testBookingEndpoint}/${encodeURIComponent(bookingId)}/contract-test-authorizations`, payload)
+  },
+  revokeTestContract(bookingId, authorizationId, reason) {
+    return api.post(`${testBookingEndpoint}/${encodeURIComponent(bookingId)}/contract-test-authorizations/${encodeURIComponent(authorizationId)}/revoke`, { reason })
+  },
   createDraft(payload) {
     return api.post(templatesEndpoint, payload)
+  },
+  cloneDraft(templateId, version, confirmAuthority = false) {
+    return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/clone`, {
+      version,
+      confirm_authority: confirmAuthority,
+    })
   },
   submit(templateId) {
     return api.post(`${templatesEndpoint}/${encodeURIComponent(templateId)}/submit`, {})

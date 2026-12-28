@@ -16,6 +16,7 @@ describe('emptyLegContractsApi', () => {
     await emptyLegContractsApi.templateEvents(8, { page: 3, per_page: 20 }, signal)
     await emptyLegContractsApi.summary(signal)
     await emptyLegContractsApi.contracts({ folio: 'EL-1', financial_status: 'paid', page: 2 }, signal)
+    await emptyLegContractsApi.testBookings({ per_page: 20 }, signal)
     await emptyLegContractsApi.contract(31, signal)
     await emptyLegContractsApi.contractEvents(31, { page: 4, per_page: 20 }, signal)
 
@@ -25,6 +26,7 @@ describe('emptyLegContractsApi', () => {
       ['/admin/empty-leg-contract-templates/8/events', { query: { page: 3, per_page: 20 }, signal }],
       ['/admin/empty-leg-contracts/summary', { signal }],
       ['/admin/empty-leg-contracts', { query: { folio: 'EL-1', financial_status: 'paid', page: 2 }, signal }],
+      ['/admin/empty-leg-contracts/test-bookings', { query: { per_page: 20 }, signal }],
       ['/admin/empty-leg-contracts/31', { signal }],
       ['/admin/empty-leg-contracts/31/events', { query: { page: 4, per_page: 20 }, signal }],
     ])
@@ -53,6 +55,10 @@ describe('emptyLegContractsApi', () => {
       legal_sections: [{ title: 'Terms', body: 'Reviewed legal content for this test fixture.' }],
     }
     await emptyLegContractsApi.createDraft(payload)
+    await emptyLegContractsApi.cloneDraft(8, '1.0.2')
+    await emptyLegContractsApi.testContractAuthorization(21)
+    await emptyLegContractsApi.authorizeTestContract(21, { reason: 'Isolated TEST contract verification.', expires_at: '2027-01-01T00:00:00Z' })
+    await emptyLegContractsApi.revokeTestContract(21, 9, 'End isolated contract test.')
     await emptyLegContractsApi.submit(8)
     await emptyLegContractsApi.approve(8, 'review-reference-2026')
     await emptyLegContractsApi.reject(8, 'The legal identity section needs correction.')
@@ -62,6 +68,9 @@ describe('emptyLegContractsApi', () => {
 
     expect(api.post.mock.calls).toEqual([
       ['/admin/empty-leg-contract-templates', payload],
+      ['/admin/empty-leg-contract-templates/8/clone', { version: '1.0.2', confirm_authority: false }],
+      ['/admin/empty-leg-bookings/21/contract-test-authorizations', { reason: 'Isolated TEST contract verification.', expires_at: '2027-01-01T00:00:00Z' }],
+      ['/admin/empty-leg-bookings/21/contract-test-authorizations/9/revoke', { reason: 'End isolated contract test.' }],
       ['/admin/empty-leg-contract-templates/8/submit', {}],
       [
         '/admin/empty-leg-contract-templates/8/approve',
