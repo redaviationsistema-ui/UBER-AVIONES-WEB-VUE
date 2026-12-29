@@ -16,7 +16,6 @@ import {
 } from '../officialQuotePricing'
 import { featuredAirports } from '../../../utils/airports'
 import {
-  buildFlightPricingFormula,
   normalizeAttentionLevel,
   normalizePackageCode,
 } from '../../../utils/flightPricing'
@@ -4400,32 +4399,6 @@ export function usePortalClienteVista(props) {
     return Number(aircraft.distance_km || pricing.distance_km || 0)
   }
 
-  function aircraftPricingContext() {
-    const pendingMultiDestinationLegs =
-      tripType.value === 'Multi-destino' &&
-      searchForm.legs.some(
-        (leg, index) => index > 0 && (!leg.origin || !leg.destination || !leg.date),
-      )
-
-    return {
-      packageCode: selectedPriorityType.value,
-      attentionLevel: 'normal',
-      tripType:
-        activeItinerarySummary.value?.tripType || activeItinerarySummary.value?.trip_type || '',
-      segmentCount: Array.isArray(activeItinerarySummary.value?.legs)
-        ? activeItinerarySummary.value.legs.length
-        : 0,
-      overnightNights: activeItinerarySummary.value?.days || 0,
-      legs: activeItinerarySummary.value?.legs || [],
-      catering: activeItinerarySummary.value?.catering || '',
-      wifi: activeItinerarySummary.value?.wifi || 'none',
-      groundTransport: activeItinerarySummary.value?.groundTransport || 'none',
-      pets: activeItinerarySummary.value?.pets || '',
-      specialBaggage: activeItinerarySummary.value?.specialBaggage || '',
-      repositioningRequired: pendingMultiDestinationLegs ? true : undefined,
-    }
-  }
-
   function aircraftOperationalFlightHours(aircraft = {}) {
     if (hasBackendQuotedPricing(aircraft)) {
       const backendOperationalHours = getOfficialOperationalFlightHours(aircraft, Number.NaN)
@@ -4646,24 +4619,9 @@ export function usePortalClienteVista(props) {
   }
 
   function aircraftBillingNote(aircraft = {}) {
-    if (hasBackendQuotedPricing(aircraft)) return ''
-
-    const formula = buildFlightPricingFormula(aircraft, aircraftPricingContext())
-    const minimumHours = Number(formula.minimumHours || aircraft.minimum_hours || 0)
-    const operationalHours = Number(
-      formula.operationalFlightHours || aircraft.operational_flight_hours || 0,
-    )
-    const billableHours = Number(formula.billableHours || aircraft.billable_hours || 0)
-
-    if (minimumHours > 0 && billableHours >= minimumHours && minimumHours > operationalHours) {
-      return `Tarifa calculada con minimo operativo de ${formatDurationFromHours(minimumHours)}.`
-    }
-
-    if (operationalHours > 0) {
-      return 'Incluye ascenso, descenso y coordinacion operativa.'
-    }
-
-    return ''
+    if (!hasBackendQuotedPricing(aircraft)) return ''
+    const operationalHours = Number(aircraft.operational_flight_hours || aircraft.billable_hours || 0)
+    return operationalHours > 0 ? 'Duración y cargos operativos calculados por el backend.' : ''
   }
 
   function aircraftBackendBillableHoursLabel(aircraft = {}) {
@@ -4778,22 +4736,6 @@ export function usePortalClienteVista(props) {
     }
   }
 
-  function calculatePriorityPricing(basePrice = 0, operationalFees = 0, multiplier = 1) {
-    const normalizedBasePrice = Number(basePrice || 0)
-    const normalizedOperationalFees = Number(operationalFees || 0)
-    const normalizedMultiplier = Number(multiplier || 1)
-    const priorityPrice = normalizedBasePrice * (normalizedMultiplier - 1)
-    const finalPrice = normalizedBasePrice * normalizedMultiplier + normalizedOperationalFees
-
-    return {
-      basePrice: normalizedBasePrice,
-      operationalFees: normalizedOperationalFees,
-      priorityMultiplier: normalizedMultiplier,
-      priorityPrice,
-      finalPrice,
-    }
-  }
-
   function resolveAircraftOperationalFees(aircraft = {}) {
     const explicitFees =
       Number(aircraft.repositioning_cost || aircraft.repositioning_fee || 0) +
@@ -4823,7 +4765,7 @@ export function usePortalClienteVista(props) {
       const basePrice = Number(aircraft.base_price || 0)
       const operationalFees = resolveAircraftOperationalFees(aircraft)
       const officialTotal = resolveAircraftOfficialTotal(aircraft)
-      const finalPrice = officialTotal || basePrice + operationalFees
+      const finalPrice = officialTotal
       const displayFlightHours = Number(
         aircraft.display_flight_hours ||
           aircraft.real_flight_hours ||
@@ -4872,6 +4814,9 @@ export function usePortalClienteVista(props) {
         rawBaseCost: basePrice,
         repositioning: Number(aircraft.repositioning_cost || aircraft.repositioning_fee || 0),
         repositioningHours: Number(aircraft.repositioning_hours || 0),
+        returnToBase: Number(aircraft.return_to_base_cost || 0),
+        returnToBaseHours: Number(aircraft.return_to_base_hours || 0),
+        returnToBaseRequired: Boolean(aircraft.return_to_base?.required),
         repositioningRequired:
           Number(aircraft.repositioning_cost || aircraft.repositioning_fee || 0) > 0 ||
           Number(aircraft.repositioning_hours || 0) > 0,
@@ -4894,107 +4839,22 @@ export function usePortalClienteVista(props) {
         formattedSubtotalBeforeMultipliers: formatCurrency(subtotalBeforeMultipliers),
       }
     }
-
-    const formula = buildFlightPricingFormula(aircraft, {
-      ...aircraftPricingContext(),
-      packageCode: priorityType,
-    })
-
-    if (formula.hasFormulaInputs) {
-      const repositioningRequired =
-        Boolean(
-          formula.repositioningPolicy?.chargeInitial || formula.repositioningPolicy?.chargeFinal,
-        ) ||
-        Number(formula.repositioningHours || 0) > 0 ||
-        Number(formula.repositioning || 0) > 0
-
-      return {
-        basePrice: formula.baseCost,
-        operationalFees: formula.airportFees + formula.ivaAmount + formula.expensesTotal,
-        priorityMultiplier: formula.commercialMargin,
-        priorityPrice: Math.max(formula.finalPrice - formula.subtotalBeforeMultipliers, 0),
-        finalPrice: formula.finalPrice,
-        priorityType: priorityMeta.code,
-        priorityName: priorityMeta.name,
-        headline: 'Formula comercial aplicada',
-        description: 'Incluye operacion, logistica y servicio ejecutivo.',
-        savings: 0,
-        routeBand: formula.routeBand?.code || '',
-        routeMultiplier: formula.routeBand?.multiplier || 1,
-        cruiseSpeedKmh: formula.cruiseSpeedKmh,
-        reserveHours: formula.reserveHours,
-        displayFlightHours: formula.displayFlightHours,
-        operationalFlightHours: formula.operationalFlightHours,
-        rawFlightHours: formula.rawFlightHours,
-        billableHours: formula.billableHours,
-        realFlightHours: formula.realFlightHours,
-        minimumHours: formula.minimumHours,
-        minimumRoutePrice: formula.minimumRoutePrice,
-        rawBaseCost: formula.rawBaseCost,
-        repositioning: formula.repositioning,
-        repositioningHours: formula.repositioningHours,
-        repositioningRequired,
-        repositioningPolicy: formula.repositioningPolicy,
-        operationalCostBreakdown: formula.operationalCosts,
-        overnightCost: formula.extraServices?.overnight || 0,
-        extraServicesTotal: formula.extraServices.total,
-        expenseFee: formula.expenseFee,
-        ivaRate: formula.ivaRate,
-        ivaAmount: formula.ivaAmount,
-        dynamicMarketFloor: formula.dynamicMarketFloor,
-        commercialMargin: formula.commercialMargin,
-        attentionFactor: formula.priorityFactor,
-        subtotalBeforeMultipliers: formula.subtotalBeforeMultipliers,
-        formattedBasePrice: formatCurrency(formula.baseCost),
-        formattedPriorityPrice: formatCurrency(
-          Math.max(formula.finalPrice - formula.subtotalBeforeMultipliers, 0),
-        ),
-        formattedOperationalFees: formatCurrency(
-          formula.airportFees + formula.ivaAmount + formula.expensesTotal,
-        ),
-        formattedFinalPrice: formatCurrency(formula.finalPrice),
-        formattedSavings: formatCurrency(0),
-        formattedSubtotalBeforeMultipliers: formatCurrency(formula.subtotalBeforeMultipliers),
-      }
-    }
-
-    const displayedPrice =
-      resolveAircraftOfficialTotal(aircraft) || moneyValue(aircraft.final_price)
-    const operationalFees = resolveAircraftOperationalFees(aircraft)
-    const currentType = normalizePriorityCode(aircraft.priority_type || 'essential')
-    const currentMultiplier = Number(aircraft.priority_multiplier || 1) || 1
-    let basePrice = Number(aircraft.base_price || 0)
-
-    if (!basePrice) {
-      if (currentType === 'essential') {
-        basePrice = Math.max(displayedPrice - operationalFees, 0)
-      } else if (displayedPrice && currentMultiplier) {
-        basePrice = Math.max((displayedPrice - operationalFees) / currentMultiplier, 0)
-      } else {
-        basePrice = Number(aircraft.total || aircraft.subtotal || displayedPrice || 0)
-      }
-    }
-
-    const pricing = calculatePriorityPricing(
-      basePrice,
-      operationalFees,
-      Number(priorityMeta.multiplier || 1),
-    )
-    const essentialPricing = calculatePriorityPricing(basePrice, operationalFees, 1)
-    const savings = Math.max(essentialPricing.finalPrice - pricing.finalPrice, 0)
-
     return {
-      ...pricing,
+      basePrice: 0,
+      operationalFees: 0,
+      priorityMultiplier: 1,
+      priorityPrice: 0,
+      finalPrice: 0,
       priorityType: priorityMeta.code,
       priorityName: priorityMeta.name,
-      headline: priorityMeta.category || '',
-      description: priorityMeta.benefits?.[0] || '',
-      savings,
-      formattedBasePrice: formatCurrency(pricing.basePrice),
-      formattedPriorityPrice: formatCurrency(pricing.priorityPrice),
-      formattedOperationalFees: formatCurrency(pricing.operationalFees),
-      formattedFinalPrice: formatCurrency(pricing.finalPrice),
-      formattedSavings: formatCurrency(savings),
+      headline: 'Precio por confirmar',
+      description: 'El backend debe devolver la cotización oficial para continuar.',
+      savings: 0,
+      formattedBasePrice: '',
+      formattedPriorityPrice: '',
+      formattedOperationalFees: '',
+      formattedFinalPrice: 'Precio por confirmar',
+      formattedSavings: '',
     }
   }
 
@@ -8742,6 +8602,13 @@ export function usePortalClienteVista(props) {
           aircraft.availability_reason ||
           'Esta aeronave acaba de dejar de estar disponible para el horario seleccionado. Te mostramos otras opciones.',
       })
+      return
+    }
+
+    if (!hasBackendQuotedPricing(aircraft)) {
+      const message = 'No hay una cotización oficial del backend para esta aeronave.'
+      serverSearchError.value = message
+      ui.pushToast({ tone: 'error', title: 'Cotización pendiente', message })
       return
     }
 

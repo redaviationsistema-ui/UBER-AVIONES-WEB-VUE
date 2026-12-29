@@ -820,6 +820,7 @@ describe('PortalClienteVista reservation availability safeguards', () => {
       is_available: true,
       provider_id: 22,
       aircraft_id: 77,
+      pricing_breakdown: { total_amount: 42000, pricing_version: 'official_backend_pricing_v4' },
     })
     await flushPromises()
 
@@ -1032,6 +1033,7 @@ describe('PortalClienteVista reservation availability safeguards', () => {
       is_available: true,
       provider_id: 22,
       aircraft_id: 77,
+      pricing_breakdown: { total_amount: 42000, pricing_version: 'official_backend_pricing_v4' },
     })
 
     expect(createClientAircraftHoldMock).toHaveBeenCalledTimes(1)
@@ -1076,6 +1078,7 @@ describe('PortalClienteVista reservation availability safeguards', () => {
       is_available: true,
       provider_id: 22,
       aircraft_id: 77,
+      pricing_breakdown: { total_amount: 42000, pricing_version: 'official_backend_pricing_v4' },
     }
 
     const firstRequest = wrapper.vm.requestReservation(aircraft)
@@ -1088,6 +1091,7 @@ describe('PortalClienteVista reservation availability safeguards', () => {
       hold_id: 'hold-1',
       hold_expires_at: '2099-07-20T09:15:00Z',
       aircraft_id: 77,
+      pricing_breakdown: { total_amount: 42000, pricing_version: 'official_backend_pricing_v4' },
     })
 
     await Promise.all([firstRequest, secondRequest])
@@ -1104,6 +1108,7 @@ describe('PortalClienteVista reservation availability safeguards', () => {
         hold_id: 'hold-recovered-1',
         expires_at: '2099-07-20T09:20:00Z',
         aircraft_id: 77,
+      pricing_breakdown: { total_amount: 42000, pricing_version: 'official_backend_pricing_v4' },
         quote_id: 123,
         flight_request_id: 'fr-created-1',
       },
@@ -1118,6 +1123,7 @@ describe('PortalClienteVista reservation availability safeguards', () => {
       is_available: true,
       provider_id: 22,
       aircraft_id: 77,
+      pricing_breakdown: { total_amount: 42000, pricing_version: 'official_backend_pricing_v4' },
     })
 
     expect(createClientFlightRequestMock).toHaveBeenCalledTimes(1)
@@ -1154,6 +1160,7 @@ describe('PortalClienteVista reservation availability safeguards', () => {
       is_available: true,
       provider_id: 22,
       aircraft_id: 77,
+      pricing_breakdown: { total_amount: 42000, pricing_version: 'official_backend_pricing_v4' },
     }
 
     await wrapper.vm.requestReservation(aircraft)

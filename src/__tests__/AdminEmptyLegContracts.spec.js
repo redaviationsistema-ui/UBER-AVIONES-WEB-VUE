@@ -125,7 +125,7 @@ async function mountPage(path = '/admin/empty-legs/contratos') {
 function defaults() {
   api.summary.mockResolvedValue({ summary: baseSummary })
   api.automationPolicy.mockResolvedValue({ automation_policy: {
-    test: { requested: false, enabled: false, environment: 'live', demo_identity: { verified: false, reasons: ['demo_database_identity_unverified'] } },
+    test: { requested: false, enabled: false, environment: 'per_booking', deployment_gate: false, isolation: { verified: false, reasons: ['test_financial_scope_unverified'] } },
     live: { requested: false, enabled: false, environment: 'live', deployment_gate: false },
   } })
   api.templates.mockResolvedValue({ templates: paginator([]) })
@@ -161,16 +161,17 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.findAll('.ael-contract-tabs button')).toHaveLength(6)
   })
 
-  it('shows automatic generation policy with a locked LIVE scope and DEMO identity diagnosis', async () => {
+  it('shows automatic generation policy with persisted-scope isolation and a locked LIVE scope', async () => {
     api.automationPolicy.mockResolvedValue({ automation_policy: {
-      test: { requested: false, enabled: false, environment: 'demo', demo_identity: { verified: true, reasons: [] } },
-      live: { requested: false, enabled: false, environment: 'demo', deployment_gate: false },
+      test: { requested: false, enabled: false, environment: 'per_booking', deployment_gate: true, isolation: { verified: true, reasons: [], checks: {} } },
+      live: { requested: false, enabled: false, environment: 'live', deployment_gate: false },
     } })
     const { wrapper } = await mountPage()
     await flushPromises()
 
     expect(wrapper.text()).toContain('Generación automática TEST')
     expect(wrapper.text()).toContain('Generación automática LIVE')
+    expect(wrapper.text()).toContain('Aislamiento de reservaciones TEST: verificado')
     const liveToggle = wrapper.findAll('.ael-contract-policy-toggle input').at(1)
     expect(liveToggle.element.disabled).toBe(true)
   })
@@ -489,7 +490,7 @@ describe('AdminEmptyLegContracts', () => {
     expect(wrapper.text()).toContain('Firma')
   })
 
-  it('shows isolated TEST/LIVE configuration flags without claiming a successful connection', async () => {
+  it('shows one DocuSign integration with scoped configuration flags and unconfirmed connectivity', async () => {
     api.templates.mockResolvedValue({ templates: paginator([{
       ...templateRow,
       docusign_profiles: {
@@ -499,10 +500,11 @@ describe('AdminEmptyLegContracts', () => {
     }]) })
     const { wrapper } = await mountPage()
     await flushPromises()
-    expect(wrapper.text()).toContain('DocuSign Empty Legs TEST')
-    expect(wrapper.text()).toContain('DocuSign Empty Legs LIVE')
-    expect(wrapper.text()).toContain('Deshabilitado; no puede iniciar envelopes.')
-    expect(wrapper.text()).toContain('conectividad: not_checked')
+    expect(wrapper.text()).toContain('DocuSign')
+    expect(wrapper.text()).not.toContain('DocuSign Empty Legs TEST')
+    expect(wrapper.text()).not.toContain('DocuSign Empty Legs LIVE')
+    expect(wrapper.text()).toContain('deshabilitado; no puede iniciar envelopes.')
+    expect(wrapper.text()).toContain('conectividad se reporta por alcance')
   })
 
   it('opens the contract selected from an authorized booking link query', async () => {

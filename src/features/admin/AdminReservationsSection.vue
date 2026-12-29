@@ -109,6 +109,77 @@ const selectedReservation = computed(
   () => activeReservations.value.find((item) => item.id === selectedReservationId.value) || activeReservations.value[0] || null,
 )
 
+function sourceForReservation(reservation = {}) {
+  const source = reservation.raw && typeof reservation.raw === 'object' ? reservation.raw : reservation
+  return source.flight_request && typeof source.flight_request === 'object'
+    ? { ...source.flight_request, ...source }
+    : source
+}
+
+function airportCode(leg = {}, side = 'origin') {
+  const value =
+    leg[side] ||
+    leg[`${side}_icao`] ||
+    leg[`${side}_iata`] ||
+    leg[`${side}_airport`]?.icao ||
+    leg[`${side}_airport`]?.iata ||
+    leg[`${side}_airport`]?.name ||
+    ''
+  return String(value || '').trim()
+}
+
+function commercialLegRows(reservation) {
+  const source = sourceForReservation(reservation || {})
+  const legs = Array.isArray(source.legs)
+    ? source.legs
+    : Array.isArray(source.requirements)
+      ? source.requirements
+      : []
+  return legs
+    .map((leg, index) => ({
+      id: leg.id || `${index}-${airportCode(leg)}-${airportCode(leg, 'destination')}`,
+      origin: airportCode(leg),
+      destination: airportCode(leg, 'destination'),
+      departure: leg.departure_datetime || [leg.date, leg.time].filter(Boolean).join(' '),
+    }))
+    .filter((leg) => leg.origin || leg.destination)
+}
+
+function operationalLegRows(reservation) {
+  const source = sourceForReservation(reservation || {})
+  const pricing =
+    source.pricing_context && typeof source.pricing_context === 'object'
+      ? source.pricing_context
+      : {}
+  return [
+    { key: 'repositioning', label: 'Reposicionamiento inicial' },
+    { key: 'return_to_base', label: 'Regreso operativo a base' },
+  ]
+    .map(({ key, label }) => {
+      const segment = pricing[key] || source[key] || {}
+      const cost = Number(segment.cost ?? pricing[`${key}_cost`] ?? source[`${key}_cost`] ?? 0)
+      const distance = Number(segment.distance_nm ?? segment.distance_km ?? 0)
+      return {
+        key,
+        label,
+        origin: airportCode(segment),
+        destination: airportCode(segment, 'destination'),
+        cost,
+        currency: source.currency || pricing.currency || 'USD',
+        distance,
+        required: Boolean(segment.required || cost > 0 || distance > 0),
+      }
+    })
+    .filter((segment) => segment.required)
+}
+
+const selectedCommercialLegs = computed(() => commercialLegRows(selectedReservation.value))
+const selectedOperationalLegs = computed(() => operationalLegRows(selectedReservation.value))
+
+function formatOperationalAmount(value, currency = 'USD') {
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(Number(value || 0))
+}
+
 const summaryCards = computed(() => [
   { label: 'Reservas monitoreadas', value: props.reservations.length },
   { label: 'Con atraso', value: props.reservations.filter((item) => item.adminFlowState === 'delayed').length },
@@ -497,6 +568,29 @@ function submitFlowUpdate(reservation) {
           <span v-for="item in compactSummaryLine" :key="item">{{ item }}</span>
         </div>
 
+        <section v-if="selectedCommercialLegs.length" class="itinerary-breakdown">
+          <h4>Tramos comerciales del cliente</h4>
+          <ol>
+            <li v-for="(leg, index) in selectedCommercialLegs" :key="leg.id">
+              <strong>Tramo {{ index + 1 }}:</strong>
+              {{ leg.origin || 'N/D' }} → {{ leg.destination || 'N/D' }}
+              <small v-if="leg.departure"> · {{ leg.departure }}</small>
+            </li>
+          </ol>
+        </section>
+
+        <section v-if="selectedOperationalLegs.length" class="itinerary-breakdown">
+          <h4>Operación de aeronave · desglose backend</h4>
+          <ul>
+            <li v-for="leg in selectedOperationalLegs" :key="leg.key">
+              <strong>{{ leg.label }}:</strong>
+              {{ leg.origin || 'N/D' }} → {{ leg.destination || 'N/D' }}
+              <span v-if="leg.distance"> · {{ leg.distance }} NM</span>
+              <span> · {{ formatOperationalAmount(leg.cost, leg.currency) }}</span>
+            </li>
+          </ul>
+        </section>
+
         <div v-if="props.showAdminFlowPanel" class="flow-shell flow-shell--compact">
           <ReservationTimeline :steps="compactTimelineSteps" />
         </div>
@@ -823,6 +917,36 @@ function submitFlowUpdate(reservation) {
   content: '•';
   margin-left: 0.65rem;
   color: #a0a9b8;
+}
+
+.itinerary-breakdown {
+  margin-top: 0.8rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #e7ebf2;
+  border-radius: 14px;
+  background: #f8f9fc;
+}
+
+.itinerary-breakdown h4 {
+  margin: 0 0 0.45rem;
+  color: #111111;
+  font-size: 0.9rem;
+}
+
+.itinerary-breakdown ol,
+.itinerary-breakdown ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.itinerary-breakdown li {
+  color: #394150;
+}
+
+.itinerary-breakdown small {
+  color: #667085;
 }
 
 .flow-shell {

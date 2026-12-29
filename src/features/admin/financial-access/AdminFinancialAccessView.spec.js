@@ -141,10 +141,11 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
   it('shows TEST and LIVE concurrently and explains per-booking mode selection', async () => {
     const wrapper = await view()
     await wrapper.get('nav button:nth-child(2)').trigger('click')
-    expect(wrapper.text()).toContain('STRIPE TEST')
-    expect(wrapper.text()).toContain('STRIPE LIVE')
+    expect(wrapper.text()).toContain('Stripe')
+    expect(wrapper.text()).toContain('Alcance TEST')
+    expect(wrapper.text()).toContain('Alcance LIVE')
     expect(wrapper.text()).toContain('Laravel determina el modo Stripe según la clasificación de cada reservación.')
-    expect(wrapper.text()).toContain('STRIPE TESTDisponible')
+    expect(wrapper.text()).toContain('Alcance TEST · Disponible')
     expect(wrapper.findAll('button').some((button) => /Cambiar|Usar DEMO|Usar LIVE/.test(button.text()))).toBe(false)
   })
 
@@ -153,8 +154,9 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     const wrapper = await view()
     await wrapper.get('nav button:nth-child(2)').trigger('click')
     const text = wrapper.text()
-    expect(text).toContain('STRIPE TEST')
-    expect(text).toContain('STRIPE LIVE')
+    expect(text).toContain('Stripe')
+    expect(text).toContain('Alcance TEST')
+    expect(text).toContain('Alcance LIVE')
     expect(text).toContain('stripe_live_credentials_incompatible')
     expect(text).toContain('Conectividad verificadaNo verificada')
   })
@@ -163,16 +165,16 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     mocks.api.financialEnvironment.mockResolvedValue(environmentContract({ test: false, live: true }))
     const wrapper = await view()
     await wrapper.get('nav button:nth-child(2)').trigger('click')
-    expect(wrapper.text()).toContain('STRIPE TESTNo disponible')
-    expect(wrapper.text()).toContain('STRIPE LIVEDisponible')
+    expect(wrapper.text()).toContain('Alcance TEST · No disponible')
+    expect(wrapper.text()).toContain('Alcance LIVE · Disponible')
   })
 
   it('shows both modes as unavailable when Laravel reports both configured values false', async () => {
     mocks.api.financialEnvironment.mockResolvedValue(environmentContract({ test: false, live: false }))
     const wrapper = await view()
     await wrapper.get('nav button:nth-child(2)').trigger('click')
-    expect(wrapper.text()).toContain('STRIPE TESTNo disponible')
-    expect(wrapper.text()).toContain('STRIPE LIVENo disponible')
+    expect(wrapper.text()).toContain('Alcance TEST · No disponible')
+    expect(wrapper.text()).toContain('Alcance LIVE · No disponible')
   })
 
   it('shows connectivity as not verified when connectivity_verified is false', async () => {
@@ -399,7 +401,7 @@ describe('AdminFinancialAccessView permissions and TEST access', () => {
     await wrapper.findAll('nav button').find((button) => button.text() === 'Actualizar').trigger('click')
     await flushPromises()
     expect(wrapper.text()).not.toContain('Usa «Actualizar» para volver a intentar')
-    expect(wrapper.text()).toContain('STRIPE LIVE')
+    expect(wrapper.text()).toContain('Stripe')
   })
 
   it('prevents self escalation even when the actor has assignment capability', async () => {

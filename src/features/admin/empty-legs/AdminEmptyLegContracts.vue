@@ -64,10 +64,10 @@ const reasonLabels = {
   test_booking_contracts_disabled: 'Esta reserva TEST necesita autorización contractual individual vigente.',
   test_contract_exception_revoked: 'Un administrador revocó el permiso contractual de esta reserva TEST.',
   demo_database_identity_unverified: 'Laravel no verificó la identidad de la base DEMO; la generación TEST permanece bloqueada.',
-  docusign_test_unavailable: 'DocuSign TEST no está configurado para firmar.',
-  docusign_test_webhook_unavailable: 'Falta el webhook HMAC de DocuSign TEST.',
-  docusign_live_unavailable: 'DocuSign LIVE no está configurado para firmar.',
-  docusign_live_webhook_unavailable: 'Falta el webhook HMAC de DocuSign LIVE.',
+  docusign_test_unavailable: 'DocuSign no tiene una configuración disponible para esta reservación.',
+  docusign_test_webhook_unavailable: 'La recepción segura de eventos de DocuSign no está disponible.',
+  docusign_live_unavailable: 'DocuSign no tiene una configuración disponible para esta reservación.',
+  docusign_live_webhook_unavailable: 'La recepción segura de eventos de DocuSign no está disponible.',
   test_signature_disabled: 'La firma está deshabilitada para esta reservación de prueba.',
   document_integrity_invalid: 'La integridad del documento requiere revisión.',
 }
@@ -739,7 +739,7 @@ async function authorizeTestContract() {
   const bookingId = String(testAuthorizationBookingId.value).trim()
   const reason = testAuthorizationReason.value.trim()
   if (!validId(bookingId) || reason.length < 10 || testAuthorizationLoading.value) return
-  if (!window.confirm('¿Autorizar esta reservación sintética únicamente para contratos Empty Legs en DocuSign DEMO hasta el vencimiento indicado?')) return
+  if (!window.confirm('¿Autorizar esta reservación sintética únicamente para contratos Empty Legs con DocuSign en el alcance de prueba hasta el vencimiento indicado?')) return
   testAuthorizationLoading.value = true
   testAuthorizationError.value = ''
   testAuthorizationNotice.value = ''
@@ -1038,8 +1038,7 @@ onUnmounted(() => {
         <article><span>Plantilla activa TEST</span><strong>{{ activeTestTemplate ? `v${activeTestTemplate.version}` : 'No confirmada' }}</strong><small>{{ activeTestTemplate?.mode_compatibility?.test?.template_available ? 'Aprobada, íntegra y activa según Laravel' : 'No hay plantilla TEST disponible según Laravel' }}</small></article>
         <article><span>Plantilla activa LIVE</span><strong>{{ activeLiveTemplate ? `v${activeLiveTemplate.version}` : 'No confirmada' }}</strong><small>{{ activeLiveTemplate?.mode_compatibility?.live?.template_available ? 'Aprobada, íntegra y activa según Laravel' : 'No hay plantilla LIVE disponible según Laravel' }}</small></article>
         <article><span>Términos activos</span><strong>{{ activeTerms?.version || 'No confirmados' }}</strong><small>{{ activeTerms ? `Activados ${displayDate(activeTerms.activated_at)}` : 'La lista actual no reporta una versión activa' }}</small></article>
-        <article><span>DocuSign Empty Legs TEST</span><strong>{{ docusignProfiles.test?.available ? 'Configurado' : docusignProfiles.test?.enabled ? 'Bloqueado' : 'Deshabilitado' }}</strong><small>{{ docusignTestStatus }} · conectividad: {{ docusignProfiles.test?.connectivity || 'no comprobada' }}</small></article>
-        <article><span>DocuSign Empty Legs LIVE</span><strong>{{ docusignProfiles.live?.available ? 'Configurado' : docusignProfiles.live?.enabled ? 'Bloqueado' : 'Deshabilitado' }}</strong><small>{{ docusignLiveStatus }} · conectividad: {{ docusignProfiles.live?.connectivity || 'no comprobada' }}</small></article>
+        <article><span>DocuSign</span><strong>{{ docusignProfiles.test?.available || docusignProfiles.live?.available ? 'Configurado' : 'No disponible' }}</strong><small>Configuración por reservación: TEST {{ docusignTestStatus.toLowerCase() }} · LIVE {{ docusignLiveStatus.toLowerCase() }}. La conectividad se reporta por alcance.</small></article>
       </div>
       <section class="ael-contract-automation" aria-label="Automatización contractual">
         <h3>Generación automática después del anticipo</h3>
@@ -1048,11 +1047,11 @@ onUnmounted(() => {
         <p v-else-if="automationPolicyError" class="ael-error" role="alert">{{ automationPolicyError }}</p>
         <template v-else-if="automationPolicy">
           <label class="ael-contract-policy-toggle">
-            <input v-model="automationPolicy.test.requested" type="checkbox" :disabled="automationPolicySaving || (!automationPolicy.test.requested && (automationPolicy.test.demo_identity.verified !== true || automationPolicy.test.environment !== 'demo'))" />
+            <input v-model="automationPolicy.test.requested" type="checkbox" :disabled="automationPolicySaving || (!automationPolicy.test.requested && (automationPolicy.test.isolation?.verified !== true || automationPolicy.test.deployment_gate !== true))" />
             <span>Generación automática TEST</span>
             <strong>{{ automationPolicy.test.enabled ? 'Activa' : automationPolicy.test.requested ? 'Solicitada; bloqueada' : 'Inactiva' }}</strong>
           </label>
-          <small>DEMO: {{ automationPolicy.test.demo_identity.verified ? 'identidad verificada' : 'identidad no verificada; generación bloqueada' }} · ambiente {{ automationPolicy.test.environment }}</small>
+          <small>Aislamiento de reservaciones TEST: {{ automationPolicy.test.isolation?.verified ? 'verificado' : 'no verificado; generación bloqueada' }} · compuerta de despliegue {{ automationPolicy.test.deployment_gate ? 'habilitada' : 'cerrada' }}</small>
           <label class="ael-contract-policy-toggle is-locked">
             <input v-model="automationPolicy.live.requested" type="checkbox" :disabled="automationPolicySaving || (!automationPolicy.live.requested && (automationPolicy.live.deployment_gate !== true || automationPolicy.live.environment !== 'live'))" />
             <span>Generación automática LIVE</span>
@@ -1060,7 +1059,7 @@ onUnmounted(() => {
           </label>
           <small>LIVE requiere la compuerta de despliegue explícita y una decisión administrativa auditada. La compuerta está {{ automationPolicy.live.deployment_gate ? 'disponible' : 'cerrada' }}.</small>
           <label>Motivo de auditoría<input v-model.trim="automationPolicyReason" minlength="10" maxlength="500" /></label>
-          <button class="ael-button ael-primary" type="button" :disabled="automationPolicySaving || automationPolicyReason.trim().length < 10 || (automationPolicy.test.enabled && (automationPolicy.test.demo_identity.verified !== true || automationPolicy.test.environment !== 'demo')) || (automationPolicy.live.enabled && (automationPolicy.live.deployment_gate !== true || automationPolicy.live.environment !== 'live'))" @click="saveAutomationPolicy">{{ automationPolicySaving ? 'Guardando…' : 'Guardar política' }}</button>
+          <button class="ael-button ael-primary" type="button" :disabled="automationPolicySaving || automationPolicyReason.trim().length < 10 || (automationPolicy.test.enabled && (automationPolicy.test.isolation?.verified !== true || automationPolicy.test.deployment_gate !== true)) || (automationPolicy.live.enabled && (automationPolicy.live.deployment_gate !== true || automationPolicy.live.environment !== 'live'))" @click="saveAutomationPolicy">{{ automationPolicySaving ? 'Guardando…' : 'Guardar política' }}</button>
         </template>
       </section>
       <p class="ael-contract-api-limit">El diagnóstico reporta habilitación, completitud, ambiente y secreto HMAC sin mostrar credenciales. La conectividad permanece como no comprobada hasta una autenticación de prueba autorizada.</p>
@@ -1091,8 +1090,8 @@ onUnmounted(() => {
           <p v-else-if="!testBookingsLoading && !testBookingsError" class="ael-contract-muted">Laravel no reporta reservaciones sintéticas.</p>
         </section>
         <section v-if="activeTab === 'contracts'" class="ael-panel ael-contract-test-authorization" aria-label="Autorización contractual TEST">
-          <h2>Firma DocuSign DEMO para una reservación TEST</h2>
-          <p>Laravel autoriza solo una reservación sintética en la base DEMO verificada, con plantilla TEST activa y perfil DocuSign TEST listo. No crea contratos, envelopes ni pagos.</p>
+          <h2>Firma DocuSign para una reservación sintética</h2>
+          <p>Laravel verifica el alcance sintético y la plantilla activa de cada reservación antes de generar el PDF. La firma permanece en DocuSign y no se inicia ningún pago desde esta política.</p>
           <form class="ael-contract-test-auth-form" @submit.prevent="loadTestContractAuthorization">
             <label>ID de reservación TEST<input v-model.trim="testAuthorizationBookingId" inputmode="numeric" pattern="[1-9][0-9]*" required /></label>
             <button class="ael-button" type="submit" :disabled="testAuthorizationLoading || !testAuthorizationBookingId">Consultar autorización</button>
@@ -1294,7 +1293,7 @@ onUnmounted(() => {
         <p v-else-if="templateError" class="ael-error" role="alert">{{ templateError }}</p>
         <template v-else-if="selectedTemplate">
           <div class="ael-contract-section-heading"><div><h2>{{ selectedTemplate.version }}</h2><p>{{ displayState(selectedTemplate.status) }} · {{ displayDate(selectedTemplate.created_at) }}</p></div><button class="ael-button" type="button" @click="openAuditForTemplate">Historial</button></div>
-          <dl class="ael-contract-facts"><div><dt>Producto</dt><dd>{{ selectedTemplate.product === 'empty_legs' ? 'Empty Legs' : 'No confirmado' }}</dd></div><div><dt>Disponibilidad contractual</dt><dd>{{ selectedTemplate.contractual_available ? 'Disponible · integridad verificada' : selectedTemplate.integrity_valid === false ? 'No disponible · integridad inválida' : 'No disponible · requiere versión activa aprobada' }}</dd></div><div><dt>Compatibilidad TEST</dt><dd>Plantilla {{ selectedTemplate.mode_compatibility?.test?.template_available ? 'disponible' : 'no disponible' }} · firma DocuSign {{ selectedTemplate.mode_compatibility?.test?.docusign_signing_available ? 'configuración reportada' : 'no disponible / no confirmada' }}</dd></div><div><dt>Compatibilidad LIVE</dt><dd>Plantilla {{ selectedTemplate.mode_compatibility?.live?.template_available ? 'disponible' : 'no disponible' }} · DocuSign LIVE {{ selectedTemplate.mode_compatibility?.live?.docusign_signing_available === false ? 'deshabilitado' : 'no confirmado' }}</dd></div></dl>
+          <dl class="ael-contract-facts"><div><dt>Producto</dt><dd>{{ selectedTemplate.product === 'empty_legs' ? 'Empty Legs' : 'No confirmado' }}</dd></div><div><dt>Disponibilidad contractual</dt><dd>{{ selectedTemplate.contractual_available ? 'Disponible · integridad verificada' : selectedTemplate.integrity_valid === false ? 'No disponible · integridad inválida' : 'No disponible · requiere versión activa aprobada' }}</dd></div><div><dt>Compatibilidad de prueba</dt><dd>Plantilla {{ selectedTemplate.mode_compatibility?.test?.template_available ? 'disponible' : 'no disponible' }} · firma DocuSign {{ selectedTemplate.mode_compatibility?.test?.docusign_signing_available ? 'configuración reportada' : 'no disponible / no confirmada' }}</dd></div><div><dt>Compatibilidad comercial</dt><dd>Plantilla {{ selectedTemplate.mode_compatibility?.live?.template_available ? 'disponible' : 'no disponible' }} · firma DocuSign {{ selectedTemplate.mode_compatibility?.live?.docusign_signing_available === false ? 'deshabilitada' : 'no confirmada' }}</dd></div></dl>
           <p v-if="selectedTemplate.is_sky_group_draft" class="ael-contract-muted">Plantilla ejecutiva SKY GROUP LLC · versión {{ selectedTemplate.version }} · estado {{ displayState(selectedTemplate.status) }}. El PDF de revisión contiene datos sintéticos y no crea una reservación, contrato individual ni envelope DocuSign.</p>
           <div v-if="selectedTemplate.is_sky_group_draft && ['draft','pending_approval'].includes(selectedTemplate.status)" class="ael-contract-actions"><button class="ael-button" type="button" :disabled="Boolean(busy)" @click="previewTemplate(false)">{{ busy === 'preview-template' ? 'Generando…' : 'Ver PDF de revisión' }}</button><button class="ael-button" type="button" :disabled="Boolean(busy)" @click="previewTemplate(true)">{{ busy === 'download-template' ? 'Preparando…' : 'Descargar PDF de revisión' }}</button></div>
           <dl class="ael-contract-facts"><div><dt>Creada por</dt><dd>{{ selectedTemplate.responsible?.created_by || '—' }}</dd></div><div><dt>Enviada por</dt><dd>{{ selectedTemplate.responsible?.submitted_by || '—' }}</dd></div><div><dt>Aprobada por</dt><dd>{{ selectedTemplate.responsible?.approved_by || '—' }}</dd></div><div><dt>Rechazada por</dt><dd>{{ selectedTemplate.responsible?.rejected_by || '—' }}</dd></div><div><dt>Enviada</dt><dd>{{ displayDate(selectedTemplate.submitted_at) }}</dd></div><div><dt>Referencia</dt><dd>{{ selectedTemplate.approval_reference || '—' }}</dd></div><div><dt>Aprobada</dt><dd>{{ displayDate(selectedTemplate.approved_at) }}</dd></div><div><dt>Activada TEST</dt><dd>{{ displayDate(selectedTemplate.test_activated_at) }}</dd></div><div><dt>Activada LIVE</dt><dd>{{ displayDate(selectedTemplate.live_activated_at) }}</dd></div><div><dt>Rechazada</dt><dd>{{ displayDate(selectedTemplate.rejected_at) }}</dd></div><div><dt>Retirada</dt><dd>{{ displayDate(selectedTemplate.retired_at) }}</dd></div></dl>

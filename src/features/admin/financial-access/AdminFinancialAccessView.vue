@@ -421,7 +421,7 @@ onMounted(() => {
         <article><span>Revocaciones de clientes TEST</span><strong>{{ canReadAccounts ? accounts.filter((row) => row.active === false).length : 'Sin acceso' }}</strong></article>
         <article><span>Revocaciones de proveedores TEST</span><strong>{{ canReadProviders ? providers.filter((row) => row.active === false).length : 'Sin acceso' }}</strong></article>
       </section>
-      <section class="surface summary-environment"><div><span>Entorno informado</span><strong>{{ environmentLoaded ? environmentMode.toUpperCase() : 'No disponible' }}</strong></div><div><span>Selección Stripe</span><strong>{{ environmentLoaded ? 'Por reservación' : 'No disponible' }}</strong></div><div><span>Stripe TEST</span><strong>{{ environmentLoaded ? boolStatus(environment.availability_by_mode?.stripe_test?.configured) : 'No disponible' }}</strong></div><div><span>Stripe LIVE</span><strong>{{ environmentLoaded ? boolStatus(environment.availability_by_mode?.stripe_live?.configured) : 'No disponible' }}</strong></div></section>
+      <section class="surface summary-environment"><div><span>Entorno informado</span><strong>{{ environmentLoaded ? environmentMode.toUpperCase() : 'No disponible' }}</strong></div><div><span>Integración</span><strong>Stripe</strong></div><div><span>Configuración por reservación</span><strong>{{ environmentLoaded ? `TEST ${boolStatus(environment.availability_by_mode?.stripe_test?.configured)} · LIVE ${boolStatus(environment.availability_by_mode?.stripe_live?.configured)}` : 'No disponible' }}</strong></div></section>
       <nav v-if="cap('can_view_payments') || cap('can_view_refunds') || cap('can_reconcile_payments') || cap('can_reconcile_refunds')" class="related-links" aria-label="Módulos financieros autorizados"><span>Módulos Empty Legs autorizados:</span><RouterLink v-if="cap('can_view_payments') || cap('can_reconcile_payments')" to="/admin/empty-legs/finanzas/pagos">Pagos y conciliación</RouterLink><RouterLink v-if="cap('can_view_refunds') || cap('can_reconcile_refunds')" to="/admin/empty-legs/finanzas/reembolsos">Devoluciones y conciliación</RouterLink></nav>
       <p class="muted">Las métricas administrativas y la disponibilidad financiera se muestran por separado y solo con respuestas de Laravel.</p>
     </template>
@@ -432,17 +432,20 @@ onMounted(() => {
       <template v-else-if="environmentLoaded">
         <p class="notice booking-mode-note">Laravel determina el modo Stripe según la clasificación de cada reservación.</p>
         <div class="environment-grid stripe-modes">
-          <article v-for="mode in [{key:'test', label:'STRIPE TEST', badge:'test-badge'},{key:'live', label:'STRIPE LIVE', badge:'live-badge'}]" :key="mode.key" class="environment-card stripe-mode-card">
-            <header><div><p class="eyebrow">ENTORNO {{ mode.key === 'test' ? 'DE PRUEBAS' : 'COMERCIAL' }}</p><h2>{{ mode.label }}</h2></div><span class="badge" :class="mode.badge">{{ boolStatus(environment.availability_by_mode?.[`stripe_${mode.key}`]?.configured) }}</span></header>
-            <dl>
+          <article class="environment-card stripe-mode-card">
+            <header><div><p class="eyebrow">CONFIGURACIÓN AVANZADA POR RESERVACIÓN</p><h2>Stripe</h2></div><span class="badge">{{ environmentLoaded ? 'Selección automática' : 'No disponible' }}</span></header>
+            <div v-for="mode in [{key:'test', label:'Alcance TEST'},{key:'live', label:'Alcance LIVE'}]" :key="mode.key" class="stripe-scope-details">
+              <h3>{{ mode.label }} · {{ boolStatus(environment.availability_by_mode?.[`stripe_${mode.key}`]?.configured) }}</h3>
+              <dl>
               <dt>Compatibilidad de credenciales</dt><dd>{{ compatibilityStatus(environment.mode_configuration?.[`stripe_${mode.key}`]?.credentials_compatible) }}</dd>
               <dt>Webhook</dt><dd>{{ environment.mode_configuration?.[`stripe_${mode.key}`]?.webhook_configured === true ? 'Configurado' : 'No disponible' }}</dd>
               <dt>Conectividad verificada</dt><dd>{{ connectivityStatus(environment.mode_configuration?.[`stripe_${mode.key}`]?.connectivity_verified) }}</dd>
               <dt>Estado de configuración</dt><dd>{{ boolStatus(environment.availability_by_mode?.[`stripe_${mode.key}`]?.configured) }}</dd>
               <dt>Empty Legs</dt><dd>{{ boolStatus(environment.availability_by_mode?.[`stripe_${mode.key}`]?.empty_legs) }}</dd>
               <dt>Charter</dt><dd>{{ boolStatus(environment.availability_by_mode?.[`stripe_${mode.key}`]?.charter) }}</dd>
-            </dl>
-            <div class="mode-reasons"><h3>Motivos de indisponibilidad</h3><ul v-if="environment.unavailable_reasons_by_mode?.[mode.key]?.length"><li v-for="reason in environment.unavailable_reasons_by_mode[mode.key]" :key="reason">{{ reason }}</li></ul><p v-else class="muted">Sin motivos reportados por Laravel.</p></div>
+              </dl>
+              <div class="mode-reasons"><h3>Motivos de indisponibilidad</h3><ul v-if="environment.unavailable_reasons_by_mode?.[mode.key]?.length"><li v-for="reason in environment.unavailable_reasons_by_mode[mode.key]" :key="reason">{{ reason }}</li></ul><p v-else class="muted">Sin motivos reportados por Laravel.</p></div>
+            </div>
           </article>
         </div>
         <p class="muted">Esta vista solo informa el contrato de Laravel. No habilita pagos ni modifica la clasificación de reservaciones existentes.</p>

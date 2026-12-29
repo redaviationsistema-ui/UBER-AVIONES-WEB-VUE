@@ -44,6 +44,71 @@ function formatDetailValue(request, row) {
   if (typeof value === 'object') return JSON.stringify(value)
   return value
 }
+
+function requestSource(request = {}) {
+  return request.raw && typeof request.raw === 'object' ? request.raw : request
+}
+
+function airportCode(leg = {}, side = 'origin') {
+  return String(
+    leg[side] ||
+      leg[`${side}_icao`] ||
+      leg[`${side}_iata`] ||
+      leg[`${side}_airport`]?.icao ||
+      leg[`${side}_airport`]?.iata ||
+      leg[`${side}_airport`]?.name ||
+      '',
+  ).trim()
+}
+
+function commercialLegs(request) {
+  const source = requestSource(request || {})
+  const legs = Array.isArray(source.legs)
+    ? source.legs
+    : Array.isArray(source.requirements)
+      ? source.requirements
+      : []
+  return legs
+    .map((leg, index) => ({
+      id: leg.id || `${index}-${airportCode(leg)}-${airportCode(leg, 'destination')}`,
+      origin: airportCode(leg),
+      destination: airportCode(leg, 'destination'),
+      departure: leg.departure_datetime || [leg.date, leg.time].filter(Boolean).join(' '),
+    }))
+    .filter((leg) => leg.origin || leg.destination)
+}
+
+function operationalLegs(request) {
+  const source = requestSource(request || {})
+  const pricing =
+    source.pricing_context && typeof source.pricing_context === 'object'
+      ? source.pricing_context
+      : {}
+  return [
+    { key: 'repositioning', label: 'Reposicionamiento inicial' },
+    { key: 'return_to_base', label: 'Regreso operativo a base' },
+  ]
+    .map(({ key, label }) => {
+      const segment = pricing[key] || source[key] || {}
+      const cost = Number(segment.cost ?? pricing[`${key}_cost`] ?? source[`${key}_cost`] ?? 0)
+      const distance = Number(segment.distance_nm ?? segment.distance_km ?? 0)
+      return {
+        key,
+        label,
+        origin: airportCode(segment),
+        destination: airportCode(segment, 'destination'),
+        cost,
+        currency: source.currency || pricing.currency || 'USD',
+        distance,
+        required: Boolean(segment.required || cost > 0 || distance > 0),
+      }
+    })
+    .filter((leg) => leg.required)
+}
+
+function formatOperationalAmount(value, currency = 'USD') {
+  return new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(Number(value || 0))
+}
 </script>
 
 <template>
@@ -195,6 +260,32 @@ function formatDetailValue(request, row) {
               <span>{{ row.label }}</span>
               <strong>{{ formatDetailValue(selectedRequest, row) }}</strong>
             </article>
+          </div>
+
+          <div v-if="commercialLegs(selectedRequest).length" class="detail-block itinerary-block">
+            <span>Tramos comerciales del cliente</span>
+            <ol>
+              <li
+                v-for="(leg, index) in commercialLegs(selectedRequest)"
+                :key="leg.id"
+              >
+                <strong>Tramo {{ index + 1 }}:</strong>
+                {{ leg.origin || 'N/D' }} → {{ leg.destination || 'N/D' }}
+                <small v-if="leg.departure"> · {{ leg.departure }}</small>
+              </li>
+            </ol>
+          </div>
+
+          <div v-if="operationalLegs(selectedRequest).length" class="detail-block itinerary-block">
+            <span>Operación de aeronave · desglose backend</span>
+            <ul>
+              <li v-for="leg in operationalLegs(selectedRequest)" :key="leg.key">
+                <strong>{{ leg.label }}:</strong>
+                {{ leg.origin || 'N/D' }} → {{ leg.destination || 'N/D' }}
+                <span v-if="leg.distance"> · {{ leg.distance }} NM</span>
+                <span> · {{ formatOperationalAmount(leg.cost, leg.currency) }}</span>
+              </li>
+            </ul>
           </div>
 
           <div v-if="selectedRequest.notes || selectedRequest.specialRequirements" class="detail-block">
@@ -369,6 +460,27 @@ function formatDetailValue(request, row) {
 .kpi-card,
 .detail-card {
   padding: 1rem;
+}
+
+.itinerary-block {
+  margin-top: 0.8rem;
+  padding: 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(6, 17, 31, 0.48);
+}
+
+.itinerary-block ol,
+.itinerary-block ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.55rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.itinerary-block li,
+.itinerary-block small {
+  color: inherit;
 }
 
 .page-head,
