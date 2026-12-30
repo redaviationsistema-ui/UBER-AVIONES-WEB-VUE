@@ -12,6 +12,8 @@ let shouldKeepOperatorRealtimeRequestVisible
 let buildRequestFullRoute
 let buildRealtimeRequestPayload
 let shouldIgnoreOperatorRequestsRouteError
+let hasUnansweredProviderMatch
+let countPendingOperatorRequests
 
 beforeAll(async () => {
   const module = await import('../features/operator/portal/PortalOperador.componente.js')
@@ -23,12 +25,52 @@ beforeAll(async () => {
   buildRequestFullRoute = requestUtils.buildRequestFullRoute
   buildRealtimeRequestPayload = requestUtils.buildRealtimeRequestPayload
   shouldIgnoreOperatorRequestsRouteError = requestUtils.shouldIgnoreOperatorRequestsRouteError
+  hasUnansweredProviderMatch = requestUtils.hasUnansweredProviderMatch
+  countPendingOperatorRequests = requestUtils.countPendingOperatorRequests
 })
 
 describe('operator portal request filters', () => {
   it('classifies reserved and provider_pending requests as pending decision', () => {
     expect(resolveOperatorRequestQueue({ workflowStatus: 'reserved' })).toBe('pending')
     expect(resolveOperatorRequestQueue({ workflowStatus: 'provider_pending' })).toBe('pending')
+  })
+
+  it('keeps an assigned but unanswered provider match pending until acceptance', () => {
+    const staleAssignedRequest = {
+      status: 'operador_asignado',
+      workflowStatus: 'provider_accepted',
+      raw: { status: 'operador_asignado', matches: [{ status: 'sent_to_provider' }] },
+    }
+    expect(
+      hasUnansweredProviderMatch(staleAssignedRequest),
+    ).toBe(true)
+    expect(resolveOperatorRequestQueue(staleAssignedRequest)).toBe('pending')
+    expect(
+      hasUnansweredProviderMatch({
+        status: 'accepted',
+        raw: { status: 'accepted', matches: [{ status: 'accepted' }] },
+      }),
+    ).toBe(false)
+    expect(
+      resolveOperatorRequestQueue({
+        status: 'provider_pending',
+        workflowStatus: 'provider_pending',
+        raw: { status: 'provider_pending', matches: [{ status: 'sent_to_provider' }] },
+      }),
+    ).toBe('pending')
+    expect(
+      resolveOperatorRequestQueue({
+        status: 'matched',
+        workflowStatus: 'aceptada',
+        raw: { matches: [{ status: 'accepted' }] },
+      }),
+    ).toBe('coordination')
+    expect(
+      countPendingOperatorRequests([
+        staleAssignedRequest,
+        { workflowStatus: 'aceptada', raw: { matches: [{ status: 'accepted' }] } },
+      ]),
+    ).toBe(1)
   })
 
   it('classifies tracking requests using workflow state', () => {

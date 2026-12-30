@@ -1,283 +1,242 @@
-<section class="page-grid availability-control-luxury">
-      <article class="surface availability-hero">
-        <div>
-          <p class="eyebrow">Fleet Availability Operations Center</p>
-          <h2>Control de Disponibilidad</h2>
-          <p class="muted">Centro ejecutivo para disponibilidad, bloqueos, vuelos y mantenimiento de flota.</p>
-        </div>
-        <span class="status-pill" :data-tone="availabilityGlobalStatus.tone">{{
-          availabilityGlobalStatus.title
-        }}</span>
-      </article>
+<section class="availability-control-luxury">
+  <header class="availability-page-header">
+    <h1>Control de Disponibilidad</h1>
+    <button type="button" class="availability-primary-button" @click="openNewAvailabilityBlock">
+      <span aria-hidden="true">＋</span> Nuevo bloqueo
+    </button>
+  </header>
 
-      <div class="fleet-kpi-grid">
-        <article
-          v-for="card in availabilitySummaryCards"
-          :key="card.label"
-          class="fleet-kpi-card"
-          :data-tone="card.tone"
-        >
-          <span class="availability-kpi-icon" :data-label="card.label" aria-hidden="true"></span>
-          <span>{{ card.label }}</span>
-          <strong>{{ card.value }}</strong>
-          <p>{{ card.detail }}</p>
+  <section class="availability-kpis" aria-label="Indicadores operacionales">
+    <article v-for="card in availabilityKpis" :key="card.label" class="availability-kpi" :data-tone="card.tone">
+      <span class="availability-kpi__icon" aria-hidden="true">{{ card.icon }}</span>
+      <strong>{{ card.value }}</strong>
+      <span>{{ card.label }}</span>
+    </article>
+  </section>
+
+  <div class="availability-dashboard" :class="{ 'agenda-is-collapsed': !availabilityAgendaOpen }">
+    <main class="availability-calendar-panel">
+      <div class="availability-calendar-toolbar">
+        <div class="availability-calendar-heading">
+          <div>
+            <h2>Calendario de flota</h2>
+            <p>{{ availabilityCalendarWindowLabel }} <span>· Selecciona un día disponible para crear un bloqueo.</span></p>
+          </div>
+          <div class="availability-week-controls" aria-label="Navegación por semanas">
+            <button type="button" aria-label="Semana anterior" title="Semana anterior" @click="moveAvailabilityWeek(-1)">‹</button>
+            <button type="button" class="availability-today-button" @click="jumpAvailabilityWeekToToday">Hoy</button>
+            <button type="button" aria-label="Semana siguiente" title="Semana siguiente" @click="moveAvailabilityWeek(1)">›</button>
+          </div>
+        </div>
+
+        <div class="availability-filter-bar">
+          <label class="availability-search-field">
+            <input v-model="availabilitySearch" type="search" aria-label="Buscar modelo o matrícula" placeholder="Buscar modelo o matrícula" />
+          </label>
+          <label>
+            <select v-model="availabilityBaseFilter" aria-label="Filtrar por base">
+              <option v-for="option in baseFilterOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <label>
+            <select v-model="availabilityStateFilter" aria-label="Filtrar por estado operacional">
+              <option v-for="option in calendarStatusOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
+          </label>
+          <button v-if="activeAvailabilityFilterCount" type="button" class="availability-clear-filters" @click="clearAvailabilityFilters">Limpiar</button>
+          <button
+            type="button"
+            class="availability-agenda-toggle"
+            :aria-expanded="availabilityAgendaOpen"
+            @click="availabilityAgendaOpen = !availabilityAgendaOpen"
+          >
+            {{ availabilityAgendaOpen ? 'Ocultar agenda' : 'Ver agenda' }}
+          </button>
+          <button type="button" class="availability-refresh-button" :disabled="refreshingAvailability" :aria-busy="refreshingAvailability" aria-label="Actualizar disponibilidad" title="Actualizar disponibilidad" @click="refreshAvailabilityCalendar">
+            <span :class="{ 'is-spinning': refreshingAvailability }" aria-hidden="true">↻</span>
+          </button>
+        </div>
+
+        <div class="availability-legend" aria-label="Leyenda de estados">
+          <span data-state="available">Disponible</span>
+          <span data-state="blocked">Bloqueado</span>
+          <span data-state="flight">Vuelo / reserva</span>
+          <span data-state="maintenance">Mantenimiento</span>
+          <span data-state="pending">Pendiente</span>
+        </div>
+      </div>
+
+      <div v-if="availabilityInitialLoading" class="availability-calendar-skeleton" aria-label="Cargando disponibilidad">
+        <div class="availability-skeleton-row" v-for="row in 6" :key="row"><span v-for="cell in 8" :key="cell"></span></div>
+      </div>
+      <div v-else-if="filteredAvailabilityCalendarRows.length" class="availability-calendar-viewport">
+        <div class="availability-calendar-table" role="grid" aria-label="Disponibilidad semanal de aeronaves">
+          <div class="availability-calendar-row availability-calendar-row--head" role="row">
+            <div class="availability-calendar-aircraft-head" role="columnheader">Aeronave · Base</div>
+            <div
+              v-for="day in availabilityCalendarWeekDays"
+              :key="day.key"
+              class="availability-calendar-day-head"
+              :class="{ 'is-today': day.isToday }"
+              role="columnheader"
+              :aria-label="`${day.shortLabel} ${day.dayNumber} ${day.monthLabel}${day.isToday ? ', hoy' : ''}`"
+            >
+              <strong>{{ day.shortLabel }}</strong>
+              <span>{{ day.dayNumber }} {{ day.monthLabel }}</span>
+            </div>
+          </div>
+          <div
+            v-for="row in paginatedAvailabilityCalendarRows"
+            :key="row.plane.id"
+            class="availability-calendar-row availability-calendar-row--body"
+            role="row"
+          >
+            <div class="availability-calendar-aircraft" role="rowheader" :title="`${row.plane.name} · ${row.plane.registration || 'Sin matrícula'} · ${row.plane.base || 'Base pendiente'}`">
+              <strong>{{ row.plane.name || row.plane.model }}</strong>
+              <span>{{ row.plane.registration || 'Sin matrícula' }} <i>·</i> {{ row.plane.base || 'Base pendiente' }}</span>
+            </div>
+            <button
+              v-for="cell in row.cells"
+              :key="cell.key"
+              type="button"
+              class="availability-calendar-cell"
+              :data-state="getAvailabilityCellState(cell)"
+              :class="{ 'is-available': cell.isAvailable, 'is-current-day': availabilityCalendarWeekDays.some((day) => day.isToday && day.date.getTime() === cell.date.getTime()) }"
+              :title="`${cell.title}${cell.primaryEntry?.reason ? ` · ${cell.primaryEntry.reason}` : ''}`"
+              :aria-label="`${row.plane.name}, ${cell.title}, ${cell.date.toLocaleDateString('es-MX')}${cell.primaryEntry?.reason ? `, ${cell.primaryEntry.reason}` : ''}`"
+              role="gridcell"
+              @click="openAvailabilityCell(row.plane, cell)"
+            >
+              <span class="availability-cell-mark" aria-hidden="true"></span>
+              <strong>{{ cell.isAvailable ? 'Libre' : cell.label }}</strong>
+            </button>
+          </div>
+        </div>
+      </div>
+      <footer v-if="filteredAvailabilityCalendarRows.length > 20" class="availability-calendar-pagination">
+        <span>Aeronaves {{ availabilityCalendarRangeStart }}-{{ availabilityCalendarRangeEnd }} de {{ filteredAvailabilityCalendarRows.length }}</span>
+        <div>
+          <button type="button" :disabled="availabilityCalendarPage <= 1" aria-label="Página anterior de aeronaves" @click="availabilityCalendarPage -= 1">‹</button>
+          <span>{{ availabilityCalendarPage }} / {{ availabilityCalendarPageCount }}</span>
+          <button type="button" :disabled="availabilityCalendarPage >= availabilityCalendarPageCount" aria-label="Página siguiente de aeronaves" @click="availabilityCalendarPage += 1">›</button>
+        </div>
+      </footer>
+      <div v-if="!availabilityInitialLoading && !filteredAvailabilityCalendarRows.length" class="availability-empty-state">
+        <span aria-hidden="true">⌕</span>
+        <strong>{{ aircraft.length ? 'Sin resultados para estos filtros' : 'No hay aeronaves registradas' }}</strong>
+        <p>{{ aircraft.length ? 'Prueba otra búsqueda o limpia los filtros.' : 'La flota aparecerá aquí cuando existan aeronaves registradas.' }}</p>
+        <button v-if="activeAvailabilityFilterCount" type="button" class="availability-clear-filters" @click="clearAvailabilityFilters">Limpiar filtros</button>
+      </div>
+    </main>
+
+    <aside v-if="availabilityAgendaOpen" class="availability-agenda-panel" aria-label="Agenda operacional">
+      <header>
+        <div><h2>Agenda operacional</h2><span>{{ availability.length }} registros</span></div>
+        <button type="button" class="availability-agenda-collapse" title="Ocultar agenda" aria-label="Ocultar agenda" @click="availabilityAgendaOpen = false">×</button>
+      </header>
+      <div v-if="availability.length" class="availability-agenda-list">
+        <article v-for="item in availability" :key="item.id" class="availability-agenda-item">
+          <div class="availability-agenda-item__top">
+            <div>
+              <strong>{{ item.aircraft }}</strong>
+              <span>{{ aircraft.find((plane) => Number(plane.id) === Number(item.aircraftId))?.registration || 'Sin matrícula' }} · {{ aircraft.find((plane) => Number(plane.id) === Number(item.aircraftId))?.base || 'Base pendiente' }}</span>
+            </div>
+            <span class="availability-agenda-state" :data-state="getAvailabilityCellState({ primaryEntry: item })">{{ getAvailabilityStatusMeta(item.status).label }}</span>
+          </div>
+          <p class="availability-agenda-time">{{ formatDateTimeDisplay(item.from) }} <span>→</span> {{ formatDateTimeDisplay(item.to) }}</p>
+          <p v-if="item.reason" class="availability-agenda-reason">{{ item.reason }}</p>
+          <button type="button" class="availability-agenda-release" :disabled="String(releasingAvailabilityId) === String(item.id)" @click="requestAvailabilityRelease(item)">
+            {{ String(releasingAvailabilityId) === String(item.id) ? 'Liberando…' : 'Liberar bloqueo' }}
+          </button>
         </article>
       </div>
+      <div v-else class="availability-agenda-empty">Sin bloqueos ni reservas registrados.</div>
+    </aside>
+  </div>
 
-      <div class="fleet-layout">
-        <div class="fleet-main-column">
-          <article class="surface fleet-section-card">
-            <div class="section-head">
-              <div>
-                <p class="eyebrow">Flight Restriction Wizard</p>
-                <h2>Bloqueo operativo</h2>
-              </div>
-            </div>
+  <div v-if="availabilityAgendaOpen && isAvailabilityMobile" class="availability-mobile-backdrop" @click="availabilityAgendaOpen = false"></div>
 
-            <div class="company-progress-steps availability-stepper">
-              <span
-                v-for="step in availabilityFormSteps"
-                :key="step.id"
-                class="progress-chip"
-                :data-tone="step.complete ? 'success' : 'neutral'"
-              >
-                {{ String(step.id).padStart(2, '0') }} · {{ step.label }}
-              </span>
-            </div>
+  <Teleport to="body">
+    <div v-if="availabilityDrawerOpen" class="availability-drawer-backdrop" @click.self="closeAvailabilityDrawer">
+      <aside class="availability-drawer" role="dialog" aria-modal="true" :aria-labelledby="availabilityDrawerMode === 'detail' ? 'availability-detail-title' : 'availability-drawer-title'">
+        <header class="availability-drawer__header">
+          <div>
+            <p class="availability-drawer-eyebrow">Control de flota</p>
+            <h2 v-if="availabilityDrawerMode === 'detail'" id="availability-detail-title">Detalle operacional</h2>
+            <h2 v-else id="availability-drawer-title">Nuevo bloqueo</h2>
+          </div>
+          <button type="button" aria-label="Cerrar panel" :disabled="savingAvailabilityBlock" @click="closeAvailabilityDrawer">×</button>
+        </header>
 
-            <div class="form-grid">
-              <label class="span-2">
-                <span>Aeronave</span>
-                <select
-                  v-model="availabilityForm.aircraftId"
-                  :disabled="!aircraftOptions.length"
-                  :class="{ 'input-error': formErrors.availability.aircraftId }"
-                >
-                  <option :value="null" disabled>Selecciona una aeronave</option>
-                  <option v-for="item in aircraftOptions" :key="item.id" :value="item.id">
-                    {{ item.label }}
-                  </option>
-                </select>
-                <small v-if="formErrors.availability.aircraftId" class="field-error">{{
-                  formErrors.availability.aircraftId
-                }}</small>
-              </label>
-              <label>
-                <span>Inicio</span>
-                <input
-                  v-model="availabilityForm.from"
-                  type="datetime-local"
-                  :class="{ 'input-error': formErrors.availability.from }"
-                />
-                <small v-if="formErrors.availability.from" class="field-error">{{
-                  formErrors.availability.from
-                }}</small>
-              </label>
-              <label>
-                <span>Fin</span>
-                <input
-                  v-model="availabilityForm.to"
-                  type="datetime-local"
-                  :class="{ 'input-error': formErrors.availability.to }"
-                />
-                <small v-if="formErrors.availability.to" class="field-error">{{
-                  formErrors.availability.to
-                }}</small>
-              </label>
-              <label>
-                <span>Estado operacional</span>
-                <select
-                  v-model="availabilityForm.status"
-                  :class="{ 'input-error': formErrors.availability.status }"
-                >
-                  <option v-for="option in availabilityStatusOptions" :key="option" :value="option">
-                    {{ getAvailabilityStatusMeta(option).label }}
-                  </option>
-                </select>
-                <small v-if="formErrors.availability.status" class="field-error">{{
-                  formErrors.availability.status
-                }}</small>
-              </label>
-              <label>
-                <span>Motivo</span>
-                <input
-                  v-model="availabilityForm.reason"
-                  type="text"
-                  :class="{ 'input-error': formErrors.availability.reason }"
-                />
-                <small v-if="formErrors.availability.reason" class="field-error">{{
-                  formErrors.availability.reason
-                }}</small>
-              </label>
-            </div>
-
-            <p v-if="formErrors.availability._form" class="form-feedback form-feedback-error">
-              {{ formErrors.availability._form }}
-            </p>
-            <p v-if="formSuccess.availability" class="form-feedback form-feedback-success">
-              {{ formSuccess.availability }}
-            </p>
-            <p v-if="selectedAvailabilityAircraft" class="muted helper-copy">
-              Trabajando sobre: {{ selectedAvailabilityAircraft.name }} ·
-              {{ selectedAvailabilityAircraft.registration || 'Sin matricula' }} ·
-              {{ selectedAvailabilityAircraft.base || 'Sin base' }}
-            </p>
-            <p v-else class="empty-state">
-              Primero necesitas tener al menos una aeronave registrada para gestionar
-              disponibilidad.
-            </p>
-
-            <div class="inline-actions">
-              <button
-                type="button"
-                class="primary-action"
-                :disabled="!selectedAvailabilityAircraft"
-                @click="createAvailabilityBlock"
-              >
-                Guardar bloqueo
-              </button>
-            </div>
-          </article>
-
-          <article class="surface fleet-section-card">
-            <div class="section-head">
-              <div>
-                <p class="eyebrow">Fleet Availability Timeline</p>
-                <h2>Disponibilidad visual de la flota</h2>
-              </div>
-            </div>
-
-            <div v-if="aircraft.length" class="availability-calendar-shell">
-              <div class="availability-calendar-toolbar">
-                <div>
-                  <strong>{{ availabilityCalendarWindowLabel }}</strong>
-                  <p class="muted">Haz click en una celda para precargar el bloqueo en el wizard.</p>
-                </div>
-                <div class="availability-calendar-actions">
-                  <label class="availability-calendar-filter">
-                    <span>Aeronave</span>
-                    <select v-model="selectedAvailabilityCalendarAircraftId">
-                      <option
-                        v-for="option in availabilityCalendarAircraftOptions"
-                        :key="option.id"
-                        :value="option.id"
-                      >
-                        {{ option.label }}
-                      </option>
-                    </select>
-                  </label>
-                  <button type="button" class="ghost-button" @click="moveAvailabilityWeek(-1)">
-                    Semana previa
-                  </button>
-                  <button type="button" class="ghost-button" @click="jumpAvailabilityWeekToToday()">
-                    Hoy
-                  </button>
-                  <button type="button" class="ghost-button" @click="moveAvailabilityWeek(1)">
-                    Siguiente
-                  </button>
-                </div>
-              </div>
-
-              <div class="availability-calendar-grid">
-                <div class="availability-calendar-row availability-calendar-row--head">
-                  <div class="availability-calendar-aircraft-head">Flota</div>
-                  <div
-                    v-for="day in availabilityCalendarWeekDays"
-                    :key="day.key"
-                    class="availability-calendar-day-head"
-                    :class="{ 'is-today': day.isToday }"
-                  >
-                    <strong>{{ day.shortLabel }}</strong>
-                    <span>{{ day.dayNumber }} {{ day.monthLabel }}</span>
-                  </div>
-                </div>
-
-                <article
-                  v-for="row in availabilityCalendarRows"
-                  :key="row.plane.id"
-                  class="availability-calendar-row availability-calendar-row--body"
-                >
-                  <div class="availability-calendar-aircraft">
-                    <strong>{{ row.plane.name }}</strong>
-                    <span class="muted">
-                      {{ getAvailabilityOperationalStatus(row.plane).label }} ·
-                      {{ row.plane.base || 'Sin base' }}
-                    </span>
-                  </div>
-                  <button
-                    v-for="cell in row.cells"
-                    :key="cell.key"
-                    type="button"
-                    class="availability-calendar-cell"
-                    :data-tone="cell.tone"
-                    :class="{ 'is-available': cell.isAvailable }"
-                    :title="`${cell.title} · ${cell.detail}`"
-                    @click="selectAvailabilityCalendarCell(row.plane, cell)"
-                  >
-                    <strong>{{ cell.label }}</strong>
-                    <span>{{ cell.detail }}</span>
-                  </button>
-                </article>
-              </div>
-            </div>
-            <p v-else class="empty-state">
-              Sin aeronaves registradas para construir el calendario.
-            </p>
-          </article>
+        <div v-if="availabilityDrawerMode === 'detail' && availabilityDetailEntry" class="availability-drawer__body availability-detail-body">
+          <div class="availability-detail-aircraft"><span aria-hidden="true">✈</span><div><strong>{{ availabilityDetailEntry.plane.name }}</strong><small>{{ availabilityDetailEntry.plane.registration || 'Sin matrícula' }} · {{ availabilityDetailEntry.plane.base || 'Base pendiente' }}</small></div></div>
+          <dl>
+            <div><dt>Estado</dt><dd><span class="availability-agenda-state" :data-state="getAvailabilityCellState({ primaryEntry: availabilityDetailEntry })">{{ getAvailabilityStatusMeta(availabilityDetailEntry.status).label }}</span></dd></div>
+            <div><dt>Inicio</dt><dd>{{ formatDateTimeDisplay(availabilityDetailEntry.from) }}</dd></div>
+            <div><dt>Finalización</dt><dd>{{ formatDateTimeDisplay(availabilityDetailEntry.to) }}</dd></div>
+            <div><dt>Motivo</dt><dd>{{ availabilityDetailEntry.reason || 'Sin motivo registrado' }}</dd></div>
+          </dl>
+          <button type="button" class="availability-drawer-release" @click="requestAvailabilityRelease(availabilityDetailEntry); closeAvailabilityDrawer()">Liberar bloqueo</button>
         </div>
 
-        <div class="fleet-side-column">
-          <article class="surface fleet-section-card">
-            <div class="section-head">
-              <div>
-                <p class="eyebrow">Operational Timeline</p>
-                <h2>Agenda operacional</h2>
-              </div>
-            </div>
+        <form v-else class="availability-drawer__body" @submit.prevent="saveAvailabilityBlockFromDrawer">
+          <p class="availability-drawer-intro">Registra el periodo y el motivo. La disponibilidad se actualiza al confirmar el guardado.</p>
+          <label>
+            <span>Aeronave</span>
+            <select v-model="availabilityForm.aircraftId" :disabled="!aircraftOptions.length || savingAvailabilityBlock" :class="{ 'input-error': formErrors.availability.aircraftId }">
+              <option :value="null" disabled>Selecciona una aeronave</option>
+              <option v-for="item in aircraftOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
+            </select>
+            <small v-if="formErrors.availability.aircraftId" class="field-error">{{ formErrors.availability.aircraftId }}</small>
+          </label>
+          <div class="availability-drawer-dates">
+            <label>
+              <span>Inicio</span>
+              <input v-model="availabilityForm.from" type="datetime-local" :disabled="savingAvailabilityBlock" :class="{ 'input-error': formErrors.availability.from }" />
+              <small v-if="formErrors.availability.from" class="field-error">{{ formErrors.availability.from }}</small>
+            </label>
+            <label>
+              <span>Fin</span>
+              <input v-model="availabilityForm.to" type="datetime-local" :disabled="savingAvailabilityBlock" :class="{ 'input-error': formErrors.availability.to }" />
+              <small v-if="formErrors.availability.to" class="field-error">{{ formErrors.availability.to }}</small>
+            </label>
+          </div>
+          <label>
+            <span>Estado operacional</span>
+            <select v-model="availabilityForm.status" :disabled="savingAvailabilityBlock" :class="{ 'input-error': formErrors.availability.status }">
+              <option v-for="option in availabilityStatusOptions" :key="option" :value="option">{{ getAvailabilityStatusMeta(option).label }}</option>
+            </select>
+            <small v-if="formErrors.availability.status" class="field-error">{{ formErrors.availability.status }}</small>
+          </label>
+          <label>
+            <span>Motivo</span>
+            <input v-model="availabilityForm.reason" type="text" :disabled="savingAvailabilityBlock" :class="{ 'input-error': formErrors.availability.reason }" placeholder="Motivo del bloqueo" />
+            <small v-if="formErrors.availability.reason" class="field-error">{{ formErrors.availability.reason }}</small>
+          </label>
+          <p v-if="formErrors.availability._form" class="availability-form-error" role="alert">{{ formErrors.availability._form }}</p>
+          <p v-if="formSuccess.availability" class="availability-form-success" role="status">{{ formSuccess.availability }}</p>
+          <p v-if="!aircraftOptions.length" class="availability-form-empty">Primero registra una aeronave para crear bloqueos.</p>
+          <footer class="availability-drawer__footer">
+            <button type="button" class="availability-secondary-button" :disabled="savingAvailabilityBlock" @click="closeAvailabilityDrawer">Cancelar</button>
+            <button type="submit" class="availability-primary-button" :disabled="!aircraftOptions.length || savingAvailabilityBlock" :aria-busy="savingAvailabilityBlock">
+              <span v-if="savingAvailabilityBlock" class="availability-spinner" aria-hidden="true"></span>
+              {{ savingAvailabilityBlock ? 'Guardando…' : 'Guardar bloqueo' }}
+            </button>
+          </footer>
+        </form>
+      </aside>
+    </div>
 
-            <div v-if="availability.length" class="availability-records">
-              <article v-for="item in availability" :key="item.id" class="availability-record-card">
-                <span class="availability-record-icon" :data-status="item.status" aria-hidden="true"></span>
-                <div class="card-top">
-                  <div>
-                    <strong>{{ item.aircraft }}</strong>
-                    <p class="muted">{{ item.reason }}</p>
-                  </div>
-                  <span
-                    class="status-pill"
-                    :data-tone="getAvailabilityStatusMeta(item.status).tone"
-                  >
-                    {{ getAvailabilityStatusMeta(item.status).label }}
-                  </span>
-                </div>
-                <div class="fleet-inline-metrics">
-                  <span
-                    >📍
-                    {{
-                      aircraft.find((plane) => plane.id === Number(item.aircraftId))?.base ||
-                      'Base pendiente'
-                    }}</span
-                  >
-                  <span>🕓 {{ formatDateTimeDisplay(item.from) }}</span>
-                  <span>→ {{ formatDateTimeDisplay(item.to) }}</span>
-                </div>
-                <div class="inline-actions">
-                  <button
-                    type="button"
-                    class="ghost-button availability-action"
-                    @click="releaseAvailability(item.id)"
-                  >
-                    Liberar
-                  </button>
-                </div>
-              </article>
-            </div>
-            <p v-else class="empty-state">
-              No hay registros de disponibilidad guardados para esta flota.
-            </p>
-          </article>
-
-  
-        </div>
-      </div>
-    </section>
+    <div v-if="availabilityReleaseTarget" class="availability-confirm-backdrop" @click.self="availabilityReleaseTarget = null">
+      <section class="availability-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="availability-release-title">
+        <span class="availability-confirm-icon" aria-hidden="true">!</span>
+        <h2 id="availability-release-title">¿Liberar este bloqueo?</h2>
+        <p>{{ availabilityReleaseTarget.aircraft }} · {{ availabilityReleaseTarget.reason || 'Bloqueo operacional' }}</p>
+        <footer>
+          <button type="button" class="availability-secondary-button" :disabled="releasingAvailabilityId != null" @click="availabilityReleaseTarget = null">Conservar bloqueo</button>
+          <button type="button" class="availability-danger-button" :disabled="releasingAvailabilityId != null" @click="confirmAvailabilityRelease">{{ releasingAvailabilityId != null ? 'Liberando…' : 'Confirmar liberación' }}</button>
+        </footer>
+      </section>
+    </div>
+  </Teleport>
+</section>

@@ -51,8 +51,35 @@ export function hasOperatorTrackingActivity(request = {}) {
   return Boolean(trackingToken) && OPERATOR_TRACKING_ACTIVE_TOKENS.has(trackingToken)
 }
 
+export function hasUnansweredProviderMatch(request = {}) {
+  const raw = request?.raw && typeof request.raw === 'object' ? request.raw : request
+  const matches = Array.isArray(raw?.matches)
+    ? raw.matches
+    : Array.isArray(raw?.request_matches)
+      ? raw.request_matches
+      : []
+  const hasAcceptedMatch = matches.some((match) =>
+    ['accepted', 'aceptada', 'aceptado', 'approved', 'aprobada', 'aprobado'].includes(
+      String(match?.status || match?.workflow_status || '').trim().toLowerCase(),
+    ),
+  )
+  const hasPendingMatch = matches.some((match) =>
+    ['pending', 'pendiente', 'sent_to_provider'].includes(
+      String(match?.status || match?.workflow_status || '').trim().toLowerCase(),
+    ),
+  )
+
+  return hasPendingMatch && !hasAcceptedMatch
+}
+
 export function resolveOperatorRequestQueue(request = {}, workflowValue = '') {
   const workflowId = resolveWorkflowState(workflowValue || request?.workflowStatus || request?.status || '').id
+  if (
+    hasUnansweredProviderMatch(request) &&
+    ['reserved', 'provider_pending', 'provider_accepted'].includes(workflowId)
+  ) {
+    return 'pending'
+  }
 
   if (workflowId === 'rejected') return 'rejected'
   if (hasOperatorTrackingActivity(request) || workflowId === 'tracking_live') return 'tracking'
@@ -61,6 +88,10 @@ export function resolveOperatorRequestQueue(request = {}, workflowValue = '') {
   if (workflowId === 'completed') return 'completed'
   if (workflowId === 'cancelled') return 'cancelled'
   return 'other'
+}
+
+export function countPendingOperatorRequests(requests = []) {
+  return requests.filter((request) => resolveOperatorRequestQueue(request) === 'pending').length
 }
 
 export function shouldShowRealtimeRequestInBanner(request = {}, matchedRequest = null) {

@@ -36,7 +36,7 @@ import {
 import { emitWorkflowSync, subscribeWorkflowSync } from '../../../lib/workflowSync'
 import { echo, isEchoConfigured, syncEchoAuthToken } from '../../../plugins/echo'
 import { claimProviderNotificationEffect, showProviderBrowserNotification } from './providerNotificationEffects'
-import { SUPPORTED_PROVIDER_NOTIFICATION_TYPES, normalizeRealtimeNotificationRecord, isProviderNotificationVisible } from './portalOperador.utilidadesSolicitudes'
+import { SUPPORTED_PROVIDER_NOTIFICATION_TYPES, normalizeRealtimeNotificationRecord, isProviderNotificationVisible, hasUnansweredProviderMatch, countPendingOperatorRequests } from './portalOperador.utilidadesSolicitudes'
 import { getAdminReservations } from '../../admin/adminReservationsApi'
 import { deriveClientWorkflowStatus } from '../../client/clientBookingApi'
 import { useAuthStore } from '../../../stores/auth'
@@ -1314,7 +1314,7 @@ const providerAircraftActivationFlow = computed(() => {
 })
 
 const pendingRequests = computed(
-  () => requests.value.filter((item) => item.status === 'Pendiente').length,
+  () => countPendingOperatorRequests(requests.value),
 )
 
 const activeOperations = computed(
@@ -6481,7 +6481,9 @@ function resolveOperatorRequestStatusSource(raw = {}) {
     }
 
     return resolveWorkflowState(explicitWorkflowStatus).id === 'provider_accepted'
-      ? 'contract_pending'
+      ? hasUnansweredProviderMatch(raw)
+        ? 'provider_pending'
+        : 'contract_pending'
       : explicitWorkflowStatus
   }
 
@@ -13320,6 +13322,7 @@ watch(
       applyHistoryResponse,
       applyCrewResponse,
       applyAvailabilityResponse,
+      refreshAvailabilityStateFromBackend,
       goToSection,
       openProviderRelease,
       normalizeCompany,
