@@ -1137,7 +1137,7 @@
 
 .document-actions-popover {
   position: fixed;
-  z-index: 10000;
+  z-index: 2300;
   width: 240px;
   padding: 8px;
   background: #ffffff;

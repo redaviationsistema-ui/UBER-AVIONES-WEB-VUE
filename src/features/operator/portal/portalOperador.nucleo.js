@@ -898,7 +898,92 @@ const aircraftCatalogBase = ref('all')
 
 const aircraftCatalogCategory = ref('all')
 
-const aircraftCatalogView = ref('cards')
+const aircraftCatalogAvailability = ref('all')
+
+const aircraftCatalogDocuments = ref('all')
+
+const aircraftCatalogSort = ref('name_asc')
+
+const aircraftCatalogPage = ref(1)
+
+const aircraftCatalogPageSize = ref(12)
+
+const aircraftCatalogColumnDefinitions = [
+  { key: 'aircraft', label: 'Aeronave', width: '225px', fixed: true },
+  { key: 'category', label: 'Categoría', width: '110px' },
+  { key: 'base', label: 'Base', width: '120px' },
+  { key: 'capacity', label: 'Pax', width: '52px' },
+  { key: 'rangeKm', label: 'Rango (km)', width: '84px' },
+  { key: 'speedKnots', label: 'Vel. (kt)', width: '80px' },
+  { key: 'hourlyPrice', label: 'Tarifa/h', width: '112px' },
+  { key: 'airportExpensesUsd', label: 'Gastos USD', width: '110px' },
+  { key: 'engineType', label: 'Tipo motor', width: '104px', optional: true },
+  { key: 'engineClass', label: 'Clase motor', width: '104px', optional: true },
+  { key: 'availability', label: 'Estado', width: '110px' },
+  { key: 'documents', label: 'Documentación', width: '125px' },
+  { key: 'actions', label: 'Acciones', width: '96px', fixed: true },
+]
+
+function readAircraftCatalogColumnPreference() {
+  const defaults = Object.fromEntries(aircraftCatalogColumnDefinitions.map(({ key, optional }) => [key, !optional]))
+  try {
+    const saved = JSON.parse(localStorage.getItem('skygroup.aircraft-catalog-columns') || '{}')
+    return Object.fromEntries(
+      aircraftCatalogColumnDefinitions.map(({ key, fixed }) => [key, fixed ? true : saved[key] === undefined ? defaults[key] : Boolean(saved[key])]),
+    )
+  } catch {
+    return defaults
+  }
+}
+
+const aircraftCatalogColumnVisibility = ref(readAircraftCatalogColumnPreference())
+
+const aircraftCatalogVisibleColumns = computed(() =>
+  aircraftCatalogColumnDefinitions.filter(({ key }) => aircraftCatalogColumnVisibility.value[key]),
+)
+
+function setAircraftCatalogColumnVisibility(key, visible) {
+  const column = aircraftCatalogColumnDefinitions.find((item) => item.key === key)
+  if (!column || column.fixed) return
+  aircraftCatalogColumnVisibility.value = { ...aircraftCatalogColumnVisibility.value, [key]: Boolean(visible) }
+}
+
+watch(
+  aircraftCatalogColumnVisibility,
+  (columns) => {
+    try {
+      localStorage.setItem('skygroup.aircraft-catalog-columns', JSON.stringify(columns))
+    } catch {
+      // Keep the current-session preference when storage is unavailable.
+    }
+  },
+  { deep: true },
+)
+
+function readAircraftCatalogViewPreference() {
+  try {
+    return localStorage.getItem('skygroup.aircraft-catalog-view') === 'cards' ? 'cards' : 'table'
+  } catch {
+    return 'table'
+  }
+}
+
+const aircraftCatalogView = ref(readAircraftCatalogViewPreference())
+
+const aircraftCatalogMenuRef = ref(null)
+
+const aircraftCatalogMenuTriggerRef = ref(null)
+
+const aircraftCatalogMenuPosition = ref({ top: '0px', left: '0px', maxHeight: '70vh' })
+
+function setAircraftCatalogView(view = 'table') {
+  aircraftCatalogView.value = view === 'cards' ? 'cards' : 'table'
+  try {
+    localStorage.setItem('skygroup.aircraft-catalog-view', aircraftCatalogView.value)
+  } catch {
+    // Keep the current-session preference when storage is unavailable.
+  }
+}
 
 const aircraftCatalogMenuId = ref(null)
 
@@ -2181,7 +2266,9 @@ const filteredStoredAircraftDocuments = computed(() => {
           .some((value) => String(value).toLowerCase().includes(query))
 
       const matchesCategory =
-        documentLibraryCategory.value === 'all' || document.categoryId === documentLibraryCategory.value
+        documentLibraryCategory.value === 'all' ||
+        document.type === documentLibraryCategory.value ||
+        document.categoryId === documentLibraryCategory.value
 
       const matchesState =
         documentLibraryState.value === 'all' || document.stateMeta.key === documentLibraryState.value
@@ -2382,11 +2469,44 @@ const aircraftCatalogBaseOptions = computed(() => [
 ])
 
 const aircraftCatalogCategoryOptions = computed(() => [
-  { value: 'all', label: 'Todas las categorias' },
+  { value: 'all', label: 'Categoría' },
   ...[...new Set(aircraft.value.map((item) => String(item.category || '').trim()).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right, 'es'))
     .map((value) => ({ value, label: value })),
 ])
+
+const aircraftCatalogStatusOptions = [
+  { value: 'all', label: 'Estado' },
+  { value: 'active', label: 'Activas' },
+  { value: 'pending_payment', label: 'Pendientes de pago' },
+  { value: 'review', label: 'En revision' },
+  { value: 'hidden', label: 'Ocultas' },
+  { value: 'inactive', label: 'Inactivas' },
+]
+
+const aircraftCatalogAvailabilityOptions = [
+  { value: 'all', label: 'Cualquier disponibilidad' },
+  { value: 'available', label: 'Disponible' },
+  { value: 'unavailable', label: 'No disponible' },
+]
+
+const aircraftCatalogDocumentOptions = [
+  { value: 'all', label: 'Cualquier estado documental' },
+  { value: 'approved', label: 'Documentación aprobada' },
+  { value: 'attention', label: 'Requiere atención' },
+]
+
+const aircraftCatalogSortOptions = [
+  { value: 'name_asc', label: 'Ordenar' },
+  { value: 'name_desc', label: 'Modelo Z-A' },
+  { value: 'category_asc', label: 'Categoría A-Z' },
+  { value: 'base_asc', label: 'Base A-Z' },
+  { value: 'capacity_desc', label: 'Mayor capacidad' },
+  { value: 'range_desc', label: 'Mayor rango' },
+  { value: 'speed_desc', label: 'Mayor velocidad' },
+  { value: 'hourly_price_desc', label: 'Tarifa/h · mayor' },
+  { value: 'airport_expenses_desc', label: 'Gastos USD · mayor' },
+]
 
 function getAircraftCatalogStatusKey(item = {}) {
   return getAircraftOperationalTabKey(item)
@@ -2440,20 +2560,112 @@ const filteredAircraftCatalog = computed(() => {
       const matchesCategory =
         aircraftCatalogCategory.value === 'all' || String(item.category || '') === aircraftCatalogCategory.value
 
-      return matchesSearch && matchesStatus && matchesBase && matchesCategory
+      const commercialState = getAircraftCommercialState(item)
+      const matchesAvailability =
+        aircraftCatalogAvailability.value === 'all' ||
+        (aircraftCatalogAvailability.value === 'available' && commercialState.isAvailable) ||
+        (aircraftCatalogAvailability.value === 'unavailable' && !commercialState.isAvailable)
+
+      const documentState = getAircraftDocumentValidationState(item)
+      const matchesDocuments =
+        aircraftCatalogDocuments.value === 'all' ||
+        (aircraftCatalogDocuments.value === 'approved' && documentState.approved) ||
+        (aircraftCatalogDocuments.value === 'attention' && !documentState.approved)
+
+      return matchesSearch && matchesStatus && matchesBase && matchesCategory && matchesAvailability && matchesDocuments
     })
     .sort((current, next) => {
       const currentLabel = String(current.name || current.model || current.registration || '').trim()
       const nextLabel = String(next.name || next.model || next.registration || '').trim()
+      const compare = (left, right) => String(left || '').localeCompare(String(right || ''), 'es', { sensitivity: 'base' })
 
-      return (
-        currentLabel.localeCompare(nextLabel, 'es', { sensitivity: 'base' }) ||
-        String(current.registration || '').localeCompare(String(next.registration || ''), 'es', {
-          sensitivity: 'base',
-        })
-      )
+      if (aircraftCatalogSort.value === 'name_desc') return compare(nextLabel, currentLabel)
+      if (aircraftCatalogSort.value === 'category_asc') return compare(current.category, next.category) || compare(currentLabel, nextLabel)
+      if (aircraftCatalogSort.value === 'base_asc') return compare(current.base, next.base) || compare(currentLabel, nextLabel)
+      const numericSortFields = {
+        capacity_desc: 'capacity',
+        range_desc: 'rangeKm',
+        speed_desc: 'speedKnots',
+        hourly_price_desc: 'hourlyPrice',
+        airport_expenses_desc: 'airportExpensesUsd',
+      }
+      const numericField = numericSortFields[aircraftCatalogSort.value]
+      if (numericField) {
+        const currentValue = current[numericField]
+        const nextValue = next[numericField]
+        if (currentValue == null && nextValue != null) return 1
+        if (nextValue == null && currentValue != null) return -1
+        return Number(nextValue || 0) - Number(currentValue || 0) || compare(currentLabel, nextLabel)
+      }
+
+      return compare(currentLabel, nextLabel) || compare(current.registration, next.registration)
     })
 })
+
+watch(
+  () => [
+    aircraftCatalogSearch.value,
+    aircraftCatalogStatus.value,
+    aircraftCatalogBase.value,
+    aircraftCatalogCategory.value,
+    aircraftCatalogAvailability.value,
+    aircraftCatalogDocuments.value,
+    aircraftCatalogSort.value,
+    aircraftCatalogPageSize.value,
+  ],
+  () => {
+    aircraftCatalogPage.value = 1
+  },
+)
+
+watch(
+  () => filteredAircraftCatalog.value.length,
+  () => {
+    aircraftCatalogPage.value = 1
+  },
+)
+
+const aircraftCatalogPageCount = computed(() =>
+  Math.max(1, Math.ceil(filteredAircraftCatalog.value.length / Number(aircraftCatalogPageSize.value || 12))),
+)
+
+const aircraftCatalogPageIndex = computed(() => Math.min(aircraftCatalogPage.value, aircraftCatalogPageCount.value))
+
+const paginatedAircraftCatalog = computed(() => {
+  const start = (aircraftCatalogPageIndex.value - 1) * Number(aircraftCatalogPageSize.value || 12)
+  return filteredAircraftCatalog.value.slice(start, start + Number(aircraftCatalogPageSize.value || 12))
+})
+
+const aircraftCatalogRangeStart = computed(() =>
+  filteredAircraftCatalog.value.length ? (aircraftCatalogPageIndex.value - 1) * Number(aircraftCatalogPageSize.value || 12) + 1 : 0,
+)
+
+const aircraftCatalogRangeEnd = computed(() =>
+  Math.min(aircraftCatalogPageIndex.value * Number(aircraftCatalogPageSize.value || 12), filteredAircraftCatalog.value.length),
+)
+
+const aircraftCatalogMenuAircraft = computed(() =>
+  aircraft.value.find((item) => Number(item.id) === Number(aircraftCatalogMenuId.value)) || null,
+)
+
+const aircraftCatalogActiveFilterCount = computed(() => [
+  aircraftCatalogSearch.value,
+  aircraftCatalogStatus.value !== 'all',
+  aircraftCatalogCategory.value !== 'all',
+  aircraftCatalogBase.value !== 'all',
+  aircraftCatalogAvailability.value !== 'all',
+  aircraftCatalogDocuments.value !== 'all',
+].filter(Boolean).length)
+
+function clearAircraftCatalogFilters() {
+  aircraftCatalogSearch.value = ''
+  aircraftCatalogStatus.value = 'all'
+  aircraftCatalogBase.value = 'all'
+  aircraftCatalogCategory.value = 'all'
+  aircraftCatalogAvailability.value = 'all'
+  aircraftCatalogDocuments.value = 'all'
+  aircraftCatalogPage.value = 1
+}
 
 const aircraftOperationalTimeline = computed(() =>
   [
@@ -5507,6 +5719,12 @@ function buildNormalizedAircraftDocumentsState(raw = {}) {
 }
 
 function normalizeAircraft(raw = {}, index = 0) {
+  const readNumericValue = (...keys) => {
+    const value = keys.map((key) => raw[key]).find((candidate) => candidate !== undefined && candidate !== null && candidate !== '')
+    if (value === undefined) return null
+    const number = Number(value)
+    return Number.isFinite(number) ? number : null
+  }
   const billingState =
     raw.billing_state && typeof raw.billing_state === 'object'
       ? raw.billing_state
@@ -5584,27 +5802,25 @@ function normalizeAircraft(raw = {}, index = 0) {
     name: raw.model || raw.name || raw.aircraft_name || `Aeronave ${index + 1}`,
     manufacturer: raw.manufacturer || '',
     category: raw.category || raw.aircraft_category || raw.type || '',
-    engineType:
-      raw.engine_type ||
-      raw.engineType ||
-      raw.motor_tipo ||
-      inferAircraftEngineType({
-        category: raw.category || raw.aircraft_category || raw.type || '',
-        model: raw.model || raw.name || raw.aircraft_name || '',
-        engineType: raw.engine_type || raw.engineType || raw.motor_tipo || '',
-      }),
+    engineType: raw.engine_type || raw.engineType || raw.motor_tipo || '',
     engineClass: raw.engine_class || raw.engineClass || raw.motor_clase || '',
     registration: raw.registration || raw.matricula || '',
     year: normalizeAircraftYear(raw.year || raw.model_year || raw.ano || raw.anio),
-    capacity: Number(raw.capacity || raw.passenger_capacity || 0),
-    rangeKm: Number(raw.range_km || raw.rangeKm || 0),
-    speedKmh: Number(raw.speed_kmh || raw.speedKmh || 0),
-    speedKnots: Number(raw.speed_knots || raw.speedKnots || kmhToKnots(raw.speed_kmh || raw.speedKmh) || 0),
+    capacity: readNumericValue('capacity', 'passenger_capacity'),
+    rangeKm: readNumericValue('range_km', 'rangeKm'),
+    speedKmh: readNumericValue('speed_kmh', 'speedKmh'),
+    speedKnots:
+      readNumericValue('speed_knots', 'speedKnots') ??
+      (() => {
+        const kmh = readNumericValue('speed_kmh', 'speedKmh')
+        return kmh == null ? null : kmhToKnots(kmh)
+      })(),
     amenities: Array.isArray(raw.amenities) ? raw.amenities.join(', ') : raw.amenities || '',
     base: raw.base || raw.base_airport || raw.base_airport_code || '',
     coverage: Array.isArray(raw.coverage) ? raw.coverage.join(', ') : raw.coverage || '',
-    airportExpensesUsd: Number(raw.airport_expenses_usd || raw.airport_expenses || raw.expense_fee || 0),
-    hourlyPrice: Number(raw.hourly_rate || raw.hourly_price || raw.price_per_hour || 0),
+    airportExpensesUsd: readNumericValue('airport_expenses_usd', 'airport_expenses', 'expense_fee'),
+    hourlyPrice: readNumericValue('hourly_rate', 'hourly_price', 'price_per_hour'),
+    currency: raw.currency || raw.currency_code || raw.price_currency || 'MXN',
     minimumHours: Number(raw.minimum_hours || raw.min_hours || 0),
     fuelBurnGallonsPerHour: Number(raw.fuel_burn_gph || raw.fuel_consumption_gph || 0),
     engineReserveRate: Number(raw.engine_reserve_rate || raw.reserve_motor_rate || 0),
@@ -8835,13 +9051,109 @@ function getAircraftHourlyPriceLabel(item = {}) {
   return Number(item?.hourlyPrice || 0) > 0 ? formatCurrency(item.hourlyPrice) : 'Sin tarifa'
 }
 
-function toggleAircraftCatalogMenu(aircraftId) {
-  aircraftCatalogMenuId.value =
-    Number(aircraftCatalogMenuId.value) === Number(aircraftId) ? null : Number(aircraftId)
+function formatAircraftCatalogValue(item = {}, field = '') {
+  const value = item?.[field]
+  if (value === undefined || value === null || value === '') return '—'
+
+  if (field === 'engineType' || field === 'engineClass') return String(value).replaceAll('_', ' ')
+  const number = Number(value)
+  if (!Number.isFinite(number)) return '—'
+  if (field === 'hourlyPrice') return formatCurrency(number, item.currency || 'MXN')
+  if (field === 'airportExpensesUsd') return formatCurrency(number, 'USD')
+
+  const formatted = number.toLocaleString('es-MX', { maximumFractionDigits: 1 })
+  return formatted
+}
+
+function getAircraftCompactStatusLabel(label = '') {
+  const original = String(label || '')
+  const normalized = original.trim().toLocaleLowerCase('es-MX')
+  if (normalized === 'aeronave pendiente de revisión') return 'En revisión'
+  if (normalized === 'documentación válida') return 'Válida'
+  if (normalized === 'documentación en revisión') return 'En revisión'
+  return original
+}
+
+function positionAircraftCatalogMenu() {
+  const trigger = aircraftCatalogMenuTriggerRef.value
+  const menu = aircraftCatalogMenuRef.value
+  if (!trigger || !menu) return
+
+  const anchor = trigger.getBoundingClientRect()
+  const menuBounds = menu.getBoundingClientRect()
+  const margin = 8
+  const gap = 6
+  const menuWidth = menuBounds.width || 208
+  const menuHeight = menuBounds.height || 190
+  const tableBounds = trigger.closest('.aircraft-admin-table-wrap')?.getBoundingClientRect()
+  const downwardBoundary = Math.min(
+    window.innerHeight - margin,
+    tableBounds?.bottom ?? window.innerHeight - margin,
+  )
+  const roomBelow = Math.max(0, downwardBoundary - anchor.bottom - gap)
+  const roomAbove = Math.max(0, anchor.top - margin - gap)
+  const opensAbove = roomBelow < menuHeight && roomAbove > roomBelow
+  const roomInChosenDirection = opensAbove ? roomAbove : roomBelow
+  const maxHeight = Math.max(96, Math.min(window.innerHeight - margin * 2, roomInChosenDirection))
+  const visibleHeight = Math.min(menuHeight, maxHeight)
+  const left = Math.min(
+    Math.max(margin, anchor.right - menuWidth),
+    Math.max(margin, window.innerWidth - menuWidth - margin),
+  )
+  const preferredTop = opensAbove ? anchor.top - visibleHeight - gap : anchor.bottom + gap
+  const top = Math.min(
+    Math.max(margin, preferredTop),
+    Math.max(margin, window.innerHeight - visibleHeight - margin),
+  )
+
+  aircraftCatalogMenuPosition.value = {
+    position: 'fixed',
+    top: `${top}px`,
+    left: `${left}px`,
+    maxHeight: `${maxHeight}px`,
+  }
+}
+
+async function toggleAircraftCatalogMenu(aircraftId, event) {
+  const normalizedId = Number(aircraftId || 0)
+  const trigger = event?.currentTarget
+  if (!normalizedId || !trigger) return
+
+  if (Number(aircraftCatalogMenuId.value) === normalizedId) {
+    closeAircraftCatalogMenu()
+    return
+  }
+
+  aircraftCatalogMenuId.value = normalizedId
+  aircraftCatalogMenuTriggerRef.value = trigger
+  await nextTick()
+  if (Number(aircraftCatalogMenuId.value) === normalizedId) {
+    positionAircraftCatalogMenu()
+  }
 }
 
 function closeAircraftCatalogMenu() {
   aircraftCatalogMenuId.value = null
+  aircraftCatalogMenuTriggerRef.value = null
+}
+
+function handleAircraftCatalogMenuPointerDown(event) {
+  if (!aircraftCatalogMenuId.value) return
+  const target = event.target
+  if (aircraftCatalogMenuRef.value?.contains(target)) return
+  if (aircraftCatalogMenuTriggerRef.value?.contains(target)) return
+  closeAircraftCatalogMenu()
+}
+
+function handleAircraftCatalogMenuEscape(event) {
+  if (event.key === 'Escape' && aircraftCatalogMenuId.value) {
+    closeAircraftCatalogMenu()
+  }
+}
+
+function handleAircraftCatalogMenuViewportChange(event) {
+  if (event?.type === 'scroll' && aircraftCatalogMenuRef.value?.contains(event.target)) return
+  if (aircraftCatalogMenuId.value) closeAircraftCatalogMenu()
 }
 
 function openAircraftWizardAtStep(item = null, step = 1, mode = 'edit') {
@@ -9620,6 +9932,10 @@ onMounted(() => {
   window.addEventListener('keydown', handleDocumentMenuEscape)
   window.addEventListener('scroll', handleDocumentMenuScroll, true)
   window.addEventListener('resize', handleDocumentMenuScroll)
+  window.addEventListener('pointerdown', handleAircraftCatalogMenuPointerDown)
+  window.addEventListener('keydown', handleAircraftCatalogMenuEscape)
+  window.addEventListener('scroll', handleAircraftCatalogMenuViewportChange, true)
+  window.addEventListener('resize', handleAircraftCatalogMenuViewportChange)
 })
 
 onBeforeUnmount(() => {
@@ -9627,6 +9943,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleDocumentMenuEscape)
   window.removeEventListener('scroll', handleDocumentMenuScroll, true)
   window.removeEventListener('resize', handleDocumentMenuScroll)
+  window.removeEventListener('pointerdown', handleAircraftCatalogMenuPointerDown)
+  window.removeEventListener('keydown', handleAircraftCatalogMenuEscape)
+  window.removeEventListener('scroll', handleAircraftCatalogMenuViewportChange, true)
+  window.removeEventListener('resize', handleAircraftCatalogMenuViewportChange)
 })
 
 function closeDocumentPreview() {
@@ -12751,8 +13071,22 @@ watch(
       aircraftCatalogStatus,
       aircraftCatalogBase,
       aircraftCatalogCategory,
+      aircraftCatalogAvailability,
+      aircraftCatalogDocuments,
+      aircraftCatalogSort,
+      aircraftCatalogPage,
+      aircraftCatalogPageSize,
       aircraftCatalogView,
+      aircraftCatalogColumnDefinitions,
+      aircraftCatalogColumnVisibility,
+      aircraftCatalogVisibleColumns,
+      setAircraftCatalogColumnVisibility,
+      formatAircraftCatalogValue,
+      getAircraftCompactStatusLabel,
       aircraftCatalogMenuId,
+      aircraftCatalogMenuAircraft,
+      aircraftCatalogMenuRef,
+      aircraftCatalogMenuPosition,
       aircraftWizardSteps,
       aircraftCategoryOptions,
       aircraftCategoryRules,
@@ -12840,7 +13174,15 @@ watch(
       aircraftOperationalKpis,
       aircraftCatalogBaseOptions,
       aircraftCatalogCategoryOptions,
-      aircraftCatalogStatusTabs,
+      aircraftCatalogStatusOptions,
+      aircraftCatalogAvailabilityOptions,
+      aircraftCatalogDocumentOptions,
+      aircraftCatalogSortOptions,
+      aircraftCatalogPageCount,
+      aircraftCatalogRangeStart,
+      aircraftCatalogRangeEnd,
+      aircraftCatalogActiveFilterCount,
+      paginatedAircraftCatalog,
       filteredAircraftCatalog,
       aircraftOperationalTimeline,
       aircraftPriorityNotes,
@@ -13096,6 +13438,8 @@ watch(
       getAircraftWeeklyAvailability,
       toggleAircraftCatalogMenu,
       closeAircraftCatalogMenu,
+      setAircraftCatalogView,
+      clearAircraftCatalogFilters,
       openAircraftWizardAtStep,
       duplicateAircraft,
       exportAircraftCatalog,

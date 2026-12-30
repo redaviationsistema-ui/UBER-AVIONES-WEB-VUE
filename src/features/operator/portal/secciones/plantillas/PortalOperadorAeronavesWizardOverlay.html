@@ -3,7 +3,6 @@
           <div class="wizard-sticky-head">
             <div class="wizard-header">
               <div class="wizard-hero-copy">
-                <p class="eyebrow">REGISTRO PREMIUM</p>
                 <h2>
                   <span>{{ aircraftForm.name || 'Aeronave ejecutiva' }}</span>
                 </h2>
@@ -13,42 +12,21 @@
                     <span>&bull;</span>
                     <strong>{{ aircraftForm.base || 'Base pendiente' }}</strong>
                   </div>
-                  <div class="wizard-hero-meta">
-                    <span class="status-pill" :data-tone="aircraftWizardModeMeta.tone">
-                      {{ aircraftWizardModeMeta.label }}
-                    </span>
-                    <span class="wizard-hero-step">
-                      Paso {{ aircraftWizardCurrentStepMeta.id }} de {{ aircraftWizardSteps.length }}
-                    </span>
-                  </div>
                 </div>
-                <p class="muted wizard-hero-description">
-                  {{
-                    aircraftWizardReadOnly
-                      ? 'Consulta completa de la aeronave: navega por general, operacion, galeria, documentacion y revision sin editar.'
-                      : 'Configure la informacion operativa, comercial y documental de la aeronave.'
-                  }}
-                </p>
               </div>
 
               <div class="wizard-header-actions">
-                <div class="wizard-progress-shell">
-                  <div class="wizard-progress-copy">
-                    <span>Progreso del registro</span>
-                    <strong>{{ aircraftWizardCompletion }}%</strong>
-                  </div>
+                <div class="wizard-progress-shell" :aria-label="`Progreso ${aircraftWizardCompletion}%`">
+                  <strong>{{ aircraftWizardCompletion }}%</strong>
                   <div class="progress-bar wizard-progress-bar">
-                    <span
-                      class="progress-bar-fill"
-                      :style="{ width: `${aircraftWizardCompletion}%` }"
-                    ></span>
+                    <span class="progress-bar-fill" :style="{ width: `${aircraftWizardCompletion}%` }"></span>
                   </div>
                 </div>
 
                 <button
                   type="button"
                   class="ghost-button wizard-close-button"
-                  aria-label="Cerrar registro premium"
+                  aria-label="Cerrar registro de aeronave"
                   @click="closeAircraftWizard"
                 >
                   <span aria-hidden="true">X</span>
@@ -340,70 +318,49 @@
               </div>
 
               <div v-if="aircraftWizardStep === 4" class="wizard-panel">
-              
-
-              <div class="document-type-grid">
-                <button
-                  v-for="type in aircraftDocumentTypes"
-                  :key="type.id"
-                  type="button"
-                  class="document-type-card document-category-card"
-                  :class="{ active: documentForm.type === type.id }"
-                  @click="selectDocumentType(type.id)"
-                >
-                  <div class="document-category-icon">
-                    {{ getAircraftDocumentTypeIcon(type) }}
+              <div class="documents-topline">
+                <div class="documents-heading">
+                  <h3>Documentos</h3>
+                  <span>{{ documentLibrarySummary.total }} archivos · {{ documentLibrarySummary.valid }} vigentes · {{ documentLibrarySummary.pending }} pendientes · {{ documentLibrarySummary.expired }} vencidos</span>
+                </div>
+                <details class="document-upload-panel">
+                  <summary class="document-upload-trigger">＋ Cargar archivo</summary>
+                  <div class="document-upload-content">
+                    <label class="document-upload-category">
+                      <span>Categoría</span>
+                      <select v-model="documentForm.type" :class="{ 'input-error': formErrors.document.type }" @change="selectDocumentType($event.target.value)">
+                        <option v-for="type in aircraftDocumentTypes" :key="type.id" :value="type.id">{{ type.label }}</option>
+                      </select>
+                    </label>
+                    <label v-if="selectedDocumentType.requiresExpiry" class="document-expiry-field">
+                      <span>Vencimiento requerido</span>
+                      <input v-model="documentForm.expiresAt" type="date" />
+                    </label>
+                    <label
+                      class="document-dropzone"
+                      :class="{ active: documentForm.dragActive, 'input-error': formErrors.document.file }"
+                      @dragover.prevent="documentForm.dragActive = true"
+                      @dragleave.prevent="documentForm.dragActive = false"
+                      @drop.prevent="handleDocumentDrop"
+                    >
+                      <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/*,application/pdf" @change="setAircraftDocumentFiles" />
+                      <strong>Adjuntar archivos</strong>
+                      <span>Arrastra aquí · Imágenes hasta 8 MB · PDF hasta 25 MB · Máximo {{ maxAircraftDocumentFiles }} por carga</span>
+                    </label>
                   </div>
-
-                  <h3 class="document-category-title">
-                    {{ type.label }}
-                  </h3>
-
-                  <div class="document-category-formats">
-                    <span v-for="format in getAircraftDocumentTypeFormats(type)" :key="`${type.id}-${format}`">
-                      {{ format }}
-                    </span>
-                  </div>
-
-                  <p class="document-category-status">
-                    {{ getAircraftDocumentTypeStatus(type) }}
-                  </p>
-
-                  <p class="document-category-expiration">
-                    {{ getAircraftDocumentTypeExpirationLabel(type) }}
-                  </p>
-                </button>
+                </details>
               </div>
 
-              <div class="document-upload-grid">
-                <label class="field">
-                  <span>Tipo de archivo</span>
-                  <select v-model="documentForm.type" :class="{ 'input-error': formErrors.document.type }" @change="selectDocumentType($event.target.value)">
-                    <option v-for="type in aircraftDocumentTypes" :key="type.id" :value="type.id">
-                      {{ type.label }}
-                    </option>
-                  </select>
-                  <small v-if="formErrors.document.type" class="field-error">{{ formErrors.document.type }}</small>
-                </label>
-
-                <label
-                  class="document-dropzone"
-                  :class="{ active: documentForm.dragActive, 'input-error': formErrors.document.file }"
-                  @dragover.prevent="documentForm.dragActive = true"
-                  @dragleave.prevent="documentForm.dragActive = false"
-                  @drop.prevent="handleDocumentDrop"
-                >
-                  <input
-                    type="file"
-                    multiple
-                    accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/*,application/pdf"
-                    @change="setAircraftDocumentFiles"
-                  />
-                  <strong>Arrastra archivos aqui o selecciona multiples</strong>
-                  <span>Imagen max 8MB. PDF max 25MB. Hasta {{ maxAircraftDocumentFiles }} archivos por carga.</span>
-                  <small>Categoria activa: {{ selectedDocumentType.label }}</small>
-                </label>
+              <div class="document-category-tabs" role="tablist" aria-label="Filtrar por categoría documental">
+                <button type="button" role="tab" :aria-selected="documentLibraryCategory === 'all'" :class="{ active: documentLibraryCategory === 'all' }" @click="documentLibraryCategory = 'all'">Todos <span>{{ storedAircraftDocuments.length }}</span></button>
+                <button type="button" role="tab" :aria-selected="documentLibraryCategory === 'airworthiness_certificate'" :class="{ active: documentLibraryCategory === 'airworthiness_certificate' }" @click="documentLibraryCategory = 'airworthiness_certificate'">Aeronavegabilidad <span>{{ storedAircraftDocuments.filter((document) => document.type === 'airworthiness_certificate').length }}</span></button>
+                <button type="button" role="tab" :aria-selected="documentLibraryCategory === 'matricula_aeronave'" :class="{ active: documentLibraryCategory === 'matricula_aeronave' }" @click="documentLibraryCategory = 'matricula_aeronave'">Matrícula <span>{{ storedAircraftDocuments.filter((document) => document.type === 'matricula_aeronave').length }}</span></button>
+                <button type="button" role="tab" :aria-selected="documentLibraryCategory === 'insurance_policy'" :class="{ active: documentLibraryCategory === 'insurance_policy' }" @click="documentLibraryCategory = 'insurance_policy'">Seguro <span>{{ storedAircraftDocuments.filter((document) => document.type === 'insurance_policy').length }}</span></button>
+                <button type="button" role="tab" :aria-selected="documentLibraryCategory === 'maintenance_sticker'" :class="{ active: documentLibraryCategory === 'maintenance_sticker' }" @click="documentLibraryCategory = 'maintenance_sticker'">Mantenimiento <span>{{ storedAircraftDocuments.filter((document) => document.type === 'maintenance_sticker').length }}</span></button>
+                <button type="button" role="tab" :aria-selected="documentLibraryCategory === 'flight_logbook'" :class="{ active: documentLibraryCategory === 'flight_logbook' }" @click="documentLibraryCategory = 'flight_logbook'">Bitácora <span>{{ storedAircraftDocuments.filter((document) => document.type === 'flight_logbook').length }}</span></button>
               </div>
+
+              <small v-if="formErrors.document.type" class="field-error">{{ formErrors.document.type }}</small>
 
               <p v-if="formErrors.document._form" class="form-feedback form-feedback-error">
                 {{ formErrors.document._form }}
@@ -435,37 +392,12 @@
                 </article>
               </div>
 
-              <div class="document-library-header">
-                <div class="document-library-heading">
-                  <span class="mini-label">CONTENIDO DOCUMENTAL</span>
-                  <strong>Biblioteca de la aeronave</strong>
-                  <p class="muted">Consulta, organiza y administra los documentos registrados para esta aeronave.</p>
-                </div>
-                <div class="document-library-summary">
-                  <span class="badge">{{ documentLibrarySummary.total }} documentos</span>
-                  <span class="badge" data-tone="success">{{ documentLibrarySummary.valid }} vigentes</span>
-                  <span class="badge" data-tone="warning">{{ documentLibrarySummary.pending }} pendientes</span>
-                  <span class="badge" data-tone="danger">{{ documentLibrarySummary.expired }} vencido<span v-if="documentLibrarySummary.expired !== 1">s</span></span>
-                </div>
-              </div>
-
               <div v-if="storedAircraftDocuments.length" class="document-library-toolbar">
                 <label class="document-library-search">
-                  <span class="mini-label">Buscar</span>
                   <input v-model="documentLibrarySearch" type="search" placeholder="Buscar documento..." />
                 </label>
 
                 <label>
-                  <span class="mini-label">Categoria</span>
-                  <select v-model="documentLibraryCategory">
-                    <option v-for="option in documentLibraryCategoryOptions" :key="option.value" :value="option.value">
-                      {{ option.label }}
-                    </option>
-                  </select>
-                </label>
-
-                <label>
-                  <span class="mini-label">Estado</span>
                   <select v-model="documentLibraryState">
                     <option v-for="option in documentLibraryStateOptions" :key="option.value" :value="option.value">
                       {{ option.label }}
@@ -474,7 +406,6 @@
                 </label>
 
                 <label>
-                  <span class="mini-label">Orden</span>
                   <select v-model="documentLibrarySort">
                     <option v-for="option in documentLibrarySortOptions" :key="option.value" :value="option.value">
                       {{ option.label }}
@@ -482,74 +413,45 @@
                   </select>
                 </label>
 
-                <button type="button" class="ghost-button" @click="clearDocumentLibraryFilters">
+                <button
+                  v-if="documentLibrarySearch || documentLibraryCategory !== 'all' || documentLibraryState !== 'all' || documentLibrarySort !== 'recent'"
+                  type="button" class="ghost-button" @click="clearDocumentLibraryFilters"
+                >
                   Limpiar filtros
                 </button>
               </div>
 
-              <div v-if="filteredStoredAircraftDocuments.length" class="stored-documents-list document-library">
+              <div v-if="filteredStoredAircraftDocuments.length" class="document-table-wrap">
+                <div class="document-table document-table-head" role="row">
+                  <span>Documento</span><span>Categoría</span><span>Formato</span><span>Última actualización</span><span>Vencimiento</span><span>Estado</span><span>Acciones</span>
+                </div>
                 <article
                   v-for="document in filteredStoredAircraftDocuments"
                   :key="getAircraftDocumentKey(document)"
-                  :class="['stored-document-card', { 'stored-document-card--menu-open': documentLibraryMenuId === document.id }]"
-                  role="button"
-                  tabindex="0"
-                  @click="openStoredDocumentPreview(document)"
-                  @keydown.enter.prevent="openStoredDocumentPreview(document)"
+                  :class="['document-table', 'document-table-row', { 'stored-document-card--menu-open': documentLibraryMenuId === document.id }]"
+                  role="row"
                 >
-                  <div class="stored-document-visual" :data-kind="document.kind">
-                    <span class="stored-document-visual__icon">{{ document.kindIcon }}</span>
-                    <span class="stored-document-visual__type">{{ document.fileExtension }}</span>
-                  </div>
-
-                  <div class="stored-document-main">
-                    <div class="stored-document-copy">
-                      <p class="stored-document-file">{{ document.name }}</p>
-                      <strong>{{ document.typeLabel }}</strong>
-                      <p class="stored-document-date">{{ document.uploadedAtLabel }}</p>
-                    </div>
-
-                    <div class="stored-document-tags">
-                      <span class="document-chip">
-                        <span class="document-chip__label">Categoria</span>
-                        <span class="document-chip__value">{{ document.categoryLabel }}</span>
-                      </span>
-                      <span class="document-chip">
-                        <span class="document-chip__label">Archivo</span>
-                        <span class="document-chip__value">{{ document.fileExtension }}</span>
-                      </span>
-                      <span class="document-chip">
-                        <span class="document-chip__label">Vigencia</span>
-                        <span class="document-chip__value">{{ document.expiryLabel }}</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  <div class="stored-document-side">
+                  <span class="document-row-name"><span class="document-format-icon" :data-kind="document.kind" aria-hidden="true">{{ document.fileExtension }}</span><span :title="document.name">{{ document.name }}</span></span>
+                  <span data-label="Categoría">{{ document.categoryLabel }}</span>
+                  <span data-label="Formato">{{ document.fileExtension }}</span>
+                  <span data-label="Actualización">{{ document.uploadedAtLabel }}</span>
+                  <span data-label="Vencimiento">{{ document.expiresAt ? document.expiryLabel : aircraftDocumentTypes.find((type) => type.id === document.type)?.requiresExpiry ? 'Fecha requerida' : 'No aplica' }}</span>
+                  <span data-label="Estado">
                     <span
                       class="document-status-badge"
-                      :data-tone="document.stateMeta.tone"
+                      :data-tone="!document.expiresAt && aircraftDocumentTypes.find((type) => type.id === document.type)?.requiresExpiry && document.stateMeta.key === 'no_expiry' ? 'warning' : document.stateMeta.tone"
                     >
-                      <span class="document-status-badge__dot" :data-tone="document.stateMeta.dot"></span>
+                      <span class="document-status-badge__dot" :data-tone="!document.expiresAt && aircraftDocumentTypes.find((type) => type.id === document.type)?.requiresExpiry && document.stateMeta.key === 'no_expiry' ? 'warning' : document.stateMeta.dot"></span>
                       <span class="document-status-badge__text">
-                        {{ document.stateMeta.label }}
+                        {{ !document.expiresAt && aircraftDocumentTypes.find((type) => type.id === document.type)?.requiresExpiry && document.stateMeta.key === 'no_expiry' ? 'Vencimiento pendiente' : document.stateMeta.label }}
                       </span>
                     </span>
-
-                    <div class="stored-document-actions">
-                      <button type="button" class="primary-action stored-document-actions__primary" @click.stop="openStoredDocumentPreview(document)">
-                        Ver
-                      </button>
-                      <div class="stored-document-actions__secondary">
-                        <button type="button" class="ghost-button" @click.stop="downloadDocumentFile(document)">
-                          Descargar
-                        </button>
-                        <button type="button" class="card-menu-button" @click.stop="toggleDocumentLibraryMenu(document, $event)">
-                          ⋮
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                  </span>
+                  <span class="document-row-actions" data-label="Acciones">
+                    <button type="button" class="document-icon-action" :disabled="!document.fileUrl" title="Ver documento" aria-label="Ver documento" @click="openStoredDocumentPreview(document)">⌕</button>
+                    <button type="button" class="document-icon-action" :disabled="!document.fileUrl" title="Descargar documento" aria-label="Descargar documento" @click="downloadDocumentFile(document)">↓</button>
+                    <button type="button" class="document-icon-action" title="Más acciones" aria-label="Más acciones" @click="toggleDocumentLibraryMenu(document, $event)">⋮</button>
+                  </span>
                 </article>
               </div>
               <p v-else-if="storedAircraftDocuments.length" class="empty-state">
@@ -748,25 +650,6 @@
                   :style="aircraftWizardHeroImageUrl ? { backgroundImage: `url('${aircraftWizardHeroImageUrl}')` } : undefined"
                   aria-hidden="true"
                 ></div>
-                <span class="mini-label">Snapshot</span>
-                <strong>{{ aircraftForm.name || 'Aeronave en construccion' }}</strong>
-                <p class="muted">
-                  {{ aircraftForm.category || 'Categoria pendiente' }} ·
-                  {{ aircraftForm.manufacturer || 'Fabricante pendiente' }}
-                </p>
-                <div class="wizard-sidebar-facts">
-                  <span>{{ aircraftForm.manufacturer || 'Fabricante pendiente' }}</span>
-                  <span>{{ aircraftForm.category || 'Categoria pendiente' }}</span>
-                  <span>{{ aircraftForm.capacity || 0 }} pasajeros</span>
-                </div>
-                <div class="wizard-sidebar-highlight">
-                  <span>{{ aircraftForm.registration || 'Sin matricula' }}</span>
-                  <span>{{ aircraftForm.base || 'Base pendiente' }}</span>
-                </div>
-                <div class="wizard-readiness-score">
-                  <span>Readiness score</span>
-                  <strong>{{ aircraftWizardCompletion }}%</strong>
-                </div>
               </article>
 
             </aside>
@@ -781,6 +664,7 @@
             >
               &larr; Anterior
             </button>
+            <span class="wizard-footer-step">Paso {{ aircraftWizardCurrentStepMeta.id }} de {{ aircraftWizardSteps.length }}</span>
             <div class="wizard-footer-actions">
               <button
                 v-if="aircraftWizardStep < aircraftWizardSteps.length"

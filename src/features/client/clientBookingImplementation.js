@@ -3452,7 +3452,15 @@ export async function searchClientFlights(itinerary, options = {}) {
     passengers: itinerary?.passengers || '',
   }
   const quoteEndpointUrl = resolveApiRequestUrl(QUOTES_PREVIEW_PATH)
-  const requestPayload = buildFlightRequestPayload(itinerary)
+  const requestPayload = {
+    ...buildFlightRequestPayload(itinerary),
+    ...(Number.isInteger(Number(itinerary?.limit)) && Number(itinerary.limit) > 0
+      ? { limit: Number(itinerary.limit) }
+      : {}),
+    ...(Number.isInteger(Number(itinerary?.offset)) && Number(itinerary.offset) >= 0
+      ? { offset: Number(itinerary.offset) }
+      : {}),
+  }
 
   try {
     const payload = await api.post(QUOTES_PREVIEW_PATH, requestPayload, {
@@ -3463,7 +3471,23 @@ export async function searchClientFlights(itinerary, options = {}) {
       source: 'backend_preview',
       pricingSource: 'official_backend_pricing_v2',
     })
-    if (!matches.length) return []
+    const responseData =
+      payload?.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
+        ? payload.data
+        : payload
+    const pagination =
+      responseData?.pagination && typeof responseData.pagination === 'object'
+        ? responseData.pagination
+        : {
+            total: matches.length,
+            limit: Number(itinerary?.limit) || matches.length,
+            offset: Number(itinerary?.offset) || 0,
+            has_more: false,
+            next_offset: null,
+          }
+    const toResult = (pageMatches) =>
+      options.returnPage ? { matches: pageMatches, pagination } : pageMatches
+    if (!matches.length) return toResult([])
 
     const aircraft = await getAircraftFromDatabase(aircraftQuery)
     if (matches.length) {
@@ -3492,10 +3516,10 @@ export async function searchClientFlights(itinerary, options = {}) {
         })),
       })
 
-      return mergedMatches
+      return toResult(mergedMatches)
     }
 
-    return []
+    return toResult([])
   } catch (error) {
     if (isAccessRestrictionError(error)) {
       throw error

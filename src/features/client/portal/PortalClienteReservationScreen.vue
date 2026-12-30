@@ -31,6 +31,10 @@ const props = defineProps({
   commercialAccessCtaLabel: { type: String, required: true },
   commercialTrialNotice: { type: Object, required: true },
   featuredAircraft: { type: Object, default: null },
+  hasMoreAircraft: { type: Boolean, default: false },
+  loadingMoreAircraft: { type: Boolean, default: false },
+  loadedAircraftCount: { type: Number, default: 0 },
+  totalAircraftCount: { type: Number, default: 0 },
   isResultsSection: { type: Boolean, required: true },
   itineraryHeadline: { type: Function, required: true },
   itinerarySummary: { type: Object, default: () => ({}) },
@@ -52,6 +56,7 @@ defineEmits([
   'clear-aircraft-sidebar-filters',
   'contact-concierge',
   'go-commercial-access-payment',
+  'load-more-aircraft',
   'modify-search',
   'remove-leg',
   'request-reservation',
@@ -1035,6 +1040,19 @@ function closeAircraftDetail() {
               </article>
             </div>
           </section>
+          <div v-if="props.totalAircraftCount > 0" class="aircraft-pagination-summary" role="status">
+            Mostrando {{ props.loadedAircraftCount }} de {{ props.totalAircraftCount }} aeronaves elegibles
+          </div>
+          <div v-if="props.hasMoreAircraft" class="aircraft-pagination-action">
+            <button
+              type="button"
+              class="ghost-action"
+              :disabled="props.loadingMoreAircraft"
+              @click="$emit('load-more-aircraft')"
+            >
+              {{ props.loadingMoreAircraft ? 'Cargando aeronaves...' : 'Ver más aeronaves' }}
+            </button>
+          </div>
         </div>
       </div>
 

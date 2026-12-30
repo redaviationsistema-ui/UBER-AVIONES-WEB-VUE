@@ -108,6 +108,8 @@ export function usePortalClienteVista(props) {
   const featuredDestinations = ref([])
   const flightPackages = ref([])
   const aircraftOptions = ref([])
+  const quotePagination = ref({ total: 0, limit: 12, offset: 0, has_more: false, next_offset: null })
+  const loadingMoreAircraft = ref(false)
   const reservations = ref([])
   const flightBrief = ref(null)
   const flightBriefError = ref('')
@@ -3352,6 +3354,30 @@ export function usePortalClienteVista(props) {
   const decoratedAircraftOptions = computed(() => visibleAircraftOptions.value)
   const featuredAircraft = computed(() => decoratedAircraftOptions.value[0] || null)
   const secondaryAircraftOptions = computed(() => decoratedAircraftOptions.value.slice(1))
+  const hasMoreAircraft = computed(() => Boolean(quotePagination.value.has_more))
+  const loadedAircraftCount = computed(() => aircraftOptions.value.length)
+  const totalAircraftCount = computed(() => Number(quotePagination.value.total) || 0)
+
+  function normalizeSearchPage(result) {
+    if (Array.isArray(result)) {
+      return {
+        matches: result,
+        pagination: { total: result.length, limit: 12, offset: 0, has_more: false, next_offset: null },
+      }
+    }
+
+    const matches = Array.isArray(result?.matches) ? result.matches : []
+    return {
+      matches,
+      pagination: result?.pagination || {
+        total: matches.length,
+        limit: 12,
+        offset: 0,
+        has_more: false,
+        next_offset: null,
+      },
+    }
+  }
 
   function updateAircraftSidebarFilter({ field, value }) {
     if (!Object.prototype.hasOwnProperty.call(aircraftSidebarFilters, field)) return
@@ -4020,6 +4046,7 @@ export function usePortalClienteVista(props) {
         selectedPriorityType: selectedPriorityType.value,
         submittedItinerary: submittedItinerary.value,
         submittedQuotePayload: submittedQuotePayload.value,
+        quotePagination: quotePagination.value,
         queryKey: buildQuoteQueryKey(submittedQuotePayload.value),
         savedAt: new Date().toISOString(),
       }),
@@ -4031,6 +4058,8 @@ export function usePortalClienteVista(props) {
     submittedItinerary.value = null
     submittedQuotePayload.value = null
     aircraftOptions.value = []
+    quotePagination.value = { total: 0, limit: 12, offset: 0, has_more: false, next_offset: null }
+    loadingMoreAircraft.value = false
     serverSearchError.value = ''
     clearAircraftSidebarFilters()
 
@@ -4070,6 +4099,9 @@ export function usePortalClienteVista(props) {
 
       if (snapshot.submittedQuotePayload && typeof snapshot.submittedQuotePayload === 'object') {
         submittedQuotePayload.value = normalizeQuotePreviewPayload(snapshot.submittedQuotePayload)
+      }
+      if (snapshot.quotePagination && typeof snapshot.quotePagination === 'object') {
+        quotePagination.value = snapshot.quotePagination
       }
     } catch {
       window.sessionStorage.removeItem(CLIENT_QUOTES_CACHE_KEY)
@@ -8048,6 +8080,8 @@ export function usePortalClienteVista(props) {
     commercialAccessSubscriptionError,
     commercialAccessSubscriptionLoading,
     featuredAircraft,
+    hasMoreAircraft,
+    loadedAircraftCount,
     flightBrief,
     flightBriefError,
     flightBriefRefreshError,
@@ -8083,6 +8117,7 @@ export function usePortalClienteVista(props) {
     isCommercialAccessExpired,
     isResultsSection,
     loadingServerData,
+    loadingMoreAircraft,
     lastExternalRedirectUrl,
     mobileNavItems,
     openConciergeDrawer,
@@ -8125,6 +8160,7 @@ export function usePortalClienteVista(props) {
     reservationContextId,
     reservations,
     reservingAircraftId,
+    loadMoreAircraft,
     resultFilterOptions,
     routeDistanceKmForAircraft,
     routeSubsection,
@@ -8149,6 +8185,7 @@ export function usePortalClienteVista(props) {
     technicalAircraft,
     technicalSheetInsights,
     technicalSheetOpen,
+    totalAircraftCount,
     timeline,
     topNavItems,
     topNavNotificationCount,
@@ -8416,10 +8453,13 @@ export function usePortalClienteVista(props) {
 
     try {
       submittedQuotePayload.value = normalizeQuotePreviewPayload(submittedQuotePayload.value)
-      const results = await searchClientFlights(submittedQuotePayload.value, {
+      const result = await searchClientFlights(submittedQuotePayload.value, {
         timeoutMs: CLIENT_QUOTES_TIMEOUT_MS,
+        returnPage: true,
       })
-      aircraftOptions.value = Array.isArray(results) ? results : []
+      const page = normalizeSearchPage(result)
+      aircraftOptions.value = page.matches
+      quotePagination.value = page.pagination
       persistQuotePreview()
       return aircraftOptions.value
     } catch (error) {
@@ -8434,6 +8474,42 @@ export function usePortalClienteVista(props) {
       if (!silent) {
         searching.value = false
       }
+    }
+  }
+
+  async function loadMoreAircraft() {
+    if (loadingMoreAircraft.value || !hasMoreAircraft.value || !submittedQuotePayload.value) return
+
+    const nextOffset = Number(quotePagination.value.next_offset)
+    if (!Number.isInteger(nextOffset) || nextOffset < 0) return
+
+    loadingMoreAircraft.value = true
+    try {
+      const result = await searchClientFlights(
+        {
+          ...submittedQuotePayload.value,
+          limit: Number(quotePagination.value.limit) || 12,
+          offset: nextOffset,
+        },
+        { timeoutMs: CLIENT_QUOTES_TIMEOUT_MS, returnPage: true },
+      )
+      const page = normalizeSearchPage(result)
+      const seenIds = new Set(
+        aircraftOptions.value.map((aircraft) => String(resolveAircraftId(aircraft) || '').trim()),
+      )
+      const additionalMatches = page.matches.filter((aircraft) => {
+        const id = String(resolveAircraftId(aircraft) || '').trim()
+        if (!id || seenIds.has(id)) return false
+        seenIds.add(id)
+        return true
+      })
+      aircraftOptions.value = [...aircraftOptions.value, ...additionalMatches]
+      quotePagination.value = page.pagination
+      persistQuotePreview()
+    } catch (error) {
+      serverSearchError.value = buildSearchResultsErrorMessage(error)
+    } finally {
+      loadingMoreAircraft.value = false
     }
   }
 
@@ -8497,6 +8573,7 @@ export function usePortalClienteVista(props) {
     }
     quoteResultsVisible.value = true
     aircraftOptions.value = []
+    quotePagination.value = { total: 0, limit: 12, offset: 0, has_more: false, next_offset: null }
     const previousCommercialState = buildCommercialAccessUiState(
       auth.access?.commercial_access || auth.access,
     )
@@ -8516,6 +8593,8 @@ export function usePortalClienteVista(props) {
         flight_package: selectedPriorityMeta.value?.name || '',
         priority_type: selectedPriorityType.value,
         flight_base_source: 'pricing_trip_hours',
+        limit: 12,
+        offset: 0,
         legs: itineraryLegs.value.map((leg) => normalizeLegForQuote(leg)),
         repositioningRequired: pendingMultiDestinationLegs ? true : undefined,
       }
@@ -8523,10 +8602,13 @@ export function usePortalClienteVista(props) {
       submittedQuotePayload.value = normalizeQuotePreviewPayload(quotePayload)
       quoteResultsNavigationPending.value = true
       await go('resultados')
-      const results = await searchClientFlights(submittedQuotePayload.value, {
+      const result = await searchClientFlights(submittedQuotePayload.value, {
         timeoutMs: CLIENT_QUOTES_TIMEOUT_MS,
+        returnPage: true,
       })
-      aircraftOptions.value = Array.isArray(results) ? results : []
+      const page = normalizeSearchPage(result)
+      aircraftOptions.value = page.matches
+      quotePagination.value = page.pagination
       persistQuotePreview()
       logRenderedQuoteBreakdown(aircraftOptions.value, submittedQuotePayload.value)
       if (isResultsSection.value) {

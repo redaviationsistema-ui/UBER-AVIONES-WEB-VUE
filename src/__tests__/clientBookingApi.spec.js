@@ -341,6 +341,43 @@ describe('createClientCheckout', () => {
 })
 
 describe('searchClientFlights', () => {
+  it('returns page metadata and forwards an additional-page offset when requested', async () => {
+    api.post.mockResolvedValue({
+      matches: [
+        {
+          aircraft_id: 275,
+          model: 'PIPER M500',
+          source_origin: 'MMTO',
+          total: 4611.42,
+          pricing_breakdown: { total_amount: 4611.42 },
+        },
+      ],
+      pagination: { total: 18, limit: 12, offset: 12, has_more: false, next_offset: null },
+    })
+    api.get.mockResolvedValue({ aircraft: [] })
+
+    const result = await searchClientFlights(
+      {
+        trip_type: 'one_way',
+        passengers: 1,
+        limit: 12,
+        offset: 12,
+        legs: [{ origin: 'MMTO', destination: 'MMLO', date: '2027-01-10', time: '10:00' }],
+      },
+      { returnPage: true },
+    )
+
+    expect(result.matches.map((match) => match.aircraft_id)).toContain(275)
+    expect(result.pagination).toEqual({
+      total: 18,
+      limit: 12,
+      offset: 12,
+      has_more: false,
+      next_offset: null,
+    })
+    expect(api.post.mock.calls[0][1]).toMatchObject({ limit: 12, offset: 12 })
+  })
+
   it('returns an empty result without reporting a technical error when no local aircraft is eligible', async () => {
     api.post.mockResolvedValue({
       success: true,

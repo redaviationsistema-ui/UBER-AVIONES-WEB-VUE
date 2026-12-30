@@ -72,6 +72,25 @@ function buildProps(overrides = {}) {
 }
 
 describe('PortalClienteReservationScreen', () => {
+  it('shows the eligible result count and emits a request for the next page', async () => {
+    const wrapper = mount(PortalClienteReservationScreen, {
+      props: buildProps({
+        hasMoreAircraft: true,
+        loadedAircraftCount: 12,
+        totalAircraftCount: 18,
+      }),
+      global: {
+        stubs: {
+          FlightSearchHero: true,
+        },
+      },
+    })
+
+    expect(wrapper.text()).toContain('Mostrando 12 de 18 aeronaves elegibles')
+    await wrapper.get('.aircraft-pagination-action button').trigger('click')
+    expect(wrapper.emitted('load-more-aircraft')).toHaveLength(1)
+  })
+
   it('shows the reservation loading overlay with the provided copy', () => {
     const wrapper = mount(PortalClienteReservationScreen, {
       props: buildProps({
