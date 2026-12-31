@@ -11,8 +11,6 @@ const props = defineProps({
   readOnly: { type: Boolean, default: false },
 })
 
-
-
 const emit = defineEmits(['confirm'])
 const baseUrl = import.meta.env.BASE_URL
 const logoSrc = `${baseUrl}logo.png`
@@ -182,6 +180,21 @@ function formatTime(value = '') {
   const hour12 = hours % 12 || 12
 
   return `${padTwoDigits(hour12)}:${padTwoDigits(minutes)} ${meridiem}`
+}
+
+function itineraryDate(segment, side = 'departure') {
+  const stored = String(segment?.[`${side}Date`] || '').trim()
+  if (stored) return stored
+  const dateTime = segment?.[side]
+  return dateTime ? formatPrintableDate(dateTime) : '—'
+}
+
+function itineraryTime(segment, side = 'departure') {
+  const stored = String(segment?.[`${side}Time`] || '').trim()
+  const timezone = String(segment?.[`${side}Timezone`] || '').trim()
+  if (stored) return [stored, timezone].filter(Boolean).join(' ')
+  const dateTime = segment?.[side]
+  return dateTime ? formatTime(dateTime) : '—'
 }
 
 function formatPrintableDate(value = '') {
@@ -419,10 +432,7 @@ function resolveReservationChargeBreakdown(reservation = {}) {
       0,
   )
   const totalAmount = Number(
-    reservation.total_amount ||
-      pricingContext.total_amount ||
-      snapshotRecord.total_amount ||
-      0,
+    reservation.total_amount || pricingContext.total_amount || snapshotRecord.total_amount || 0,
   )
 
   return {
@@ -447,57 +457,52 @@ const reservationCode = computed(() => {
 
 const itinerarySegments = computed(() => {
   const reservation = props.reservation || {}
-
-  if (Array.isArray(reservation.legs) && reservation.legs.length) {
-    return reservation.legs.map((leg, index) => ({
-      key: leg.id || `leg-${index + 1}`,
-      order: leg.leg_order || index + 1,
-      origin: airportDisplay(leg.origin),
-      destination: airportDisplay(leg.destination),
-      departure: leg.departure_datetime || '',
-    }))
-  }
-
-  if (Array.isArray(reservation.requirements) && reservation.requirements.length) {
-    return [
-      {
-        key: 'base-leg',
-        order: 1,
-        origin: airportDisplay(reservation.origin),
-        destination: airportDisplay(reservation.destination),
-        departure: reservation.date || '',
-      },
-      ...reservation.requirements.map((leg, index) => ({
-        key: leg.id || `req-${index + 2}`,
-        order: leg.leg_order || index + 2,
-        origin: airportDisplay(leg.origin, leg.originAirport),
-        destination: airportDisplay(leg.destination, leg.destinationAirport),
-        departure: leg.departure_datetime || (leg.date ? `${leg.date}T${leg.time || '09:00'}` : ''),
-      })),
-    ]
-  }
-
-  if (resolvedContractSnapshot.value.itinerary_segments.length) {
-    return resolvedContractSnapshot.value.itinerary_segments.map((segment, index) => ({
-      key: `snapshot-leg-${index + 1}`,
-      order: segment.order || index + 1,
-      origin: segment.origin || 'Origen por confirmar',
-      destination: segment.destination || 'Destino por confirmar',
-      departure: segment.departure || '',
-    }))
-  }
-
-  return [
-    {
-      key: 'single-leg',
-      order: 1,
-      origin: airportDisplay(reservation.origin),
-      destination: airportDisplay(reservation.destination),
-      departure: reservation.date || '',
-    },
-  ].filter(
-    (segment) => segment.origin !== 'Por confirmar' || segment.destination !== 'Por confirmar',
+  const hasFrozenSegments = Object.prototype.hasOwnProperty.call(
+    termsSnapshot.value,
+    'itinerary_segments',
   )
+  const storedSegments = Array.isArray(termsSnapshot.value.itinerary_segments)
+    ? termsSnapshot.value.itinerary_segments
+    : []
+  const reservedLegs = Array.isArray(reservation.legs) ? reservation.legs : []
+  const requestLegs = Array.isArray(reservation.flight_request?.legs)
+    ? reservation.flight_request.legs
+    : []
+  const source = hasFrozenSegments
+    ? storedSegments
+    : reservedLegs.length
+      ? reservedLegs
+      : requestLegs
+
+  return source
+    .filter((leg) => {
+      const kind = String(leg?.segment_type || leg?.flight_type || leg?.type || '').toLowerCase()
+      const status = String(leg?.status || '').toLowerCase()
+      return (
+        !leg?.is_repositioning &&
+        !['reposition', 'repositioning', 'positioning', 'empty_leg'].includes(kind) &&
+        !['reposition', 'repositioning', 'positioning', 'empty_leg'].includes(status)
+      )
+    })
+    .map((leg, index) => ({
+      key: leg.id || `itinerary-${leg.order || leg.leg_order || index + 1}-${index}`,
+      order: Number(leg.order || leg.leg_order || index + 1),
+      origin: airportDisplay(leg.origin, leg.originAirport || leg.origin_airport),
+      destination: airportDisplay(
+        leg.destination,
+        leg.destinationAirport || leg.destination_airport,
+      ),
+      departure: leg.departure || leg.departure_datetime || '',
+      departure_label: leg.departure_label || '',
+      departureDate: leg.departure_date || '',
+      departureTime: leg.departure_time || '',
+      departureTimezone: leg.departure_timezone || '',
+      arrival: leg.arrival || leg.arrival_datetime || '',
+      arrivalDate: leg.arrival_date || '',
+      arrivalTime: leg.arrival_time || '',
+      arrivalTimezone: leg.arrival_timezone || '',
+    }))
+    .sort((left, right) => left.order - right.order)
 })
 
 const routePath = computed(() => {
@@ -513,9 +518,7 @@ const routePath = computed(() => {
   segments.forEach((segment) => {
     const destination = String(segment.destination || '').trim()
     if (!destination) return
-    if (path[path.length - 1] !== destination) {
-      path.push(destination)
-    }
+    path.push(destination)
   })
 
   return path
@@ -526,17 +529,7 @@ const routeDisplay = computed(() => {
     return routePath.value.join(' → ')
   }
 
-  const reservation = props.reservation || {}
-  const origin = airportDisplay(reservation.origin)
-  const destination = airportDisplay(reservation.destination)
-  const liveRoute = [origin, destination].filter(Boolean).join(' → ')
-  if (liveRoute) return liveRoute
-
-  if (resolvedContractSnapshot.value.route) {
-    return resolvedContractSnapshot.value.route
-  }
-
-  return `Contrato ${props.reservationId || reservation.id || ''}`
+  return 'Itinerario por confirmar'
 })
 
 const passengerLabel = computed(() => {
@@ -715,7 +708,9 @@ const resolvedContractSnapshot = computed(() => ({
   deposit_amount: persistedContractSnapshot.value.deposit_amount || '',
   itinerary_segments: Array.isArray(persistedContractSnapshot.value.itinerary_segments)
     ? persistedContractSnapshot.value.itinerary_segments
-    : [],
+    : Array.isArray(termsSnapshot.value.itinerary_segments)
+      ? termsSnapshot.value.itinerary_segments
+      : [],
 }))
 const contractDate = computed(
   () =>
@@ -745,7 +740,8 @@ const docusignStatusLabel = computed(() => {
   return rawValue
 })
 const departureDate = computed(() => {
-  const liveDeparture = props.reservation?.date || itinerarySegments.value[0]?.departure || ''
+  const firstSegment = itinerarySegments.value[0]
+  const liveDeparture = firstSegment?.departure_label || firstSegment?.departure || ''
   if (liveDeparture) {
     return formatDateTime(liveDeparture)
   }
@@ -1149,7 +1145,14 @@ function buildContractSnapshot() {
       origin: segment.origin,
       destination: segment.destination,
       departure: segment.departure,
-      departure_label: formatDateTime(segment.departure),
+      departure_label: segment.departure_label || formatDateTime(segment.departure),
+      departure_date: segment.departureDate,
+      departure_time: segment.departureTime,
+      departure_timezone: segment.departureTimezone,
+      arrival: segment.arrival,
+      arrival_date: segment.arrivalDate,
+      arrival_time: segment.arrivalTime,
+      arrival_timezone: segment.arrivalTimezone,
     })),
   }
 }
@@ -1162,12 +1165,12 @@ function buildContractPlainText() {
     `Salida: ${departureDate.value}`,
     `Cliente: ${customerLabel.value}`,
     `Representante: ${customerRepresentative.value}`,
-    
+
     `Aeronave: ${aircraftLabel.value}`,
     `Categoria: ${aircraftCategory.value}`,
     `Servicio: ${serviceTier.value}`,
     `Pasajeros: ${passengerLabel.value}`,
-    
+
     `Costo total: ${finalPrice.value}`,
     `Deposito: ${depositAmount.value}`,
     `Saldo: ${balanceAmount.value}`,
@@ -1219,25 +1222,21 @@ function buildContractHtmlDocument(exportAssets = {}) {
           <td>${escapeHtml(segment.order)}</td>
           <td>${escapeHtml(segment.origin)}</td>
           <td>${escapeHtml(segment.destination)}</td>
-          <td>${escapeHtml(formatPrintableDate(segment.departure))}</td>
-          <td>${escapeHtml(formatTime(segment.departure))}</td>
+          <td>${escapeHtml(itineraryDate(segment))}</td>
+          <td>${escapeHtml(itineraryTime(segment))}</td>
+          <td>${escapeHtml(itineraryDate(segment, 'arrival'))}</td>
+          <td>${escapeHtml(itineraryTime(segment, 'arrival'))}</td>
         </tr>
       `,
     )
     .join('')
 
-  const includesRows = includesItems
-    .map((item) => `<li>${escapeHtml(item)}</li>`)
-    .join('')
-  const excludesRows = excludesItems
-    .map((item) => `<li>${escapeHtml(item)}</li>`)
-    .join('')
+  const includesRows = includesItems.map((item) => `<li>${escapeHtml(item)}</li>`).join('')
+  const excludesRows = excludesItems.map((item) => `<li>${escapeHtml(item)}</li>`).join('')
   const considerationsRows = considerations.value
     .map((item) => `<li>${escapeHtml(item)}</li>`)
     .join('')
-  const definitionsRows = definitions.value
-    .map((item) => `<li>${escapeHtml(item)}</li>`)
-    .join('')
+  const definitionsRows = definitions.value.map((item) => `<li>${escapeHtml(item)}</li>`).join('')
   const clausesHtml = clauses.value
     .map((clause) => {
       const paragraphs = (clause.paragraphs || [])
@@ -1399,13 +1398,13 @@ function buildContractHtmlDocument(exportAssets = {}) {
           </table>
         </section>
 
-        <section class="section">
-          <strong>Itinerario</strong>
+        <section class="section contract-section--itinerary">
+          <strong>Itinerario contratado · Fechas y horarios del servicio</strong>
           <table class="summary" style="margin-top:8px;">
             <thead>
-              <tr><th>Tramo</th><th>Origen</th><th>Destino</th><th>Fecha</th><th>Hora</th></tr>
+                  <tr><th>N.º tramo</th><th>Aeropuerto de origen</th><th>Aeropuerto de destino</th><th>Fecha de salida</th><th>Hora local de salida</th><th>Fecha de llegada</th><th>Hora local de llegada</th></tr>
             </thead>
-            <tbody>${itineraryRows}</tbody>
+            <tbody>${itineraryRows || '<tr><td colspan="7">No hay tramos de vuelo contratados persistidos para esta reservación.</td></tr>'}</tbody>
           </table>
         </section>
 
@@ -1669,7 +1668,6 @@ async function handleConfirmClick() {
             Orozco, Manzana 007, C.P. 50225, San Miguel Totoltepec, Toluca de Lerdo, Estado de
             México, legalmente representada en este acto por José Luis Hernández Ortiz, quien cuenta
             con facultades suficientes para este acto, en lo sucesivo el
-            
           </p>
         </div>
 
@@ -1680,7 +1678,7 @@ async function handleConfirmClick() {
           </ul>
         </div>
 
-        <div class="contract-block contract-section">
+        <div class="contract-block contract-section contract-section--itinerary">
           <h3>ANEXO A — RESUMEN COMERCIAL</h3>
           <div class="annex-table-wrap">
             <table class="annex-table contract-table">
@@ -1727,16 +1725,18 @@ async function handleConfirmClick() {
           </div>
 
           <div class="annex-legs">
-            <strong>Itinerario</strong>
+            <strong>Itinerario contratado · Fechas y horarios del servicio</strong>
             <div class="annex-table-wrap">
-              <table class="annex-table contract-table">
+              <table class="annex-table contract-table itinerary-table">
                 <thead>
                   <tr>
-                    <th>Tramo</th>
-                    <th>Origen</th>
-                    <th>Destino</th>
-                    <th>Fecha</th>
-                    <th>Hora</th>
+                    <th>N.º tramo</th>
+                    <th>Aeropuerto de origen</th>
+                    <th>Aeropuerto de destino</th>
+                    <th>Fecha de salida</th>
+                    <th>Hora local de salida</th>
+                    <th>Fecha de llegada</th>
+                    <th>Hora local de llegada</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1744,8 +1744,15 @@ async function handleConfirmClick() {
                     <td>{{ segment.order }}</td>
                     <td>{{ segment.origin }}</td>
                     <td>{{ segment.destination }}</td>
-                    <td>{{ formatPrintableDate(segment.departure) }}</td>
-                    <td>{{ formatTime(segment.departure) }}</td>
+                    <td>{{ itineraryDate(segment) }}</td>
+                    <td>{{ itineraryTime(segment) }}</td>
+                    <td>{{ itineraryDate(segment, 'arrival') }}</td>
+                    <td>{{ itineraryTime(segment, 'arrival') }}</td>
+                  </tr>
+                  <tr v-if="!itinerarySegments.length">
+                    <td colspan="7">
+                      No hay tramos de vuelo contratados persistidos para esta reservación.
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -1804,13 +1811,12 @@ async function handleConfirmClick() {
           <div class="signature-sheet__header">
             <span class="eyebrow">Formalización</span>
             <h3>FIRMAS</h3>
-            <p>
-              Las partes aceptan el presente contrato mediante firma electrónica.
-            </p>
+            <p>Las partes aceptan el presente contrato mediante firma electrónica.</p>
             <p>
               La firma de este contrato se realizará de forma digital mediante DocuSign. Al
               completar la firma, el documento quedará registrado y asociado a esta reserva
-              <strong>{{ reservationCode }}</strong>.
+              <strong>{{ reservationCode }}</strong
+              >.
             </p>
           </div>
 
@@ -1827,7 +1833,10 @@ async function handleConfirmClick() {
               <small>Representante: {{ customerRepresentative }}</small>
               <small>Cargo: Cliente / Representante</small>
               <div class="signature-line signature-line--client">
-                <div class="signature-external-placeholder signature-external-placeholder--anchor" aria-hidden="true">
+                <div
+                  class="signature-external-placeholder signature-external-placeholder--anchor"
+                  aria-hidden="true"
+                >
                   <span>Espacio reservado para firma digital</span>
                   <strong>Firma digital del cliente</strong>
                   <span class="docusign-anchor">{{ clientSignatureAnchor }}</span>
@@ -1866,8 +1875,8 @@ async function handleConfirmClick() {
         <div class="signature-box__copy">
           <strong>Contrato listo para firma con DocuSign</strong>
           <span>
-            La firma de este contrato se realizará de forma digital mediante DocuSign. Al
-            completar la firma, el documento quedará registrado y asociado a esta reserva.
+            La firma de este contrato se realizará de forma digital mediante DocuSign. Al completar
+            la firma, el documento quedará registrado y asociado a esta reserva.
           </span>
         </div>
         <div class="signature-external-steps">
@@ -1886,8 +1895,8 @@ async function handleConfirmClick() {
         {{ props.submitting ? 'Iniciando DocuSign...' : 'Firmar digitalmente' }}
       </button>
       <small class="signature-note">
-        Se abrira DocuSign con este contrato y el pago seguira bloqueado hasta que el estado
-        regrese como completed.
+        Se abrira DocuSign con este contrato y el pago seguira bloqueado hasta que el estado regrese
+        como completed.
       </small>
     </section>
   </article>
@@ -2885,6 +2894,11 @@ async function handleConfirmClick() {
     line-height: 1.3 !important;
   }
 
+  .summary-card--route strong {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
   .contract-table {
     width: 100%;
     border-collapse: collapse;
@@ -2900,6 +2914,27 @@ async function handleConfirmClick() {
     vertical-align: top;
     word-break: normal;
     overflow-wrap: break-word;
+  }
+
+  .itinerary-table {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+    table-layout: fixed !important;
+    font-size: 10px !important;
+  }
+
+  .itinerary-table thead {
+    display: table-header-group !important;
+  }
+
+  .itinerary-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .contract-section--itinerary {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
   }
 
   .contract-table,
@@ -2929,7 +2964,7 @@ async function handleConfirmClick() {
   }
 
   .contract-card,
-  .contract-section,
+  .contract-section:not(.contract-section--itinerary),
   .contract-commercial-intro,
   .signature-block,
   .contract-table {

@@ -1424,6 +1424,7 @@ export function usePortalClienteVista(props) {
   const paymentSubmitting = ref(false)
   const paymentProofUploading = ref(false)
   const paymentInlineError = ref('')
+  const paymentNotice = ref('')
   const paymentAvailabilityState = ref(null)
   const paymentAvailabilityLoading = ref(false)
   const paymentLastReference = ref('')
@@ -5444,6 +5445,7 @@ export function usePortalClienteVista(props) {
 
     isCreatingAccessCheckout.value = true
     paymentInlineError.value = ''
+    paymentNotice.value = ''
 
     try {
       let resolvedAccessSource = accessSource
@@ -7035,6 +7037,9 @@ export function usePortalClienteVista(props) {
 
     mergeReservationUpdate(optimisticReservation)
     signingContract.value = true
+    const correlationId =
+      globalThis.crypto?.randomUUID?.() ||
+      `charter-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 
     try {
       if (!canUseExternalContractFlow()) {
@@ -7070,7 +7075,10 @@ export function usePortalClienteVista(props) {
       let contractId = existingContractId
 
       if (contractId && dedicatedDocusignSendPath && !hasIncomingContractMarkup) {
-        contractResponse = await contractApi.sendToDocuSign(contractId, { timeoutMs: 120000 })
+        contractResponse = await contractApi.sendToDocuSign(contractId, {
+          timeoutMs: 120000,
+          headers: { 'X-Correlation-ID': correlationId },
+        })
       } else {
         const callbackUrl = buildContractResultUrl({
           reservationId,
@@ -7118,9 +7126,10 @@ export function usePortalClienteVista(props) {
           signature: null,
         }
 
-        console.log('[docusign-request-payload]', docusignPayload)
-
-        contractResponse = await generateAndSendContract(docusignPayload, { timeoutMs: 120000 })
+        contractResponse = await generateAndSendContract(docusignPayload, {
+          timeoutMs: 120000,
+          headers: { 'X-Correlation-ID': correlationId },
+        })
         contractId = resolveContractRecordId(contractResponse)
       }
 
@@ -7179,26 +7188,30 @@ export function usePortalClienteVista(props) {
       redirectToExternalUrl(signingUrl)
       return
     } catch (error) {
-      console.log('[docusign-init-error]', {
-        error,
-        message: error?.message || '',
-        status: error?.status || null,
-        payload: error?.payload || null,
+      const errorCode = String(error?.payload?.code || error?.payload?.error_code || '')
+      console.error('[Charter DocuSign] preparation failed', {
+        method: 'POST',
+        endpoint: '/cliente/reservas/{reservationId}/contrato/docusign',
+        httpStatus: Number(error?.status) || null,
+        flightRequestId: String(contractPayload?.flight_request_id || ''),
         reservationId,
-        contractPayload,
-      })
-      console.error('[docusign-init-error]', {
-        error,
-        message: error?.message || '',
-        status: error?.status || null,
-        payload: error?.payload || null,
-        reservationId,
-        contractPayload,
+        backendCode: errorCode || null,
+        exceptionType: String(error?.name || error?.constructor?.name || 'Error'),
+        correlationId,
       })
       ui.pushToast({
         tone: 'error',
         title: 'No se pudo iniciar la firma digital',
-        message: error?.message || 'No fue posible iniciar DocuSign para este contrato.',
+        message:
+          errorCode === 'CONTRACT_ENVELOPE_DOCUMENT_REVIEW_REQUIRED'
+            ? 'Este contrato está en revisión administrativa porque el envelope contiene una versión anterior o no verificable. El envelope se conserva; vuelve a intentar cuando la revisión termine.'
+            : errorCode === 'CONTRACT_ENVELOPE_REPLACEMENT_IN_PROGRESS'
+              ? 'Estamos comprobando y actualizando el contrato vigente en DocuSign. Intenta nuevamente en unos segundos para abrir la firma.'
+              : ['CHARTER_ENVELOPE_INSPECTION_FAILED', 'ENVELOPE_DOCUMENT_ARCHIVE_FAILED', 'DOCUSIGN_ENVELOPE_CANCELLATION_UNCONFIRMED'].includes(errorCode)
+                ? 'No pudimos verificar con seguridad el contrato anterior. Se conserva su estado y no se abrió un contrato duplicado; vuelve a intentar en unos segundos.'
+              : errorCode === 'CHARTER_REPLACEMENT_RETRY_REQUIRED'
+                ? 'El contrato quedó listo para reintentar el envío de firma. Vuelve a abrir la acción de firma desde esta reserva.'
+                : error?.message || 'No fue posible iniciar DocuSign para este contrato.',
       })
     } finally {
       signingContract.value = false
@@ -7328,6 +7341,7 @@ export function usePortalClienteVista(props) {
     }
 
     paymentInlineError.value = ''
+    paymentNotice.value = ''
     if (!selectedPaymentMethod.value) selectedPaymentMethod.value = 'stripe'
 
     if (!paymentForm.contactEmail.trim()) {
@@ -7478,6 +7492,12 @@ export function usePortalClienteVista(props) {
         },
         { timeoutMs: 30000 },
       )
+
+      const isTestPayment =
+        payload?.is_test_payment === true || payload?.data?.is_test_payment === true
+      paymentNotice.value = isTestPayment
+        ? 'PRUEBA STRIPE TEST: completa Checkout para validar el flujo. El resultado no liquidará comercialmente esta reservación.'
+        : ''
 
       const redirectUrl = resolveStripeCheckoutRedirectUrl(payload)
 
@@ -8133,6 +8153,7 @@ export function usePortalClienteVista(props) {
     paymentHeroTitle,
     paymentAvailabilityLoading,
     paymentInlineError,
+    paymentNotice,
     paymentLastReference,
     paymentMethodCards,
     paymentMethodExplicitlySelected,

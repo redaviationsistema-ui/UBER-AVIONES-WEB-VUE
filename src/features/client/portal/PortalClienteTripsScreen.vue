@@ -46,6 +46,7 @@ const props = defineProps({
   paymentHeroCopy: { type: String, required: true },
   paymentHeroTitle: { type: String, required: true },
   paymentInlineError: { type: String, default: '' },
+  paymentNotice: { type: String, default: '' },
   paymentLastReference: { type: String, default: '' },
   paymentMethodCards: { type: Array, required: true },
   paymentMethodExplicitlySelected: { type: Boolean, required: true },
@@ -494,6 +495,10 @@ const completedReservationStatusItems = computed(() => [
               />
             </div>
           </section>
+
+          <div v-if="paymentNotice" class="payment-test-notice" role="status">
+            {{ paymentNotice }}
+          </div>
 
           <PaymentCountdown
             v-if="shouldShowPaymentInfoCard"
@@ -1625,6 +1630,16 @@ const completedReservationStatusItems = computed(() => [
   border: 1px solid rgba(185, 28, 28, 0.16);
   border-radius: 18px;
   background: linear-gradient(180deg, #fff8f8 0%, #fff0f0 100%);
+}
+
+.payment-test-notice {
+  margin-top: 0.8rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid rgba(161, 98, 7, 0.22);
+  border-radius: 14px;
+  background: #fffbeb;
+  color: #854d0e;
+  font-weight: 650;
 }
 
 .payment-error-card strong,

@@ -145,6 +145,7 @@ export default defineComponent({
         :payment-hero-copy="paymentHeroCopy"
         :payment-hero-title="paymentHeroTitle"
         :payment-inline-error="paymentInlineError"
+        :payment-notice="paymentNotice"
         :payment-last-reference="paymentLastReference"
         :payment-method-cards="paymentMethodCards"
         :payment-method-summary-label="paymentMethodSummaryLabel"

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { api } from '../../lib/api'
 import ClientContractPreview from '../client/ClientContractPreview.vue'
 
 const props = defineProps({
@@ -18,6 +19,14 @@ const filters = ref({
 const selectedContractId = ref('')
 const detailModalOpen = ref(false)
 const detailTab = ref('summary')
+const envelopeReview = ref(null)
+const envelopeReviewLoading = ref(false)
+const envelopeReplacementRunning = ref(false)
+const envelopeReviewError = ref('')
+const envelopeReplacementReason = ref('')
+const envelopeReplacementConfirmed = ref(false)
+const partialSignatureReviewed = ref(false)
+const envelopeReplacementMessage = ref('')
 
 const normalizedContracts = computed(() =>
   [...props.contracts]
@@ -258,10 +267,64 @@ function openContractDetail(contract, tab = 'summary') {
   selectContract(contract)
   detailTab.value = tab
   detailModalOpen.value = true
+  envelopeReview.value = null
+  envelopeReviewError.value = ''
+  envelopeReplacementMessage.value = ''
+  envelopeReplacementReason.value = ''
+  envelopeReplacementConfirmed.value = false
+  partialSignatureReviewed.value = false
 }
 
 function closeContractDetail() {
   detailModalOpen.value = false
+}
+
+async function inspectContractEnvelope() {
+  const reservationId = selectedContract.value?.reservation?.id || selectedContract.value?.reservation_id
+  if (!reservationId || envelopeReviewLoading.value) return
+  envelopeReviewLoading.value = true
+  envelopeReviewError.value = ''
+  try {
+    const response = await api.get(`/admin/reservations/${reservationId}/contract-envelope-review`)
+    envelopeReview.value = response?.review || null
+  } catch (error) {
+    envelopeReviewError.value = error?.message || 'No se pudo consultar el estado real de DocuSign.'
+  } finally {
+    envelopeReviewLoading.value = false
+  }
+}
+
+async function replaceContractEnvelope() {
+  const reservationId = selectedContract.value?.reservation?.id || selectedContract.value?.reservation_id
+  if (!reservationId || !envelopeReview.value?.eligible || envelopeReplacementRunning.value) return
+  if (typeof window !== 'undefined' && !window.confirm(
+    'Esta acción cancelará el envelope pendiente de DocuSign y creará uno nuevo con el contrato vigente. El envelope y PDF anteriores quedarán en el historial. ¿Deseas continuar?',
+  )) return
+
+  envelopeReplacementRunning.value = true
+  envelopeReviewError.value = ''
+  try {
+    const idempotencyKey = globalThis.crypto?.randomUUID?.() || `charter-replace-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const response = await api.post(
+      `/admin/reservations/${reservationId}/contract-envelope-review/replace`,
+      {
+        confirmation: 'REEMPLAZAR_ENVELOPE_CHARTER',
+        reason: envelopeReplacementReason.value.trim(),
+        expected_envelope_id: envelopeReview.value.envelope_id,
+        expected_document_sha256: envelopeReview.value.document?.sha256,
+        reviewed_partial_signatures: partialSignatureReviewed.value,
+      },
+      { headers: { 'Idempotency-Key': idempotencyKey } },
+    )
+    envelopeReplacementMessage.value = response?.replacement?.completed
+      ? 'Contrato actualizado. La firma nueva quedó lista; el cliente puede volver a abrir DocuSign desde su reserva.'
+      : 'La sustitución quedó en revisión.'
+    await inspectContractEnvelope()
+  } catch (error) {
+    envelopeReviewError.value = error?.message || 'No se pudo completar la sustitución del envelope.'
+  } finally {
+    envelopeReplacementRunning.value = false
+  }
 }
 
 function handleContractAction(action) {
@@ -693,6 +756,57 @@ function buildAuditTrail(contract, reservation, timeline) {
         </div>
 
         <section v-if="detailTab === 'summary'" class="detail-panel">
+          <article class="detail-card envelope-review-card">
+            <div class="envelope-review-card__heading">
+              <div>
+                <h3>Revisión del envelope DocuSign</h3>
+                <p>Consulta el documento almacenado por DocuSign antes de ofrecer una sustitución.</p>
+              </div>
+              <button type="button" class="secondary-action" :disabled="envelopeReviewLoading" @click="inspectContractEnvelope">
+                {{ envelopeReviewLoading ? 'Consultando…' : 'Consultar estado real' }}
+              </button>
+            </div>
+            <p v-if="envelopeReviewError" class="envelope-review-card__error" role="alert">{{ envelopeReviewError }}</p>
+            <p v-if="envelopeReplacementMessage" class="envelope-review-card__success" role="status">{{ envelopeReplacementMessage }}</p>
+            <template v-if="envelopeReview">
+              <div class="kv-grid envelope-review-card__facts">
+                <div><span>Envelope</span><strong>{{ envelopeReview.envelope_id || 'Sin envelope' }}</strong></div>
+                <div><span>Estado DocuSign</span><strong>{{ envelopeReview.envelope_status || 'Desconocido' }}</strong></div>
+                <div><span>Documento DocuSign SHA-256</span><strong class="hash-value">{{ envelopeReview.document?.sha256 || 'No disponible' }}</strong></div>
+                <div><span>Versión local</span><strong>{{ envelopeReview.current_document?.template_version || 'Sin versión registrada' }}</strong></div>
+                <div><span>Firmas parciales</span><strong>{{ envelopeReview.has_partial_signatures ? 'Sí' : 'No' }}</strong></div>
+                <div><span>Coincide con el contrato vigente</span><strong>{{ envelopeReview.document_matches_current ? 'Sí' : 'No' }}</strong></div>
+              </div>
+              <p v-if="envelopeReview.contract_completed" class="envelope-review-card__warning">
+                El contrato está completado. No se puede sustituir este documento.
+              </p>
+              <p v-else-if="!envelopeReview.eligible" class="envelope-review-card__warning">
+                {{ envelopeReview.reason === 'document_already_current' ? 'El envelope ya contiene el documento vigente.' : 'No es elegible para sustitución en su estado actual.' }}
+              </p>
+              <div v-else class="envelope-replacement-form">
+                <label class="filter-field">
+                  <span>Motivo de sustitución (mínimo 20 caracteres)</span>
+                  <textarea v-model="envelopeReplacementReason" rows="3" maxlength="500" />
+                </label>
+                <label v-if="envelopeReview.has_partial_signatures" class="envelope-review-card__check">
+                  <input v-model="partialSignatureReviewed" type="checkbox" />
+                  <span>Revisé las firmas parciales y autorizo continuar con su anulación documentada.</span>
+                </label>
+                <label class="envelope-review-card__check">
+                  <input v-model="envelopeReplacementConfirmed" type="checkbox" />
+                  <span>Confirmo cancelar este envelope pendiente y crear uno nuevo para esta misma reservación.</span>
+                </label>
+                <button
+                  type="button"
+                  class="primary-action"
+                  :disabled="envelopeReplacementRunning || envelopeReplacementReason.trim().length < 20 || !envelopeReplacementConfirmed || (envelopeReview.has_partial_signatures && !partialSignatureReviewed)"
+                  @click="replaceContractEnvelope"
+                >
+                  {{ envelopeReplacementRunning ? 'Actualizando contrato…' : 'Cancelar y sustituir envelope' }}
+                </button>
+              </div>
+            </template>
+          </article>
           <div class="summary-grid">
             <article class="summary-card">
               <span>Cliente</span>
@@ -1170,6 +1284,32 @@ function buildAuditTrail(contract, reservation, timeline) {
 .detail-card {
   padding: 1rem;
 }
+
+.envelope-review-card__heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.envelope-review-card__heading p,
+.envelope-review-card__warning,
+.envelope-review-card__error,
+.envelope-review-card__success {
+  margin: 0.35rem 0 0;
+  color: #675f55;
+  line-height: 1.5;
+}
+
+.envelope-review-card__warning { color: #8c5b0a; }
+.envelope-review-card__error { color: #a12828; }
+.envelope-review-card__success { color: #17603d; }
+.envelope-review-card__facts { margin-top: 0.6rem; }
+.hash-value { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; }
+.envelope-replacement-form { display: grid; gap: 0.8rem; margin-top: 0.8rem; }
+.envelope-replacement-form textarea { resize: vertical; border: 1px solid #ddd2be; border-radius: 12px; padding: 0.7rem; font: inherit; }
+.envelope-review-card__check { display: flex; align-items: start; gap: 0.55rem; color: #514a40; line-height: 1.45; }
+.envelope-review-card__check input { margin-top: 0.2rem; }
 
 .detail-columns {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
