@@ -167,6 +167,30 @@ describe('crew availability lookup', () => {
     scope.stop()
   })
 
+  it('keeps a simulated confirmed workflow read-only for real crew assignment', () => {
+    const props = reactive({
+      crewMembers: [buildCrewMember(18, 'Jimena Alvarez Mejia')],
+      operations: [buildOperation(197)],
+      auditEntries: [],
+    })
+
+    const scope = effectScope()
+    const controller = scope.run(() => useCrewOperations(props, { viewMode: 'operations' }))
+    const simulatedOperation = {
+      ...props.operations[0],
+      operationalSimulationOnly: true,
+      paymentState: 'test_simulation_completed',
+    }
+
+    expect(controller.operationAllowsAssignment(simulatedOperation)).toBe(false)
+    expect(controller.assignmentEligibilityState(simulatedOperation)).toMatchObject({
+      kind: 'blocked',
+      canAssign: false,
+    })
+
+    scope.stop()
+  })
+
   it('keeps availability responses isolated per operation key during rapid switching', async () => {
     const props = reactive({
       crewMembers: [

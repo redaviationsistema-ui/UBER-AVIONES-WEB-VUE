@@ -1061,6 +1061,21 @@ describe('resolveSharedWorkflowStatus', () => {
     ).toBe('payment_pending')
   })
 
+  it('honors a server-verified TEST workflow confirmation without treating it as commercial payment', () => {
+    expect(
+      resolveSharedWorkflowStatus({
+        id: 114,
+        status: 'payment_confirmed',
+        workflow_status: 'payment_confirmed',
+        payment_status: 'pending',
+        payment_mode: 'test',
+        payment_state: 'test_simulation_completed',
+        payment_completed: true,
+        commercial_settlement: false,
+      }),
+    ).toBe('payment_confirmed')
+  })
+
   it('keeps tracking_live when operational signals already exist even if payment data is what the backend exposes', () => {
     expect(
       resolveSharedWorkflowStatus({

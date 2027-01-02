@@ -7,6 +7,7 @@ const props = defineProps({
   operation: { type: Object, default: null },
   formatDateTime: { type: Function, required: true },
 })
+defineEmits(['back'])
 
 const selectedEvidence = ref(null)
 
@@ -550,6 +551,7 @@ const operationHeader = computed(() => {
       <div class="status-stack">
         <span class="status-pill" :data-tone="operationHeader.statusTone">{{ operationHeader.statusLabel }}</span>
         <small v-if="operationHeader.updatedAt">Última actualización: {{ formatDateTime(operationHeader.updatedAt) }}</small>
+        <button type="button" class="logbook-back" @click="$emit('back')">← Volver a vuelos</button>
       </div>
     </header>
 
@@ -767,6 +769,19 @@ const operationHeader = computed(() => {
   display: grid;
   justify-items: end;
   gap: 0.28rem;
+}
+
+.logbook-back {
+  min-height: 34px;
+  padding: 0 0.65rem;
+  border: 1px solid #d8e1eb;
+  border-radius: 7px;
+  background: #fff;
+  color: #315a91;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
 }
 
 .status-pill {

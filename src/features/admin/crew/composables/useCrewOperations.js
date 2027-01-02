@@ -214,12 +214,12 @@ export function useCrewOperations(props, { viewMode = 'operations' } = {}) {
 
   const summaryCards = computed(() => [
     {
-      label: viewMode === 'in-flight' ? 'Vuelos activos' : 'Operaciones visibles',
+      label: viewMode === 'in-flight' ? 'Vuelos activos' : 'Vuelos',
       value: filteredOperations.value.length,
       detail: viewMode === 'in-flight' ? 'Operaciones realmente activas segun estado.' : 'Mesa operativa con filtros aplicados.',
     },
     {
-      label: 'Con sobrecargo',
+      label: viewMode === 'operations' ? 'Asignados' : 'Con sobrecargo',
       value: filteredOperations.value.filter((item) => hasCrewAssignmentRecord(item)).length,
       detail: 'Operaciones que hoy ya cuentan con asignacion.',
     },

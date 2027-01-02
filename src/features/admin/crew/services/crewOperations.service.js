@@ -227,6 +227,9 @@ export function isOperationClosed(operation = {}) {
 }
 
 export function canAssignCrew(operation = {}) {
+  const raw = operation.raw && typeof operation.raw === 'object' ? operation.raw : {}
+  if (operation.operationalSimulationOnly === true || raw.operational_simulation_only === true) return false
+
   return ['flight_confirmed', 'tracking_live'].includes(
     resolveWorkflowState(operation.workflowStatus || operation.status || '').id,
   )

@@ -984,7 +984,7 @@ const flightRecords = computed(() =>
     departure: item.departure_at || '',
     aircraft: item.aircraft?.name || item.aircraft?.model || 'Por asignar',
     crew: Array.isArray(item.crew) && item.crew.length ? item.crew.map((member) => member.name).join(', ') : 'Sin tripulación',
-    paymentStatus: item.payment?.status || 'Sin pago',
+    paymentStatus: item.payment_status || item.payment?.status || 'Sin pago',
     contractStatus: item.reservation_id ? 'Ligado a reserva' : 'Sin contrato',
   })),
 )
@@ -2581,7 +2581,15 @@ function shouldAutoRefreshReservations() {
 }
 
 function shouldAutoRefreshCrewSection() {
-  return false
+  return ['sobrecargo-operaciones', 'sobrecargos-en-vuelo'].includes(props.section)
+}
+
+function loadCrewOperationsOnly(options = {}) {
+  return loadOperations({
+    silent: options.silent !== false,
+    preserveExistingOnEmpty: options.preserveExistingOnEmpty !== false,
+    signal: options.signal,
+  })
 }
 
 function shouldWarmCrewSection(section = props.section) {
@@ -2658,6 +2666,15 @@ function requestPortalSectionLoad(section = props.section, options = {}) {
   return requestPromise
 }
 
+async function refreshCrewOperations({ resolve, reject } = {}) {
+  try {
+    await loadCrewOperationsOnly({ silent: false, preserveExistingOnEmpty: true })
+    resolve?.()
+  } catch (error) {
+    reject?.(error)
+  }
+}
+
 function clearReservationsPolling() {
   if (reservationsPollTimer) {
     clearInterval(reservationsPollTimer)
@@ -2674,6 +2691,10 @@ function startReservationsPolling() {
     if (typeof document !== 'undefined' && document.hidden) return
     if (reservationFlowLoading.value) return
     if (shouldAutoRefreshReservations() && isReservationRefreshCoolingDown(props.section)) return
+    if (shouldAutoRefreshCrewSection()) {
+      void loadCrewOperationsOnly()
+      return
+    }
     void requestPortalSectionLoad(props.section)
   }, ADMIN_RESERVATIONS_POLL_INTERVAL_MS)
 }
@@ -2683,6 +2704,10 @@ function handleReservationsVisibilityRefresh() {
   if (!shouldAutoRefreshReservations() && !shouldAutoRefreshCrewSection()) return
   if (reservationFlowLoading.value) return
   if (shouldAutoRefreshReservations() && isReservationRefreshCoolingDown(props.section)) return
+  if (shouldAutoRefreshCrewSection()) {
+    void loadCrewOperationsOnly()
+    return
+  }
   void requestPortalSectionLoad(props.section)
 }
 
@@ -3799,6 +3824,7 @@ watch(
     :operations="operations"
     :audit-entries="crewAuditEntries"
     @assign-crew="assignCrewToOperation"
+    @refresh="refreshCrewOperations"
   />
   <AdminCrewInFlightPage
     v-else-if="section === 'sobrecargos-en-vuelo'"

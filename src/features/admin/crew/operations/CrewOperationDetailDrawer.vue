@@ -1,5 +1,7 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { buildCrewOperationWorkflowSnapshot } from '../../../operations/utils/crewOperationWorkflow.js'
+import { resolveWorkflowState } from '../../../../utils/flightWorkflow.js'
 
 const props = defineProps({
   operation: { type: Object, default: null },
@@ -38,6 +40,7 @@ const props = defineProps({
     }),
   },
   showAssignmentStatusCards: { type: Boolean, default: true },
+  showCloseButton: { type: Boolean, default: false },
   canAssign: { type: Boolean, default: false },
   canSubmitAssignment: { type: Boolean, default: false },
   isClosed: { type: Boolean, default: false },
@@ -54,7 +57,29 @@ const props = defineProps({
   isCrewReadyForOperation: { type: Function, required: true },
 })
 
-defineEmits(['update-draft', 'assign', 'load-available'])
+const emit = defineEmits(['update-draft', 'assign', 'load-available', 'close', 'open-logbook'])
+const assignmentFormOpen = ref(props.showAssignmentStatusCards)
+const workflowSnapshot = computed(() => buildCrewOperationWorkflowSnapshot(props.operation || {}))
+const workflowSteps = computed(() => workflowSnapshot.value.workflow?.steps || [])
+const currentWorkflowStep = computed(() => workflowSteps.value.find((step) => step.status === 'current' || step.failed) || null)
+const flightStateLabel = computed(() => resolveWorkflowState(props.operation?.workflowStatus || props.operation?.status || '').label)
+const itinerarySegments = computed(() => {
+  const operation = props.operation || {}
+  const raw = operation.raw || {}
+  const candidates = [
+    operation.legs, raw.legs, raw.itinerary, raw.segments, raw.flight_legs,
+    raw.itinerary_segments, raw.route_segments, raw.operation?.legs,
+    raw.latestOperation?.legs, raw.visibility_payload?.legs,
+  ]
+  return candidates.find((value) => Array.isArray(value) && value.length) || []
+})
+
+watch(() => props.operation?.id, () => { assignmentFormOpen.value = false })
+
+function openAssignmentForm() {
+  assignmentFormOpen.value = true
+  emit('load-available')
+}
 
 const duplicatedEligibilityMessage = computed(() => {
   const error = String(props.assignmentError || '').trim()
@@ -305,12 +330,16 @@ const hasOperationChecklistGroups = computed(() => operationChecklistGroups.valu
         <h3>{{ operation.folio || `RA-${operation.id}` }}</h3>
       </div>
       <div class="status-stack">
-        <span class="status-chip" :class="toneClass(operationStatusLabel(operation))">
-          {{ humanizeStatus(operationStatusLabel(operation)) }}
+        <span class="status-chip" :class="toneClass(flightStateLabel)">
+          {{ flightStateLabel }}
         </span>
         <span class="status-chip" :class="toneClass(operationCrewStateLabel(operation))">
           {{ operationCrewStateLabel(operation) }}
         </span>
+      </div>
+      <div class="detail-head__tools">
+        <button type="button" class="detail-tool" @click="$emit('open-logbook')">Bitácora</button>
+        <button v-if="showCloseButton" type="button" class="detail-tool detail-tool--close" aria-label="Cerrar detalle" @click="$emit('close')">×</button>
       </div>
     </div>
 
@@ -321,37 +350,28 @@ const hasOperationChecklistGroups = computed(() => operationChecklistGroups.valu
       </div>
       <div class="detail-hero-card__chips">
         <span class="status-chip chip-neutral">{{ operation.aircraft || 'Aeronave por definir' }}</span>
-        <span class="status-chip chip-neutral">{{ isInFlight ? 'Ruta activa' : 'Vuelo operativo' }}</span>
       </div>
     </article>
 
-    <article class="detail-block detail-block--timeline">
-      <div class="section-mini-head">
-        <h4>Estado operativo</h4>
-      </div>
+    <details v-if="itinerarySegments.length > 1" class="detail-itinerary">
+      <summary>Itinerario · {{ itinerarySegments.length }} tramos</summary>
+      <ol>
+        <li v-for="(leg, index) in itinerarySegments" :key="leg.id || index">
+          <strong>{{ leg.origin_code || leg.origin_iata || leg.from || leg.origin || leg.departure_airport || 'Origen por definir' }} → {{ leg.destination_code || leg.destination_iata || leg.to || leg.destination || leg.arrival_airport || 'Destino por definir' }}</strong>
+          <small v-if="leg.departure_at || leg.departure || leg.date">{{ formatDateTime(leg.departure_at || leg.departure || leg.date) }}</small>
+        </li>
+      </ol>
+    </details>
+
+    <details class="workflow-details">
+      <summary>Estado operativo <span>{{ currentWorkflowStep?.label || currentWorkflowStep?.state || 'Etapa no disponible' }}</span></summary>
       <div class="timeline">
-        <div class="timeline__item timeline__item--done">
-          <span>1</span>
-          <strong>Confirmado</strong>
-        </div>
-        <div class="timeline__item timeline__item--done">
-          <span>2</span>
-          <strong>Cliente</strong>
-        </div>
-        <div class="timeline__item" :class="{ 'timeline__item--done': isCrewReadyForOperation(operation) }">
-          <span>3</span>
-          <strong>Sobrecargo</strong>
-        </div>
-        <div class="timeline__item" :class="{ 'timeline__item--done': Boolean(draft.presentationTime) }">
-          <span>4</span>
-          <strong>Presentacion</strong>
-        </div>
-        <div class="timeline__item" :class="{ 'timeline__item--done': isInFlight }">
-          <span>5</span>
-          <strong>Vuelo</strong>
+        <div v-for="(step, index) in workflowSteps" :key="step.id || index" class="timeline__item" :class="{ 'timeline__item--done': step.status === 'completed', 'timeline__item--attention': step.failed }" :data-state="step.status" :title="step.state">
+          <span>{{ index + 1 }}</span>
+          <strong>{{ step.label || step.title || step.id }}</strong>
         </div>
       </div>
-    </article>
+    </details>
 
     <div class="detail-kpi-grid">
       <article class="detail-kpi-card">
@@ -387,13 +407,14 @@ const hasOperationChecklistGroups = computed(() => operationChecklistGroups.valu
       </article>
     </div>
 
-    <article class="detail-block">
+    <article v-if="canAssign || operationAssignmentBadgeLabel(operation) === 'Sin asignar'" class="detail-block">
       <div class="section-mini-head">
         <h4>{{ operationAssignmentBadgeLabel(operation) === 'Sin asignar' ? 'Asignacion operativa' : 'Reasignacion operativa' }}</h4>
-        <p>El backend conserva hora, lugar y notas en la misma fuente operativa.</p>
+        <button v-if="canAssign && !assignmentFormOpen" type="button" class="detail-tool" @click="openAssignmentForm">{{ operationAssignmentBadgeLabel(operation) === 'Sin asignar' ? 'Asignar' : 'Reasignar' }}</button>
       </div>
 
-      <div class="form-grid">
+      <p v-if="!canAssign" class="muted">{{ assignmentEligibilityState.message }}</p>
+      <div v-else-if="assignmentFormOpen" class="form-grid">
         <label class="field field--full">
           <span>Sobrecargo</span>
           <select
@@ -470,14 +491,13 @@ const hasOperationChecklistGroups = computed(() => operationChecklistGroups.valu
       >
         {{ assignmentWindowMessage }}
       </p>
-      <p v-else-if="!canAssign" class="muted">
-        La asignacion se habilita cuando el vuelo ya esta confirmado para despacho operativo.
-      </p>
+      <button v-if="canAssign && assignmentFormOpen" type="button" class="detail-tool" @click="assignmentFormOpen = false">Cancelar edición</button>
     </article>
 
     <div class="detail-actions detail-actions--panel">
-      <button type="button" class="secondary-action">Cancelar</button>
+      <button type="button" class="secondary-action" @click="$emit('close')">Cerrar</button>
       <button
+        v-if="canAssign && assignmentFormOpen"
         type="button"
         class="primary-action"
         :class="{ 'primary-action--loading': assigningCrew }"

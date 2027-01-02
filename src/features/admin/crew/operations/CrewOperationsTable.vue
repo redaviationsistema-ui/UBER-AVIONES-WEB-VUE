@@ -1,4 +1,6 @@
 <script setup>
+import { resolveWorkflowState } from '../../../../utils/flightWorkflow.js'
+
 defineProps({
   operations: { type: Array, default: () => [] },
   selectedOperationId: { type: [String, Number, null], default: null },
@@ -11,15 +13,6 @@ defineProps({
 })
 
 defineEmits(['select', 'open-detail'])
-
-function clientInitials(value) {
-  const segments = String(value || 'Cliente')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-
-  return segments.map((segment) => segment[0]).join('').toUpperCase() || 'CL'
-}
 
 function normalizeChecklistState(value = '') {
   const normalized = String(value || '').trim().toLowerCase()
@@ -35,15 +28,45 @@ function checklistSummary(operation = {}) {
   const resolved = items.filter((item) => normalizeChecklistState(item?.status) !== 'pending').length
   return { resolved, total: items.length }
 }
+
+function displayOperationState(operation = {}, displayValue = '') {
+  const state = resolveWorkflowState(operation.workflowStatus || operation.status || '')
+  const paymentState = String(
+    operation.paymentState || operation.financialSummary?.payment_state || '',
+  ).trim().toLowerCase()
+  if (['payment_pending', 'contract_signed'].includes(state.id)) {
+    if (paymentState === 'pending') return 'Pago pendiente'
+    if (paymentState === 'processing') return 'Pago en procesamiento'
+    if (paymentState === 'partially_paid') return 'Pago parcial'
+    if (paymentState === 'payment_failed') return 'Pago fallido'
+    if (paymentState === 'paid' || paymentState === 'test_simulation_completed') return 'Pago confirmado'
+  }
+  return state.label || String(displayValue || '').trim()
+}
+
+function operationStateTone(operation = {}) {
+  const state = resolveWorkflowState(operation.workflowStatus || operation.status || '')
+  const paymentState = String(
+    operation.paymentState || operation.financialSummary?.payment_state || '',
+  ).trim().toLowerCase()
+  if (['payment_pending', 'contract_signed'].includes(state.id)) {
+    if (paymentState === 'processing') return 'processing'
+    if (paymentState === 'partially_paid') return 'partial'
+    if (paymentState === 'payment_failed') return 'failed'
+    if (paymentState === 'paid' || paymentState === 'test_simulation_completed') return 'paid'
+    return 'pending'
+  }
+  if (state.id === 'cancelled' || state.id === 'rejected') return 'cancelled'
+  if (state.id === 'payment_pending') return 'pending'
+  if (state.id === 'payment_confirmed' || ['flight_confirmed', 'tracking_live', 'completed'].includes(state.id)) return 'paid'
+  return state.tone || 'neutral'
+}
 </script>
 
 <template>
   <div class="table-shell">
     <div class="table-head">
-      <div>
-        <p class="eyebrow">Operacion por vuelo</p>
-        <h4>Asignacion y seguimiento de sobrecargos</h4>
-      </div>
+      <h4>Vuelos operativos</h4>
       <span class="badge badge-muted">{{ operations.length }} vuelos</span>
     </div>
 
@@ -56,19 +79,17 @@ function checklistSummary(operation = {}) {
           <col class="queue-table__aircraft-column" />
           <col class="queue-table__crew-column" />
           <col class="queue-table__state-column" />
-          <col class="queue-table__assignment-column" />
           <col class="queue-table__action-column" />
         </colgroup>
         <thead>
           <tr>
-            <th>Cliente</th>
+            <th>Folio / cliente</th>
             <th>Ruta</th>
-            <th>Fecha</th>
+            <th>Salida</th>
             <th>Aeronave</th>
             <th>Sobrecargo</th>
-            <th>Estado</th>
-            <th>Asignacion</th>
-            <th>Accion</th>
+            <th>Estado / asignación</th>
+            <th>Detalle</th>
           </tr>
         </thead>
         <tbody>
@@ -76,17 +97,18 @@ function checklistSummary(operation = {}) {
             v-for="operation in operations"
             :key="operation.id"
             :class="{ 'is-selected': operation.id === selectedOperationId }"
+            tabindex="0"
             @click="$emit('select', operation.id)"
+            @keydown.enter="$emit('select', operation.id)"
+            @keydown.space.prevent="$emit('select', operation.id)"
           >
             <td>
               <div class="client-cell">
-                <div class="client-avatar" aria-hidden="true">{{ clientInitials(operationDisplayClient(operation)) }}</div>
                 <div class="table-primary">
                   <strong>{{ operation.folio || `RA-${operation.id}` }}</strong>
-                  <small>Cliente</small>
                   <span>{{ operationDisplayClient(operation) }}</span>
                   <small v-if="checklistSummary(operation).total">
-                    Bitacora {{ checklistSummary(operation).resolved }}/{{ checklistSummary(operation).total }}
+                    Bitácora {{ checklistSummary(operation).resolved }}/{{ checklistSummary(operation).total }}
                   </small>
                 </div>
               </div>
@@ -100,7 +122,7 @@ function checklistSummary(operation = {}) {
             <td>
               <div class="stack-cell">
                 <strong>{{ formatDateTime(operation.departure) }}</strong>
-                <small>Salida programada</small>
+                <small>Programada</small>
               </div>
             </td>
             <td><span class="inline-badge inline-badge--aircraft">{{ operation.aircraft || 'Aeronave por definir' }}</span></td>
@@ -110,8 +132,12 @@ function checklistSummary(operation = {}) {
                 <small>{{ operationCrewStateLabel(operation) }}</small>
               </div>
             </td>
-            <td><span class="inline-badge inline-badge--state">{{ operationDisplayState(operation) }}</span></td>
-            <td><span class="inline-badge inline-badge--assignment">{{ operationAssignmentBadgeLabel(operation) }}</span></td>
+            <td>
+              <div class="ops-state-cell">
+                <span class="inline-badge inline-badge--state" :data-tone="operationStateTone(operation)" :title="displayOperationState(operation, operationDisplayState(operation))">{{ displayOperationState(operation, operationDisplayState(operation)) }}</span>
+                <span class="inline-badge inline-badge--assignment" :title="operationAssignmentBadgeLabel(operation)">{{ operationAssignmentBadgeLabel(operation) }}</span>
+              </div>
+            </td>
             <td @click.stop>
               <button
                 type="button"
@@ -119,7 +145,7 @@ function checklistSummary(operation = {}) {
                 :aria-label="`Ver detalle de ${operation.folio || `RA-${operation.id}`}`"
                 @click="$emit('open-detail', operation.id)"
               >
-                Ver detalle <span aria-hidden="true">→</span>
+                Detalle <span aria-hidden="true">→</span>
               </button>
             </td>
           </tr>
@@ -300,8 +326,38 @@ function checklistSummary(operation = {}) {
 }
 
 .inline-badge--state {
+  background: rgba(148, 163, 184, 0.14);
+  color: #445878;
+}
+
+.inline-badge--state[data-tone='pending'] {
+  background: rgba(234, 179, 8, 0.16);
+  color: #946200;
+}
+
+.inline-badge--state[data-tone='processing'] {
+  background: rgba(59, 130, 246, 0.14);
+  color: #1d4ed8;
+}
+
+.inline-badge--state[data-tone='partial'] {
+  background: rgba(245, 158, 11, 0.17);
+  color: #a34f00;
+}
+
+.inline-badge--state[data-tone='paid'] {
   background: rgba(16, 185, 129, 0.12);
   color: #0f8e65;
+}
+
+.inline-badge--state[data-tone='failed'] {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+.inline-badge--state[data-tone='cancelled'] {
+  background: rgba(100, 116, 139, 0.14);
+  color: #475569;
 }
 
 .inline-badge--assignment {

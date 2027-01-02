@@ -8,6 +8,7 @@ defineProps({
   statusOptions: { type: Array, default: () => [] },
   baseOptions: { type: Array, default: () => [] },
   providerOptions: { type: Array, default: () => [] },
+  activeFilterCount: { type: Number, default: 0 },
 })
 
 defineEmits([
@@ -16,13 +17,13 @@ defineEmits([
   'update:assignmentFilter',
   'update:baseFilter',
   'update:providerFilter',
+  'clear',
 ])
 </script>
 
 <template>
   <div class="filters-shell">
     <label class="field field--search">
-      <span>Buscar vuelo / cliente / sobrecargo</span>
       <div class="field__control">
         <input
           :value="searchTerm"
@@ -35,41 +36,58 @@ defineEmits([
       </div>
     </label>
 
-    <label class="field">
-      <span>Estado</span>
-      <select :value="operationStatusFilter" @change="$emit('update:operationStatusFilter', $event.target.value)">
+    <label class="field field--status">
+      <select aria-label="Estado" :value="operationStatusFilter" @change="$emit('update:operationStatusFilter', $event.target.value)">
         <option v-for="option in statusOptions" :key="option.value" :value="option.value">
-          {{ option.label }}
+          {{ option.value === 'all' ? 'Estado: todos' : option.label }}
         </option>
       </select>
     </label>
 
-    <label class="field">
-      <span>Asignacion</span>
-      <select :value="assignmentFilter" @change="$emit('update:assignmentFilter', $event.target.value)">
-        <option value="all">Todas</option>
+    <label class="field field--assignment">
+      <select aria-label="Asignación" :value="assignmentFilter" @change="$emit('update:assignmentFilter', $event.target.value)">
+        <option value="all">Asignación: todas</option>
         <option value="assigned">Con sobrecargo</option>
         <option value="unassigned">Sin asignar</option>
       </select>
     </label>
 
-    <label class="field">
-      <span>Base</span>
-      <select :value="baseFilter" @change="$emit('update:baseFilter', $event.target.value)">
-        <option value="all">Todas</option>
+    <label class="field field--base">
+      <select aria-label="Base" :value="baseFilter" @change="$emit('update:baseFilter', $event.target.value)">
+        <option value="all">Base: todas</option>
         <option v-for="base in baseOptions.slice(1)" :key="base" :value="base">{{ base }}</option>
       </select>
     </label>
 
-    <label class="field">
-      <span>Proveedor</span>
-      <select :value="providerFilter" @change="$emit('update:providerFilter', $event.target.value)">
-        <option value="all">Todos</option>
+    <label class="field field--provider">
+      <select aria-label="Proveedor" :value="providerFilter" @change="$emit('update:providerFilter', $event.target.value)">
+        <option value="all">Proveedor: todos</option>
         <option v-for="provider in providerOptions.slice(1)" :key="provider" :value="provider">
           {{ provider }}
         </option>
       </select>
     </label>
+
+    <details class="field--mobile-more">
+      <summary>Más filtros <span v-if="activeFilterCount">{{ activeFilterCount }}</span></summary>
+      <div class="filters-secondary">
+        <label class="field">
+          <span>Base</span>
+          <select aria-label="Base" :value="baseFilter" @change="$emit('update:baseFilter', $event.target.value)">
+            <option value="all">Todas las bases</option>
+            <option v-for="base in baseOptions.slice(1)" :key="base" :value="base">{{ base }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Proveedor</span>
+          <select aria-label="Proveedor" :value="providerFilter" @change="$emit('update:providerFilter', $event.target.value)">
+            <option value="all">Todos los proveedores</option>
+            <option v-for="provider in providerOptions.slice(1)" :key="provider" :value="provider">{{ provider }}</option>
+          </select>
+        </label>
+      </div>
+    </details>
+    <button v-if="activeFilterCount" type="button" class="field__clear" @click="$emit('clear')">Limpiar</button>
   </div>
 </template>
 

@@ -252,6 +252,9 @@ function buildAdminReservationRecord(record = {}) {
       record.contract?.status ||
       '',
   }
+  const financialSummary = record.financial_summary && typeof record.financial_summary === 'object'
+    ? record.financial_summary
+    : {}
   const identifiers = buildAdminIdentifiers(record)
   const operationId = resolveAdminOperationId(record)
   const adminFlow = record.visibility_payload?.admin_flow && typeof record.visibility_payload.admin_flow === 'object'
@@ -512,6 +515,10 @@ function buildAdminReservationRecord(record = {}) {
       record.payment_status ||
       record.payment?.status ||
       'Pendiente',
+    paymentState:
+      financialSummary.payment_state || record.payment_state || record.payment_status || record.payment?.status || 'pending',
+    financialSummary,
+    operationalSimulationOnly: record.operational_simulation_only === true,
     paymentMethod:
       normalizedTrip.payment_method ||
       record.payment_method ||
